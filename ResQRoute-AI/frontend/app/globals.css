@@ -1,7 +1,7 @@
 
 /* =========================================================
    RESQROUTE AI
-   Global stylesheet
+   GLOBAL STYLESHEET
    Theme: Light dashboard + Navy sidebar + Blue accents
    ========================================================= */
 
@@ -20,6 +20,7 @@
 :root {
   --bg: #f5f7fb;
   --surface: #ffffff;
+  --surface-soft: #f8faff;
   --text: #172033;
   --muted: #7b8497;
   --line: #e8ecf3;
@@ -40,6 +41,7 @@
   --radius-lg: 13px;
 
   --shadow-card: 0 2px 8px rgba(23, 32, 51, 0.03);
+  --shadow-hover: 0 8px 24px rgba(23, 32, 51, 0.06);
 }
 
 
@@ -73,6 +75,10 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
+
 a {
   color: inherit;
 }
@@ -89,6 +95,7 @@ a {
 
 .sidebar {
   width: 248px;
+  min-height: 100vh;
   background: var(--sidebar-bg);
   color: var(--sidebar-text);
   padding: 28px 18px;
@@ -100,9 +107,10 @@ a {
 .main-area {
   min-width: 0;
   flex: 1;
-  padding: 34px 42px;
+  width: 100%;
   max-width: 1600px;
-  margin: auto;
+  padding: 34px 42px;
+  margin: 0 auto;
 }
 
 
@@ -125,6 +133,7 @@ a {
   display: grid;
   place-items: center;
   color: white;
+  flex-shrink: 0;
 }
 
 .brand strong {
@@ -162,14 +171,17 @@ a {
 }
 
 .nav-item {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 11px;
+  border: 1px solid transparent;
   border-radius: 9px;
+  background: transparent;
   color: var(--sidebar-muted);
   font-size: 13px;
-  text-decoration: none;
+  text-align: left;
   margin: 2px 0;
   transition: background 0.2s ease, color 0.2s ease;
 }
@@ -182,6 +194,7 @@ a {
 .nav-item.active {
   background: #21365b;
   color: #ffffff;
+  border-color: #314c76;
 }
 
 .nav-item em {
@@ -245,6 +258,7 @@ a {
   font-size: 12px;
   color: var(--muted);
   margin: 7px 0 0;
+  line-height: 1.6;
 }
 
 .top-actions {
@@ -292,10 +306,12 @@ a {
   place-items: center;
   color: #657086;
   cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
 }
 
 .icon-button:hover {
   background: #f5f7fb;
+  border-color: #d6deeb;
 }
 
 
@@ -310,9 +326,13 @@ a {
   background: #fff8e9;
   border: 1px solid #f3e3bd;
   color: #95651b;
-  padding: 12px 15px;
+  padding: 13px 16px;
   border-radius: 10px;
   margin-bottom: 27px;
+}
+
+.notice > svg {
+  flex-shrink: 0;
 }
 
 .notice strong,
@@ -326,24 +346,28 @@ a {
 
 .notice span {
   font-size: 10px;
+  line-height: 1.5;
   margin-top: 3px;
   color: #9d7a3d;
 }
 
 .alert {
-  padding: 10px 13px;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: 9px;
   font-size: 11px;
-  margin-bottom: 12px;
+  line-height: 1.6;
+  margin-bottom: 14px;
 }
 
 .alert.error {
   background: #fff0f0;
+  border: 1px solid #f4d4d4;
   color: #b43f3f;
 }
 
 .alert.success {
   background: #eaf8f1;
+  border: 1px solid #d0eddf;
   color: #18815c;
   display: flex;
   gap: 8px;
@@ -360,34 +384,36 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
 }
 
 .section-heading {
-  margin-bottom: 14px;
+  margin-bottom: 18px;
 }
 
 .section-heading h2,
 .panel-heading h2 {
-  font: 700 15px Manrope, sans-serif;
+  font: 700 16px Manrope, sans-serif;
   margin: 0;
+  color: #1b2940;
 }
 
 .updated {
   font-size: 10px;
   color: #748197;
+  white-space: nowrap;
 }
 
 
 /* =========================================================
-   10. METRIC CARDS
+   10. OVERVIEW METRIC CARDS
    ========================================================= */
 
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 15px;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .metric-card,
@@ -399,16 +425,22 @@ a {
 }
 
 .metric-card {
-  padding: 17px 18px;
+  padding: 19px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
 }
 
 .metric-icon {
-  width: 35px;
-  height: 35px;
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
   display: grid;
   place-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 15px;
 }
 
 .metric-icon.blue {
@@ -437,8 +469,8 @@ a {
 }
 
 .metric-value {
-  font: 800 27px Manrope, sans-serif;
-  margin: 5px 0 2px;
+  font: 800 28px Manrope, sans-serif;
+  margin: 6px 0 3px;
 }
 
 .metric-detail {
@@ -454,12 +486,12 @@ a {
 .content-grid {
   display: grid;
   grid-template-columns: 1.5fr 1fr;
-  gap: 16px;
-  margin-bottom: 17px;
+  gap: 17px;
+  margin-bottom: 20px;
 }
 
 .panel {
-  padding: 19px;
+  padding: 21px;
 }
 
 .tag {
@@ -467,18 +499,19 @@ a {
   color: #77849a;
   background: #f1f3f7;
   border-radius: 20px;
-  padding: 5px 9px;
+  padding: 6px 10px;
+  white-space: nowrap;
 }
 
 
 /* =========================================================
-   12. ILLUSTRATIVE MAP PREVIEW
+   12. ILLUSTRATIVE MAP
    ========================================================= */
 
 .map-placeholder {
-  height: 220px;
-  margin-top: 16px;
-  border-radius: 10px;
+  height: 240px;
+  margin-top: 17px;
+  border-radius: 11px;
   position: relative;
   overflow: hidden;
   background: #edf2ee;
@@ -525,8 +558,8 @@ a {
   font-size: 9px;
   color: #78877e;
   background: #ffffffbd;
-  padding: 4px 6px;
-  border-radius: 4px;
+  padding: 5px 7px;
+  border-radius: 5px;
 }
 
 .label-a {
@@ -546,8 +579,8 @@ a {
 
 .map-pin {
   position: absolute;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -576,22 +609,23 @@ a {
 
 .map-caption {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
+  bottom: 11px;
+  left: 11px;
   background: #ffffff;
-  padding: 6px 8px;
+  padding: 7px 9px;
   border-radius: 6px;
   font-size: 9px;
   color: #718071;
   display: flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
 }
 
 .map-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 18px;
-  margin-top: 13px;
+  margin-top: 14px;
   color: #7b8497;
   font-size: 10px;
 }
@@ -635,32 +669,39 @@ a {
   color: #ffffff;
   border: 0;
   border-radius: 9px;
-  padding: 11px 14px;
+  padding: 11px 15px;
   font: 600 11px 'DM Sans', sans-serif;
   cursor: pointer;
-  transition: background 0.2s ease;
+  white-space: nowrap;
+  transition: background 0.2s ease, transform 0.2s ease;
 }
 
 .primary-button:hover {
   background: var(--blue-dark);
+  transform: translateY(-1px);
 }
 
 .primary-button:disabled {
   opacity: 0.6;
   cursor: wait;
+  transform: none;
 }
 
 .action-panel .primary-button {
   width: 100%;
-  margin: 22px 0 17px;
+  margin: 22px 0 12px;
 }
 
 .action-info {
   display: flex;
   gap: 11px;
-  padding: 13px 0;
+  padding: 14px 0;
   border-top: 1px solid #f0f2f6;
   color: #8190a8;
+}
+
+.action-info > svg {
+  flex-shrink: 0;
 }
 
 .action-info strong,
@@ -675,9 +716,29 @@ a {
 
 .action-info span {
   font-size: 10px;
-  line-height: 1.5;
+  line-height: 1.6;
   margin-top: 4px;
   color: #8791a2;
+}
+
+.secondary-button {
+  background: #f1f3f7;
+  border: 1px solid #e8ecf3;
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #687489;
+  font: 600 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.secondary-button:hover {
+  background: #e8ecf3;
+}
+
+.fleet-quick-button {
+  width: 100%;
+  margin-bottom: 17px;
 }
 
 
@@ -686,7 +747,7 @@ a {
    ========================================================= */
 
 .requests-panel {
-  margin-bottom: 20px;
+  margin-bottom: 21px;
 }
 
 .text-button {
@@ -694,10 +755,11 @@ a {
   background: transparent;
   color: #4772d4;
   font: 600 10px 'DM Sans', sans-serif;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .text-button:hover {
@@ -705,8 +767,10 @@ a {
 }
 
 .table-wrap {
+  width: 100%;
   overflow-x: auto;
-  margin-top: 16px;
+  margin-top: 18px;
+  border-radius: 8px;
 }
 
 table {
@@ -719,17 +783,31 @@ table {
 th {
   font-size: 9px;
   letter-spacing: 0.7px;
-  color: #9aa2b1;
+  color: #929bad;
   font-weight: 700;
-  padding: 10px;
+  padding: 13px 12px;
   border-bottom: 1px solid var(--line);
+  background: #fafbfe;
 }
 
 td {
-  font-size: 10px;
+  font-size: 11px;
   color: #687489;
-  padding: 12px 10px;
+  padding: 15px 12px;
   border-bottom: 1px solid #f1f3f6;
+  vertical-align: middle;
+}
+
+tbody tr {
+  transition: background 0.15s ease;
+}
+
+tbody tr:hover {
+  background: #fafbff;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 td strong,
@@ -738,23 +816,28 @@ td small {
 }
 
 td strong {
-  font-size: 10px;
+  font-size: 11px;
   color: #344057;
 }
 
 td small {
   font-size: 9px;
   color: #929bad;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 .priority,
 .status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 9px;
-  padding: 4px 7px;
+  font-weight: 600;
+  padding: 5px 9px;
   border-radius: 20px;
   background: #f1f3f7;
   color: #667186;
+  white-space: nowrap;
 }
 
 .priority.critical {
@@ -786,33 +869,299 @@ td small {
   display: flex;
   align-items: center;
   flex-direction: column;
-  padding: 30px 10px;
+  text-align: center;
+  padding: 42px 15px;
   color: #8993a5;
 }
 
 .empty-icon {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   background: #f3f5f9;
   display: grid;
   place-items: center;
-  margin-bottom: 9px;
+  margin-bottom: 12px;
 }
 
 .empty-state strong {
-  font-size: 11px;
+  font-size: 12px;
   color: #4b566b;
 }
 
 .empty-state span {
   font-size: 10px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+
+
+/* =========================================================
+   16. AMBULANCE FLEET - SUMMARY CARDS
+   ========================================================= */
+
+.fleet-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  margin: 20px 0 22px;
+}
+
+.fleet-summary-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 19px 20px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fleet-summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+
+.fleet-summary-card > span {
+  font-size: 11px;
+  color: #778196;
+  font-weight: 600;
+}
+
+.fleet-summary-card > strong {
+  font: 800 28px Manrope, sans-serif;
+  line-height: 1.2;
+  color: #26344b;
+}
+
+.fleet-summary-card > small {
+  font-size: 10px;
+  color: #929bad;
+}
+
+.fleet-summary-card.available {
+  border-left: 3px solid #159b72;
+}
+
+.fleet-summary-card.available > strong {
+  color: #159b72;
+}
+
+.fleet-summary-card.busy {
+  border-left: 3px solid #e58b35;
+}
+
+.fleet-summary-card.busy > strong {
+  color: #d18431;
+}
+
+.fleet-summary-card.offline {
+  border-left: 3px solid #8993a5;
+}
+
+.fleet-summary-card.offline > strong {
+  color: #778196;
+}
+
+
+/* =========================================================
+   17. AMBULANCE FLEET - HEADER AND REGISTER BUTTON
+   ========================================================= */
+
+.fleet-add-button {
+  padding: 12px 17px;
+  min-height: 42px;
+}
+
+.fleet-panel-heading {
+  margin-bottom: 19px;
+}
+
+.fleet-empty-button {
+  margin-top: 17px;
+}
+
+
+/* =========================================================
+   18. AMBULANCE FLEET - SEARCH AND FILTER TOOLBAR
+   ========================================================= */
+
+.fleet-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 8px;
+  padding: 13px;
+  background: #f8faff;
+  border: 1px solid #edf0f6;
+  border-radius: 10px;
+}
+
+.fleet-search {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid #e3e8f1;
+  border-radius: 8px;
+  padding: 0 12px;
+  height: 42px;
+  color: #929bad;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.fleet-search:focus-within {
+  border-color: #7d9ced;
+  box-shadow: 0 0 0 3px rgba(53, 105, 232, 0.08);
+}
+
+.fleet-search svg {
+  flex-shrink: 0;
+}
+
+.fleet-search input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #344057;
+  font-size: 11px;
+}
+
+.fleet-search input::placeholder {
+  color: #a1a9b7;
+}
+
+.fleet-search input:focus {
+  outline: none;
+}
+
+.fleet-filter {
+  width: 175px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #e3e8f1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #526078;
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+}
+
+.fleet-filter:focus {
+  border-color: #7d9ced;
+  box-shadow: 0 0 0 3px rgba(53, 105, 232, 0.08);
+}
+
+
+/* =========================================================
+   19. AMBULANCE FLEET - STATUS BADGES
+   ========================================================= */
+
+.status.status-available {
+  color: #18845e;
+  background: #e8f8f1;
+}
+
+.status.status-busy {
+  color: #bd7628;
+  background: #fff2e5;
+}
+
+.status.status-offline {
+  color: #667186;
+  background: #eef0f4;
+}
+
+.status.status-maintenance {
+  color: #7557bb;
+  background: #f2edff;
+}
+
+
+/* =========================================================
+   20. AMBULANCE FLEET - STATUS UPDATE CONTROL
+   ========================================================= */
+
+.fleet-status-select {
+  width: 135px;
+  min-height: 35px;
+  padding: 7px 28px 7px 10px;
+  border: 1px solid #e1e7f0;
+  border-radius: 7px;
+  background-color: #ffffff;
+  color: #526078;
+  font-size: 10px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.fleet-status-select:hover {
+  border-color: #b9c7e2;
+}
+
+.fleet-status-select:focus {
+  border-color: #7d9ced;
+  box-shadow: 0 0 0 3px rgba(53, 105, 232, 0.08);
+}
+
+.fleet-status-select:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  background-color: #f5f7fb;
+}
+
+.fleet-updating {
+  display: block;
+  color: #4772d4;
+  font-size: 9px;
   margin-top: 5px;
 }
 
 
 /* =========================================================
-   16. AMBULANCE FLEET PAGE
+   21. AMBULANCE FLEET - TABLE FOOTER AND SAFETY NOTE
+   ========================================================= */
+
+.fleet-table-footer {
+  border-top: 1px solid #edf0f5;
+  padding: 13px 3px 2px;
+  margin-top: 5px;
+  color: #8993a5;
+  font-size: 10px;
+}
+
+.fleet-safety-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  margin: 0 0 22px;
+  border: 1px solid #f0e5c9;
+  border-radius: 9px;
+  background: #fffaf0;
+  color: #987331;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.fleet-safety-note svg {
+  flex-shrink: 0;
+}
+
+
+/* =========================================================
+   22. LEGACY FLEET STYLES
    ========================================================= */
 
 .fleet-status {
@@ -855,47 +1204,64 @@ td small {
 
 
 /* =========================================================
-   17. FOOTER
+   23. FOOTER
    ========================================================= */
 
 footer {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   color: #98a1b0;
   font-size: 9px;
-  padding: 5px 2px 15px;
+  line-height: 1.6;
+  padding: 8px 2px 18px;
 }
 
 
 /* =========================================================
-   18. EMERGENCY REQUEST MODAL
+   24. MODALS
    ========================================================= */
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: #111a2dcc;
-  z-index: 5;
+  background: rgba(17, 26, 45, 0.75);
+  z-index: 50;
   display: grid;
   place-items: center;
   padding: 18px;
+  backdrop-filter: blur(3px);
 }
 
 .modal {
   width: min(100%, 510px);
   max-height: 92vh;
-  overflow: auto;
+  overflow-y: auto;
   background: #ffffff;
+  border: 1px solid #e8ecf3;
   border-radius: 16px;
-  padding: 23px;
+  padding: 24px;
   box-shadow: 0 20px 70px #0003;
+  animation: modal-enter 0.2s ease;
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .modal-heading {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 18px;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
 .modal-heading h2 {
@@ -906,22 +1272,29 @@ footer {
 .modal-heading p {
   font-size: 11px;
   color: #8993a5;
-  margin: 5px 0;
+  margin: 6px 0 0;
+  line-height: 1.5;
 }
+
+
+/* =========================================================
+   25. FORMS
+   ========================================================= */
 
 .request-form {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 13px;
+  gap: 15px;
 }
 
 .request-form label {
+  min-width: 0;
   font-size: 10px;
   font-weight: 600;
   color: #59657a;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .request-form label:nth-child(3),
@@ -929,86 +1302,107 @@ footer {
   grid-column: 1 / -1;
 }
 
+.request-form label small {
+  font-size: 9px;
+  line-height: 1.5;
+  color: #929bad;
+  font-weight: 400;
+}
+
 .request-form input,
 .request-form select,
 .request-form textarea {
   width: 100%;
+  min-width: 0;
   border: 1px solid #e2e7ef;
   border-radius: 8px;
-  padding: 10px;
+  padding: 11px 12px;
   font: 11px 'DM Sans', sans-serif;
   color: #28344b;
   background: #ffffff;
   outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .request-form input:focus,
 .request-form select:focus,
 .request-form textarea:focus {
   border-color: #7192eb;
+  box-shadow: 0 0 0 3px rgba(53, 105, 232, 0.08);
+}
+
+.request-form input::placeholder,
+.request-form textarea::placeholder {
+  color: #a1a9b7;
 }
 
 .request-form textarea {
-  min-height: 65px;
+  min-height: 75px;
   resize: vertical;
 }
 
 .form-warning {
   grid-column: 1 / -1;
   display: flex;
-  gap: 7px;
+  gap: 8px;
   align-items: center;
   color: #a17631;
   background: #fff8e9;
-  padding: 9px;
-  border-radius: 7px;
+  border: 1px solid #f3e8cd;
+  padding: 11px;
+  border-radius: 8px;
   font-size: 9px;
+  line-height: 1.5;
+}
+
+.form-warning svg {
+  flex-shrink: 0;
 }
 
 .modal-actions {
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
-  gap: 9px;
-  margin-top: 4px;
-}
-
-.secondary-button {
-  background: #f1f3f7;
-  border: 0;
-  border-radius: 8px;
-  padding: 10px 14px;
-  color: #687489;
-  font: 600 11px 'DM Sans', sans-serif;
-  cursor: pointer;
-}
-
-.secondary-button:hover {
-  background: #e8ecf3;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 5px;
 }
 
 
 /* =========================================================
-   19. RESPONSIVE TABLET LAYOUT
+   26. TABLET RESPONSIVE LAYOUT
    ========================================================= */
 
-@media (max-width: 1050px) {
+@media (max-width: 1100px) {
   .main-area {
-    padding: 28px 24px;
+    padding: 28px 25px;
   }
 
   .sidebar {
-    width: 215px;
+    width: 220px;
   }
 
-  .metric-grid {
+  .metric-grid,
+  .fleet-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .content-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fleet-toolbar {
+    align-items: stretch;
+  }
+
+  .fleet-search {
+    flex: 1;
   }
 }
 
 
 /* =========================================================
-   20. RESPONSIVE MOBILE LAYOUT
+   27. MOBILE RESPONSIVE LAYOUT
    ========================================================= */
 
 @media (max-width: 760px) {
@@ -1018,6 +1412,7 @@ footer {
 
   .sidebar {
     width: 100%;
+    min-height: auto;
     padding: 15px 17px;
     display: block;
   }
@@ -1033,11 +1428,13 @@ footer {
   }
 
   .main-area {
+    width: 100%;
     padding: 22px 15px;
   }
 
   .topbar {
     display: block;
+    margin-bottom: 19px;
   }
 
   .topbar h1 {
@@ -1048,16 +1445,23 @@ footer {
     margin-top: 15px;
   }
 
+  .notice {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
   .content-grid {
     grid-template-columns: 1fr;
   }
 
-  .metric-grid {
-    gap: 9px;
+  .metric-grid,
+  .fleet-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .metric-card {
-    padding: 13px;
+    padding: 14px;
   }
 
   .metric-value {
@@ -1072,12 +1476,59 @@ footer {
     font-size: 9px;
   }
 
+  .fleet-summary-card {
+    padding: 15px;
+  }
+
+  .fleet-summary-card > strong {
+    font-size: 25px;
+  }
+
   .section-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .section-heading h2 {
+    font-size: 15px;
+  }
+
+  .fleet-add-button {
+    width: 100%;
+  }
+
+  .fleet-toolbar {
+    flex-direction: column;
+    padding: 11px;
+  }
+
+  .fleet-search {
+    width: 100%;
+    flex: none;
+  }
+
+  .fleet-filter {
+    width: 100%;
+  }
+
+  .fleet-panel-heading {
     align-items: flex-start;
   }
 
-  .updated {
-    font-size: 9px;
+  .fleet-panel-heading .text-button {
+    flex-shrink: 0;
+  }
+
+  .fleet-status-select {
+    width: 125px;
+  }
+
+  .table-wrap {
+    margin-top: 13px;
+  }
+
+  table {
+    min-width: 650px;
   }
 
   .map-placeholder {
@@ -1088,9 +1539,13 @@ footer {
     padding: 15px;
   }
 
+  .map-legend {
+    gap: 12px;
+  }
+
   footer {
     display: block;
-    line-height: 1.8;
+    line-height: 1.9;
   }
 
   footer span {
@@ -1106,11 +1561,62 @@ footer {
   }
 
   .modal {
-    padding: 18px;
+    padding: 19px;
   }
 
-  .fleet-location {
-    min-width: 150px;
+  .fleet-safety-note {
+    font-size: 9px;
+  }
+}
+
+
+/* =========================================================
+   28. SMALL MOBILE DEVICES
+   ========================================================= */
+
+@media (max-width: 420px) {
+  .main-area {
+    padding: 18px 11px;
+  }
+
+  .topbar h1 {
+    font-size: 20px;
+  }
+
+  .metric-grid,
+  .fleet-summary {
+    gap: 8px;
+  }
+
+  .metric-card,
+  .fleet-summary-card {
+    padding: 12px;
+  }
+
+  .metric-value,
+  .fleet-summary-card > strong {
+    font-size: 22px;
+  }
+
+  .section-heading {
+    gap: 10px;
+  }
+
+  .panel {
+    padding: 13px;
+  }
+
+  .modal-backdrop {
+    padding: 9px;
+  }
+
+  .modal {
+    padding: 16px;
+    border-radius: 12px;
+  }
+
+  .top-actions {
+    gap: 7px;
   }
 }
 
