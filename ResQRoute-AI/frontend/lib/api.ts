@@ -145,6 +145,8 @@ export type MatchingHospital = Hospital & {
   score_breakdown?: ScoreBreakdown;
   recommendation?: string;
   reasons?: string[];
+
+  matched_specialties?: HospitalSpecialty[];
 };
 
 export type MatchingWeights = {
