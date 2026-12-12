@@ -4,7 +4,7 @@ const API_BASE = (
 ).replace(/\/$/, "");
 
 // --------------------------------------------------
-// 1. TYPES
+// 1. CORE TYPES
 // --------------------------------------------------
 
 export type Metrics = {
@@ -57,6 +57,15 @@ export type AmbulanceCreatePayload = {
   longitude?: number | null;
 };
 
+export type HospitalSpecialty =
+  | "general"
+  | "trauma"
+  | "cardiology"
+  | "emergency_medicine"
+  | "neurology"
+  | "pediatrics"
+  | "maternity";
+
 export type Hospital = {
   id: string;
   name: string;
@@ -67,6 +76,7 @@ export type Hospital = {
   longitude: number | null;
   is_active: boolean;
   is_demo?: boolean;
+  specialties?: HospitalSpecialty[];
 };
 
 export type HospitalCreatePayload = {
@@ -76,6 +86,7 @@ export type HospitalCreatePayload = {
   emergency_capacity: number;
   latitude?: number | null;
   longitude?: number | null;
+  specialties?: HospitalSpecialty[];
 };
 
 export type HospitalUpdatePayload = Partial<HospitalCreatePayload> & {
@@ -83,38 +94,99 @@ export type HospitalUpdatePayload = Partial<HospitalCreatePayload> & {
 };
 
 // --------------------------------------------------
-// 2. SMART MATCHING TYPES
+// 2. MATCHING SCORE TYPES
 // --------------------------------------------------
 
+export type ScoreBreakdown = {
+  distance_score?: number | null;
+  suitability_score?: number | null;
+  availability_score?: number | null;
+  capacity_score?: number | null;
+  specialty_score?: number | null;
+  total_score?: number | null;
+};
+
 export type MatchingAmbulance = Ambulance & {
+  rank?: number;
   distance_km: number | null;
   distance_status: string;
+
+  distance_score?: number | null;
+  suitability_score?: number | null;
+  availability_score?: number | null;
+  capacity_score?: number | null;
+  total_score?: number | null;
+
+  score_breakdown?: ScoreBreakdown;
+  recommendation?: string;
+  reasons?: string[];
 };
 
 export type MatchingHospital = Hospital & {
+  rank?: number;
   distance_km: number | null;
   distance_status: string;
+
+  distance_score?: number | null;
+  suitability_score?: number | null;
+  specialty_score?: number | null;
+  capacity_score?: number | null;
+  total_score?: number | null;
+
+  score_breakdown?: ScoreBreakdown;
+  recommendation?: string;
+  reasons?: string[];
+};
+
+export type MatchingWeights = {
+  distance?: number;
+  suitability?: number;
+  availability?: number;
+  capacity?: number;
+  specialty?: number;
+  [key: string]: number | undefined;
 };
 
 export type EmergencyMatchingResult = {
   mode: string;
+
   request: EmergencyRequest;
+
   matching_summary: {
     priority: string;
     available_demo_ambulances: number;
     active_demo_hospitals: number;
     ambulance_candidates_found: boolean;
     hospital_candidates_found: boolean;
+
+    [key: string]: unknown;
   };
+
   ambulance_candidates: MatchingAmbulance[];
   hospital_candidates: MatchingHospital[];
+
   matching_information: {
     distance_matching_available: boolean;
     live_traffic_available: boolean;
     live_hospital_capacity_available: boolean;
     automatic_dispatch: boolean;
     message: string;
+
+    [key: string]: unknown;
   };
+
+  scoring_policy?: {
+    algorithm?: string;
+    algorithm_version?: string;
+    ambulance_weights?: MatchingWeights;
+    hospital_weights?: MatchingWeights;
+    priority_policy?: Record<string, unknown>;
+    description?: string;
+
+    [key: string]: unknown;
+  };
+
+  [key: string]: unknown;
 };
 
 // --------------------------------------------------
@@ -136,9 +208,21 @@ async function request<T>(
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
+
+    const message =
+      body?.detail ||
+      body?.message ||
+      `API request failed (${response.status})`;
+
     throw new Error(
-      body.detail || `API request failed (${response.status})`
+      typeof message === "string"
+        ? message
+        : JSON.stringify(message)
     );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return response.json();
@@ -170,7 +254,9 @@ export const getOverview = () =>
 export const getAmbulances = () =>
   request<Ambulance[]>("/api/v1/ambulances");
 
-export const createAmbulance = (payload: AmbulanceCreatePayload) =>
+export const createAmbulance = (
+  payload: AmbulanceCreatePayload
+) =>
   request<Ambulance>("/api/v1/ambulances", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -213,7 +299,9 @@ export const deleteAmbulance = (ambulanceId: string) =>
 export const getHospitals = () =>
   request<Hospital[]>("/api/v1/hospitals");
 
-export const createHospital = (payload: HospitalCreatePayload) =>
+export const createHospital = (
+  payload: HospitalCreatePayload
+) =>
   request<{
     message: string;
     hospital: Hospital;
@@ -279,7 +367,7 @@ export const createRequest = (
   });
 
 // --------------------------------------------------
-// 8. SMART AMBULANCE MATCHING
+// 8. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
