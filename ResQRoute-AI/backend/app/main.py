@@ -1,51 +1,80 @@
+
 import os
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
-from psycopg2 import Error as PsycopgError
 
 from .db import fetch_all, fetch_one, execute_returning
 
+
 app = FastAPI(
     title="ResQRoute AI API",
-    description="Phase 1 prototype API for ambulance coordination in Pune.",
-    version="1.0.0",
+    description="Prototype API for smart ambulance coordination in Pune.",
+    version="1.1.0",
 )
+
+
+# --------------------------------------------------
+# 1. CORS CONFIGURATION
+# --------------------------------------------------
 
 origins_raw = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
 origins = [item.strip() for item in origins_raw.split(",") if item.strip()]
-if origins == ["*"]:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
-    )
-else:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins,
-        allow_credentials=False,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
-    )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"] if origins == ["*"] else origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Content-Type"],
+)
+
+
+# --------------------------------------------------
+# 2. REQUEST MODELS
+# --------------------------------------------------
 
 class EmergencyRequestCreate(BaseModel):
     caller_name: str = Field(min_length=2, max_length=100)
     contact_number: str = Field(min_length=7, max_length=20)
     pickup_address: str = Field(min_length=5, max_length=300)
     emergency_type: str = Field(min_length=3, max_length=80)
-    priority: str = Field(default="high", pattern="^(critical|high|medium|low)$")
+    priority: str = Field(
+        default="high",
+        pattern="^(critical|high|medium|low)$"
+    )
     notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class AmbulanceCreate(BaseModel):
+    vehicle_code: str = Field(min_length=2, max_length=30)
+    operator_name: str = Field(min_length=2, max_length=120)
+    vehicle_type: str = Field(default="BLS", min_length=2, max_length=60)
+    status: str = Field(
+        default="available",
+        pattern="^(available|busy|offline|maintenance)$"
+    )
+    last_known_address: Optional[str] = Field(
+        default=None,
+        max_length=300
+    )
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
+class AmbulanceStatusUpdate(BaseModel):
+    status: str = Field(
+        pattern="^(available|busy|offline|maintenance)$"
+    )
 
 
 class EmergencyRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: str
     caller_name: str
     contact_number: str
@@ -56,91 +85,288 @@ class EmergencyRequestOut(BaseModel):
     created_at: datetime
 
 
+# --------------------------------------------------
+# 3. ROOT AND HEALTH ENDPOINTS
+# --------------------------------------------------
+
 @app.get("/")
 def root():
-    return {"name": "ResQRoute AI API", "status": "running", "version": "1.0.0"}
+    return {
+        "name": "ResQRoute AI API",
+        "status": "running",
+        "version": "1.1.0",
+    }
 
 
 @app.get("/health")
 def health():
     try:
         row = fetch_one("SELECT NOW() AS database_time")
+
         return {
             "status": "ok",
             "database": "connected",
-            "database_time": row["database_time"].isoformat() if row else None,
+            "database_time": (
+                row["database_time"].isoformat() if row else None
+            ),
         }
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Database connection failed: {str(exc)}")
 
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Database connection failed: {str(exc)}"
+        )
+
+
+# --------------------------------------------------
+# 4. DASHBOARD OVERVIEW
+# --------------------------------------------------
 
 @app.get("/api/v1/overview")
 def overview():
     try:
         row = fetch_one("""
             SELECT
-              (SELECT COUNT(*) FROM ambulances) AS total_ambulances,
-              (SELECT COUNT(*) FROM ambulances WHERE status = 'available') AS available_ambulances,
-              (SELECT COUNT(*) FROM hospitals WHERE is_active = TRUE) AS active_hospitals,
-              (SELECT COUNT(*) FROM emergency_requests WHERE status IN ('pending','assigned','en_route')) AS active_requests
+                (SELECT COUNT(*) FROM ambulances) AS total_ambulances,
+                (SELECT COUNT(*) FROM ambulances
+                    WHERE status = 'available') AS available_ambulances,
+                (SELECT COUNT(*) FROM hospitals
+                    WHERE is_active = TRUE) AS active_hospitals,
+                (SELECT COUNT(*) FROM emergency_requests
+                    WHERE status IN ('pending','assigned','en_route'))
+                    AS active_requests
         """)
+
         return {
             "city": "Pune",
             "metrics": row,
             "generated_at": datetime.utcnow().isoformat() + "Z",
             "mode": "prototype",
         }
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Could not load dashboard: {str(exc)}")
 
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not load dashboard: {str(exc)}"
+        )
+
+
+# --------------------------------------------------
+# 5. AMBULANCE FLEET MANAGEMENT
+# --------------------------------------------------
 
 @app.get("/api/v1/ambulances")
 def list_ambulances():
     try:
         return fetch_all("""
-            SELECT id, vehicle_code, operator_name, status, vehicle_type, last_known_address
-            FROM ambulances ORDER BY vehicle_code
+            SELECT
+                id::text AS id,
+                vehicle_code,
+                operator_name,
+                vehicle_type,
+                status,
+                last_known_address,
+                latitude,
+                longitude,
+                is_demo,
+                created_at,
+                updated_at
+            FROM ambulances
+            ORDER BY vehicle_code
         """)
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Could not load ambulances: {str(exc)}")
 
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not load ambulances: {str(exc)}"
+        )
+
+
+@app.post("/api/v1/ambulances", status_code=201)
+def register_ambulance(payload: AmbulanceCreate):
+    try:
+        row = execute_returning("""
+            INSERT INTO ambulances (
+                vehicle_code,
+                operator_name,
+                vehicle_type,
+                status,
+                last_known_address,
+                latitude,
+                longitude,
+                is_demo
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
+            RETURNING
+                id::text AS id,
+                vehicle_code,
+                operator_name,
+                vehicle_type,
+                status,
+                last_known_address,
+                latitude,
+                longitude,
+                is_demo,
+                created_at,
+                updated_at
+        """, (
+            payload.vehicle_code.strip().upper(),
+            payload.operator_name.strip(),
+            payload.vehicle_type.strip().upper(),
+            payload.status,
+            payload.last_known_address.strip()
+                if payload.last_known_address else None,
+            payload.latitude,
+            payload.longitude,
+        ))
+
+        return row
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not register ambulance. "
+                   f"Check whether the vehicle code already exists. "
+                   f"Database error: {str(exc)}"
+        )
+
+
+@app.patch("/api/v1/ambulances/{ambulance_id}/status")
+def update_ambulance_status(
+    ambulance_id: UUID,
+    payload: AmbulanceStatusUpdate
+):
+    try:
+        row = execute_returning("""
+            UPDATE ambulances
+            SET
+                status = %s,
+                updated_at = NOW()
+            WHERE id = %s
+            RETURNING
+                id::text AS id,
+                vehicle_code,
+                operator_name,
+                vehicle_type,
+                status,
+                last_known_address,
+                latitude,
+                longitude,
+                updated_at
+        """, (
+            payload.status,
+            str(ambulance_id),
+        ))
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail="Ambulance not found."
+            )
+
+        return {
+            "message": "Ambulance status updated successfully.",
+            "ambulance": row,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not update ambulance status: {str(exc)}"
+        )
+
+
+# --------------------------------------------------
+# 6. HOSPITAL MANAGEMENT
+# --------------------------------------------------
 
 @app.get("/api/v1/hospitals")
 def list_hospitals():
     try:
         return fetch_all("""
-            SELECT id, name, address, phone, emergency_capacity, is_active
-            FROM hospitals WHERE is_active = TRUE ORDER BY name
+            SELECT
+                id::text AS id,
+                name,
+                address,
+                phone,
+                emergency_capacity,
+                latitude,
+                longitude,
+                is_active
+            FROM hospitals
+            WHERE is_active = TRUE
+            ORDER BY name
         """)
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Could not load hospitals: {str(exc)}")
 
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not load hospitals: {str(exc)}"
+        )
+
+
+# --------------------------------------------------
+# 7. EMERGENCY REQUEST MANAGEMENT
+# --------------------------------------------------
 
 @app.get("/api/v1/emergency-requests")
 def list_emergency_requests(limit: int = 20):
+
     if limit < 1 or limit > 100:
-        raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
+        raise HTTPException(
+            status_code=400,
+            detail="limit must be between 1 and 100"
+        )
+
     try:
         return fetch_all("""
-            SELECT id::text, caller_name, contact_number, pickup_address,
-                   emergency_type, priority, status, created_at
+            SELECT
+                id::text,
+                caller_name,
+                contact_number,
+                pickup_address,
+                emergency_type,
+                priority,
+                status,
+                created_at
             FROM emergency_requests
             ORDER BY created_at DESC
             LIMIT %s
         """, (limit,))
+
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Could not load requests: {str(exc)}")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not load requests: {str(exc)}"
+        )
 
 
 @app.post("/api/v1/emergency-requests", status_code=201)
 def create_emergency_request(payload: EmergencyRequestCreate):
     try:
         row = execute_returning("""
-            INSERT INTO emergency_requests
-              (caller_name, contact_number, pickup_address, emergency_type, priority, notes, status)
+            INSERT INTO emergency_requests (
+                caller_name,
+                contact_number,
+                pickup_address,
+                emergency_type,
+                priority,
+                notes,
+                status
+            )
             VALUES (%s, %s, %s, %s, %s, %s, 'pending')
-            RETURNING id::text, caller_name, contact_number, pickup_address,
-                      emergency_type, priority, status, created_at
+            RETURNING
+                id::text,
+                caller_name,
+                contact_number,
+                pickup_address,
+                emergency_type,
+                priority,
+                status,
+                created_at
         """, (
             payload.caller_name.strip(),
             payload.contact_number.strip(),
@@ -149,6 +375,11 @@ def create_emergency_request(payload: EmergencyRequestCreate):
             payload.priority,
             payload.notes.strip() if payload.notes else None,
         ))
+
         return row
+
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Could not create request: {str(exc)}")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not create request: {str(exc)}"
+        )
