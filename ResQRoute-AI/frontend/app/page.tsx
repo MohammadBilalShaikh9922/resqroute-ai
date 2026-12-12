@@ -226,35 +226,30 @@ export default function Home() {
     }
   }
 
-  // --------------------------------------------------
-  // REMOVE AMBULANCE
-  // --------------------------------------------------
-
-  async function removeAmbulance(item: AmbulanceType) {
+  async function removeAmbulance(
+    ambulanceId: string,
+    vehicleCode: string
+  ) {
     const confirmed = window.confirm(
-      `Are you sure you want to remove ${item.vehicle_code}?\n\n` +
-        `Operator: ${item.operator_name}\n\n` +
-        "This action permanently deletes this demo vehicle record."
+      `Are you sure you want to remove demo ambulance ${vehicleCode}? This action cannot be undone.`
     );
 
     if (!confirmed) return;
 
-    setDeletingAmbulanceId(item.id);
+    setDeletingAmbulanceId(ambulanceId);
     clearMessages();
 
     try {
-      const result = await deleteAmbulance(item.id);
+      await deleteAmbulance(ambulanceId);
 
-      setSuccess(
-        result.message || `${item.vehicle_code} removed successfully.`
-      );
+      setSuccess(`${vehicleCode} was removed from the demo fleet.`);
 
       await loadData();
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
-          : `Could not remove ${item.vehicle_code}.`
+          : "Could not remove this ambulance."
       );
     } finally {
       setDeletingAmbulanceId("");
@@ -293,26 +288,10 @@ export default function Home() {
   ];
 
   const navigation = [
-    {
-      id: "overview" as Section,
-      label: "Overview",
-      icon: Activity,
-    },
-    {
-      id: "ambulances" as Section,
-      label: "Ambulance fleet",
-      icon: Ambulance,
-    },
-    {
-      id: "hospitals" as Section,
-      label: "Hospitals",
-      icon: Building2,
-    },
-    {
-      id: "map" as Section,
-      label: "Live map",
-      icon: MapPin,
-    },
+    { id: "overview" as Section, label: "Overview", icon: Activity },
+    { id: "ambulances" as Section, label: "Ambulance fleet", icon: Ambulance },
+    { id: "hospitals" as Section, label: "Hospitals", icon: Building2 },
+    { id: "map" as Section, label: "Live map", icon: MapPin },
   ];
 
   const filteredAmbulances = useMemo(() => {
@@ -365,10 +344,7 @@ export default function Home() {
     return `status status-${status.toLowerCase()}`;
   }
 
-  function getValue(
-    record: Record<string, unknown>,
-    keys: string[]
-  ): string {
+  function getValue(record: Record<string, unknown>, keys: string[]): string {
     for (const key of keys) {
       const value = record[key];
 
@@ -405,9 +381,7 @@ export default function Home() {
             <button
               key={item.id}
               type="button"
-              className={`nav-item ${
-                activeSection === item.id ? "active" : ""
-              }`}
+              className={`nav-item ${activeSection === item.id ? "active" : ""}`}
               onClick={() => {
                 setActiveSection(item.id);
                 clearMessages();
@@ -426,7 +400,6 @@ export default function Home() {
           </div>
 
           <strong>Prototype mode</strong>
-
           <p>Demo records only. Not connected to emergency services.</p>
         </div>
       </aside>
@@ -477,7 +450,6 @@ export default function Home() {
 
         <div className="notice">
           <ShieldAlert size={18} />
-
           <div>
             <strong>Demonstration environment</strong>
             <span>
@@ -576,7 +548,6 @@ export default function Home() {
                   <span>
                     <i className="legend-ambulance" /> Demo ambulance
                   </span>
-
                   <span>
                     <i className="legend-hospital" /> Demo hospital
                   </span>
@@ -622,7 +593,6 @@ export default function Home() {
 
                 <div className="action-info">
                   <Clock3 size={17} />
-
                   <div>
                     <strong>Request workflow</strong>
                     <span>
@@ -634,7 +604,6 @@ export default function Home() {
 
                 <div className="action-info">
                   <Activity size={17} />
-
                   <div>
                     <strong>Backend connection</strong>
                     <span>
@@ -670,7 +639,6 @@ export default function Home() {
                   </div>
 
                   <strong>No requests recorded</strong>
-
                   <span>
                     Create a test request to verify database integration.
                   </span>
@@ -863,7 +831,7 @@ export default function Home() {
                         <th>LAST KNOWN LOCATION</th>
                         <th>STATUS</th>
                         <th>UPDATE STATUS</th>
-                        <th>ACTION</th>
+                        <th>REMOVE</th>
                       </tr>
                     </thead>
 
@@ -923,54 +891,34 @@ export default function Home() {
                             <td>
                               <button
                                 type="button"
-                                disabled={
-                                  isDeleting ||
-                                  isUpdating ||
-                                  item.is_demo === false
+                                disabled={isDeleting || isUpdating}
+                                onClick={() =>
+                                  void removeAmbulance(
+                                    item.id,
+                                    item.vehicle_code
+                                  )
                                 }
-                                onClick={() => void removeAmbulance(item)}
                                 aria-label={`Remove ${item.vehicle_code}`}
-                                title={
-                                  item.is_demo === false
-                                    ? "Only demo vehicles can be removed"
-                                    : `Remove ${item.vehicle_code}`
-                                }
+                                title={`Remove ${item.vehicle_code}`}
                                 style={{
                                   display: "inline-flex",
                                   alignItems: "center",
                                   justifyContent: "center",
                                   gap: "6px",
-                                  padding: "8px 11px",
+                                  padding: "8px 10px",
                                   border: "1px solid #fecaca",
                                   borderRadius: "8px",
                                   background: "#fff1f2",
                                   color: "#be123c",
                                   fontSize: "12px",
                                   fontWeight: 600,
-                                  cursor:
-                                    isDeleting || isUpdating ||
-                                    item.is_demo === false
-                                      ? "not-allowed"
-                                      : "pointer",
-                                  opacity:
-                                    isDeleting || isUpdating ||
-                                    item.is_demo === false
-                                      ? 0.6
-                                      : 1,
+                                  cursor: isDeleting ? "wait" : "pointer",
+                                  opacity: isDeleting || isUpdating ? 0.6 : 1,
                                   whiteSpace: "nowrap",
                                 }}
                               >
-                                {isDeleting ? (
-                                  <>
-                                    <RefreshCw size={14} />
-                                    Removing…
-                                  </>
-                                ) : (
-                                  <>
-                                    <Trash2 size={14} />
-                                    Remove
-                                  </>
-                                )}
+                                <Trash2 size={14} />
+                                {isDeleting ? "Removing…" : "Remove"}
                               </button>
                             </td>
                           </tr>
@@ -992,7 +940,6 @@ export default function Home() {
               <span>
                 Fleet records are demonstration data. Status updates do not
                 dispatch vehicles or communicate with ambulance operators.
-                Removal permanently deletes a demo vehicle record.
               </span>
             </div>
           </>
@@ -1044,9 +991,7 @@ export default function Home() {
                       >;
 
                       return (
-                        <tr
-                          key={getValue(record, ["id", "name"]) + index}
-                        >
+                        <tr key={getValue(record, ["id", "name"]) + index}>
                           <td>
                             <strong>
                               {getValue(record, ["name", "hospital_name"])}
@@ -1071,11 +1016,11 @@ export default function Home() {
                             </span>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         )}
@@ -1277,10 +1222,7 @@ export default function Home() {
                   Cancel
                 </button>
 
-                <button
-                  className="primary-button"
-                  disabled={savingRequest}
-                >
+                <button className="primary-button" disabled={savingRequest}>
                   {savingRequest ? "Saving…" : "Save test request"}
                 </button>
               </div>
