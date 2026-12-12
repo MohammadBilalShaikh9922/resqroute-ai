@@ -98,12 +98,24 @@ export type HospitalUpdatePayload = Partial<HospitalCreatePayload> & {
 // --------------------------------------------------
 
 export type ScoreBreakdown = {
+  // Short field names used by the frontend
+  distance?: number | null;
+  suitability?: number | null;
+  availability?: number | null;
+  capacity?: number | null;
+  specialty?: number | null;
+  total?: number | null;
+
+  // Explicit score field names
   distance_score?: number | null;
   suitability_score?: number | null;
   availability_score?: number | null;
   capacity_score?: number | null;
   specialty_score?: number | null;
   total_score?: number | null;
+
+  // Allow additional numeric score fields
+  [key: string]: number | null | undefined;
 };
 
 export type MatchingAmbulance = Ambulance & {
@@ -153,8 +165,6 @@ export type MatchingWeights = {
 
 export type EmergencyMatchingResult = {
   mode: string;
-
-  // Algorithm information
   algorithm?: string;
   algorithm_version?: string;
 
@@ -166,7 +176,6 @@ export type EmergencyMatchingResult = {
     active_demo_hospitals: number;
     ambulance_candidates_found: boolean;
     hospital_candidates_found: boolean;
-
     [key: string]: unknown;
   };
 
@@ -179,7 +188,6 @@ export type EmergencyMatchingResult = {
     live_hospital_capacity_available: boolean;
     automatic_dispatch: boolean;
     message: string;
-
     [key: string]: unknown;
   };
 
@@ -190,7 +198,6 @@ export type EmergencyMatchingResult = {
     hospital_weights?: MatchingWeights;
     priority_policy?: Record<string, unknown>;
     description?: string;
-
     [key: string]: unknown;
   };
 
