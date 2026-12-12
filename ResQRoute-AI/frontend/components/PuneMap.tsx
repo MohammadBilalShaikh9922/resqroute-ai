@@ -27,6 +27,7 @@ type MapRecord = {
 type PuneMapProps = {
   ambulances: MapRecord[];
   hospitals: MapRecord[];
+  compact?: boolean;
 };
 
 const PUNE_CENTER: LatLngExpression = [18.5204, 73.8567];
@@ -85,6 +86,7 @@ function createMarkerIcon(type: "ambulance" | "hospital") {
 export default function PuneMap({
   ambulances,
   hospitals,
+  compact = false,
 }: PuneMapProps) {
   const ambulanceIcon = useMemo(
     () => createMarkerIcon("ambulance"),
@@ -131,17 +133,31 @@ export default function PuneMap({
           <i className="resqroute-legend-ambulance" />
           Ambulance
         </span>
+
         <span>
           <i className="resqroute-legend-hospital" />
           Hospital
         </span>
+
         <span className="resqroute-map-count">
           {mappedAmbulances.length} ambulance coordinates ·{" "}
           {mappedHospitals.length} hospital coordinates
         </span>
       </div>
 
-      <div className="resqroute-map-frame">
+      <div
+        className="resqroute-map-frame"
+        style={
+          compact
+            ? {
+                height: "320px",
+                minHeight: "320px",
+              }
+            : {
+                minHeight: "480px",
+              }
+        }
+      >
         <MapContainer
           center={PUNE_CENTER}
           zoom={12}
@@ -149,7 +165,7 @@ export default function PuneMap({
           style={{
             width: "100%",
             height: "100%",
-            minHeight: "480px",
+            minHeight: compact ? "320px" : "480px",
           }}
         >
           <TileLayer
