@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
 
 from .db import fetch_all, fetch_one, execute_returning
-
+from .tracking import router as tracking_router
 
 app = FastAPI(
     title="ResQRoute AI API",
@@ -31,9 +31,14 @@ app.add_middleware(
     allow_origins=["*"] if origins == ["*"] else origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type"],
+    aallow_headers=[
+        "Content-Type",
+        "Authorization",
+        "X-Tracking-Admin-Secret",
+    ],
 )
 
+app.include_router(tracking_router)
 
 # --------------------------------------------------
 # 2. CONSTANTS AND SCORING POLICY
