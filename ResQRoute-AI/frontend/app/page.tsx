@@ -19,6 +19,8 @@ import {
   Siren,
   X,
   Trash2,
+  Pencil,
+  Power,
 } from "lucide-react";
 
 import {
@@ -26,6 +28,7 @@ import {
   createHospital,
   createRequest,
   deleteAmbulance,
+  deleteHospital,
   EmergencyRequest,
   getAmbulances,
   getHealth,
@@ -34,11 +37,13 @@ import {
   getRequests,
   Hospital,
   HospitalCreatePayload,
+  HospitalUpdatePayload,
   Metrics,
   Ambulance as AmbulanceType,
   AmbulanceCreatePayload,
   AmbulanceStatus,
   updateAmbulanceStatus,
+  updateHospital,
 } from "../lib/api";
 
 const emptyMetrics: Metrics = {
@@ -49,6 +54,7 @@ const emptyMetrics: Metrics = {
 };
 
 type Section = "overview" | "ambulances" | "hospitals" | "map";
+type HospitalFilter = "all" | "active" | "inactive";
 
 const statusOptions: AmbulanceStatus[] = [
   "available",
@@ -107,6 +113,10 @@ export default function Home() {
   const [updatingAmbulanceId, setUpdatingAmbulanceId] = useState("");
   const [deletingAmbulanceId, setDeletingAmbulanceId] = useState("");
 
+  const [editingHospitalId, setEditingHospitalId] = useState("");
+  const [updatingHospitalId, setUpdatingHospitalId] = useState("");
+  const [deletingHospitalId, setDeletingHospitalId] = useState("");
+
   const [requestForm, setRequestForm] = useState(initialEmergencyForm);
   const [ambulanceForm, setAmbulanceForm] =
     useState<AmbulanceCreatePayload>(initialAmbulanceForm);
@@ -115,6 +125,10 @@ export default function Home() {
 
   const [ambulanceSearch, setAmbulanceSearch] = useState("");
   const [ambulanceFilter, setAmbulanceFilter] = useState("all");
+
+  const [hospitalSearch, setHospitalSearch] = useState("");
+  const [hospitalFilter, setHospitalFilter] =
+    useState<HospitalFilter>("all");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -166,17 +180,14 @@ export default function Home() {
 
   async function submitRequest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setSavingRequest(true);
     clearMessages();
 
     try {
       await createRequest(requestForm);
-
       setSuccess("Test request saved to the database.");
       setRequestForm(initialEmergencyForm);
       setShowRequestForm(false);
-
       await loadData();
     } catch (e) {
       setError(
@@ -189,7 +200,6 @@ export default function Home() {
 
   async function submitAmbulance(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setSavingAmbulance(true);
     clearMessages();
 
@@ -207,7 +217,6 @@ export default function Home() {
       setSuccess("Demo ambulance registered successfully.");
       setAmbulanceForm(initialAmbulanceForm);
       setShowAmbulanceForm(false);
-
       await loadData();
     } catch (e) {
       setError(
@@ -220,9 +229,40 @@ export default function Home() {
     }
   }
 
+  function openNewHospitalForm() {
+    clearMessages();
+    setEditingHospitalId("");
+    setHospitalForm(initialHospitalForm);
+    setShowHospitalForm(true);
+  }
+
+  function openEditHospitalForm(hospital: Hospital) {
+    if (!hospital.is_demo) {
+      setError("Only demonstration hospitals can be edited.");
+      return;
+    }
+
+    clearMessages();
+    setEditingHospitalId(hospital.id);
+    setHospitalForm({
+      name: hospital.name,
+      address: hospital.address,
+      phone: hospital.phone || "",
+      emergency_capacity: hospital.emergency_capacity,
+      latitude: hospital.latitude,
+      longitude: hospital.longitude,
+    });
+    setShowHospitalForm(true);
+  }
+
+  function closeHospitalForm() {
+    setShowHospitalForm(false);
+    setEditingHospitalId("");
+    setHospitalForm(initialHospitalForm);
+  }
+
   async function submitHospital(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setSavingHospital(true);
     clearMessages();
 
@@ -264,22 +304,111 @@ export default function Home() {
         !Number.isInteger(payload.emergency_capacity) ||
         payload.emergency_capacity < 0
       ) {
-        throw new Error("Emergency bed capacity must be a valid non-negative number.");
+        throw new Error(
+          "Emergency bed capacity must be a valid non-negative number."
+        );
       }
 
-      await createHospital(payload);
+      if (
+        hasLatitude &&
+        (payload.latitude! < -90 || payload.latitude! > 90)
+      ) {
+        throw new Error("Latitude must be between -90 and 90.");
+      }
 
-      setSuccess("Demo hospital registered successfully.");
-      setHospitalForm(initialHospitalForm);
-      setShowHospitalForm(false);
+      if (
+        hasLongitude &&
+        (payload.longitude! < -180 || payload.longitude! > 180)
+      ) {
+        throw new Error("Longitude must be between -180 and 180.");
+      }
 
+      if (editingHospitalId) {
+        const updatePayload: HospitalUpdatePayload = {
+          ...payload,
+        };
+
+        await updateHospital(editingHospitalId, updatePayload);
+        setSuccess("Hospital details updated successfully.");
+      } else {
+        await createHospital(payload);
+        setSuccess("Demo hospital registered successfully.");
+      }
+
+      closeHospitalForm();
       await loadData();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Could not register the hospital."
+        e instanceof Error ? e.message : "Could not save the hospital."
       );
     } finally {
       setSavingHospital(false);
+    }
+  }
+
+  async function toggleHospitalStatus(hospital: Hospital) {
+    if (!hospital.is_demo) {
+      setError("Only demonstration hospitals can have their status changed.");
+      return;
+    }
+
+    const nextStatus = !hospital.is_active;
+    const confirmed = window.confirm(
+      `Are you sure you want to mark ${hospital.name} as ${
+        nextStatus ? "active" : "inactive"
+      }?`
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingHospitalId(hospital.id);
+    clearMessages();
+
+    try {
+      await updateHospital(hospital.id, {
+        is_active: nextStatus,
+      });
+
+      setSuccess(
+        `${hospital.name} is now ${nextStatus ? "active" : "inactive"}.`
+      );
+      await loadData();
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not update hospital status."
+      );
+    } finally {
+      setUpdatingHospitalId("");
+    }
+  }
+
+  async function removeHospital(hospital: Hospital) {
+    if (!hospital.is_demo) {
+      setError("Only demonstration hospitals can be deleted.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete demo hospital "${hospital.name}"?\n\nThis action cannot be undone. If this hospital is linked to other records, the server may prevent deletion.`
+    );
+
+    if (!confirmed) return;
+
+    setDeletingHospitalId(hospital.id);
+    clearMessages();
+
+    try {
+      await deleteHospital(hospital.id);
+      setSuccess(`${hospital.name} was deleted from the demo network.`);
+      await loadData();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not delete this hospital. It may be linked to other records."
+      );
+    } finally {
+      setDeletingHospitalId("");
     }
   }
 
@@ -324,9 +453,7 @@ export default function Home() {
       await loadData();
     } catch (e) {
       setError(
-        e instanceof Error
-          ? e.message
-          : "Could not remove this ambulance."
+        e instanceof Error ? e.message : "Could not remove this ambulance."
       );
     } finally {
       setDeletingAmbulanceId("");
@@ -400,6 +527,41 @@ export default function Home() {
     [ambulances]
   );
 
+  const hospitalCounts = useMemo(() => {
+    const active = hospitals.filter((item) => item.is_active).length;
+    const inactive = hospitals.length - active;
+    const capacity = hospitals.reduce(
+      (total, item) => total + Number(item.emergency_capacity || 0),
+      0
+    );
+
+    return {
+      total: hospitals.length,
+      active,
+      inactive,
+      capacity,
+    };
+  }, [hospitals]);
+
+  const filteredHospitals = useMemo(() => {
+    const search = hospitalSearch.trim().toLowerCase();
+
+    return hospitals.filter((item) => {
+      const matchesSearch =
+        !search ||
+        item.name.toLowerCase().includes(search) ||
+        item.address.toLowerCase().includes(search) ||
+        (item.phone || "").toLowerCase().includes(search);
+
+      const matchesStatus =
+        hospitalFilter === "all" ||
+        (hospitalFilter === "active" && item.is_active) ||
+        (hospitalFilter === "inactive" && !item.is_active);
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [hospitals, hospitalSearch, hospitalFilter]);
+
   function getSectionTitle() {
     switch (activeSection) {
       case "ambulances":
@@ -428,7 +590,6 @@ export default function Home() {
           <div className="brand-mark">
             <Ambulance size={23} />
           </div>
-
           <div>
             <strong>
               ResQRoute <span>AI</span>
@@ -463,7 +624,6 @@ export default function Home() {
           <div className="safety-icon">
             <ShieldAlert size={18} />
           </div>
-
           <strong>Prototype mode</strong>
           <p>Demo records only. Not connected to emergency services.</p>
         </div>
@@ -475,9 +635,7 @@ export default function Home() {
             <div className="eyebrow">
               OPERATIONS / {activeSection.toUpperCase()}
             </div>
-
             <h1>{getSectionTitle()}</h1>
-
             <p>
               Monitor the prototype coordination network for Pune,
               Maharashtra.
@@ -541,7 +699,6 @@ export default function Home() {
                 <h2>Network overview</h2>
                 <p>Live database totals · Pune region</p>
               </div>
-
               <span className="updated">
                 <span className="pulse" />
                 {loading ? "Updating…" : "Data loaded"}
@@ -557,13 +714,10 @@ export default function Home() {
                     <div className={`metric-icon ${card.tone}`}>
                       <Icon size={20} />
                     </div>
-
                     <div className="metric-label">{card.label}</div>
-
                     <div className="metric-value">
                       {loading ? "—" : card.value}
                     </div>
-
                     <div className="metric-detail">{card.detail}</div>
                   </article>
                 );
@@ -577,7 +731,6 @@ export default function Home() {
                     <h2>Service area preview</h2>
                     <p>Pune, Maharashtra, India</p>
                   </div>
-
                   <span className="tag">Illustrative</span>
                 </div>
 
@@ -586,23 +739,18 @@ export default function Home() {
                   <div className="road road-one" />
                   <div className="road road-two" />
                   <div className="road road-three" />
-
                   <div className="map-label label-a">Shivajinagar</div>
                   <div className="map-label label-b">Kothrud</div>
                   <div className="map-label label-c">Hadapsar</div>
-
                   <div className="map-pin pin-a">
                     <Ambulance size={16} />
                   </div>
-
                   <div className="map-pin pin-b">
                     <Building2 size={16} />
                   </div>
-
                   <div className="map-pin pin-c">
                     <Ambulance size={16} />
                   </div>
-
                   <div className="map-caption">
                     <MapPin size={14} />
                     Schematic only · Not GPS tracking
@@ -625,7 +773,6 @@ export default function Home() {
                     <h2>Quick actions</h2>
                     <p>Test the Phase 1 API</p>
                   </div>
-
                   <div className="action-icon">
                     <ArrowUpRight size={18} />
                   </div>
@@ -659,9 +806,8 @@ export default function Home() {
                 <button
                   className="secondary-button fleet-quick-button"
                   onClick={() => {
-                    clearMessages();
                     setActiveSection("hospitals");
-                    setShowHospitalForm(true);
+                    openNewHospitalForm();
                   }}
                   type="button"
                 >
@@ -700,7 +846,6 @@ export default function Home() {
                   <h2>Recent test requests</h2>
                   <p>Latest records stored in Neon PostgreSQL</p>
                 </div>
-
                 <button
                   className="text-button"
                   onClick={() => void loadData()}
@@ -715,7 +860,6 @@ export default function Home() {
                   <div className="empty-icon">
                     <Bell size={20} />
                   </div>
-
                   <strong>No requests recorded</strong>
                   <span>
                     Create a test request to verify database integration.
@@ -733,7 +877,6 @@ export default function Home() {
                         <th>TIME</th>
                       </tr>
                     </thead>
-
                     <tbody>
                       {requests.map((item) => (
                         <tr key={item.id}>
@@ -741,19 +884,15 @@ export default function Home() {
                             <strong>{item.caller_name}</strong>
                             <small>{item.pickup_address}</small>
                           </td>
-
                           <td>{item.emergency_type}</td>
-
                           <td>
                             <span className={`priority ${item.priority}`}>
                               {item.priority}
                             </span>
                           </td>
-
                           <td>
                             <span className="status">{item.status}</span>
                           </td>
-
                           <td>
                             {new Date(item.created_at).toLocaleString(
                               "en-IN",
@@ -781,7 +920,6 @@ export default function Home() {
                 <h2>Fleet management</h2>
                 <p>Register demo vehicles and manage their availability.</p>
               </div>
-
               <button
                 className="primary-button fleet-add-button"
                 type="button"
@@ -801,19 +939,16 @@ export default function Home() {
                 <strong>{loading ? "—" : fleetCounts.total}</strong>
                 <small>Registered vehicles</small>
               </article>
-
               <article className="fleet-summary-card available">
                 <span>Available</span>
                 <strong>{loading ? "—" : fleetCounts.available}</strong>
                 <small>Ready in demo records</small>
               </article>
-
               <article className="fleet-summary-card busy">
                 <span>Busy</span>
                 <strong>{loading ? "—" : fleetCounts.busy}</strong>
                 <small>Marked as occupied</small>
               </article>
-
               <article className="fleet-summary-card offline">
                 <span>Offline / Maintenance</span>
                 <strong>{loading ? "—" : fleetCounts.offline}</strong>
@@ -829,7 +964,6 @@ export default function Home() {
                     Search vehicles, filter by status, and update availability.
                   </p>
                 </div>
-
                 <button
                   className="text-button"
                   onClick={() => void loadData()}
@@ -874,19 +1008,16 @@ export default function Home() {
                   <div className="empty-icon">
                     <Ambulance size={22} />
                   </div>
-
                   <strong>
                     {ambulances.length === 0
                       ? "No ambulance records found"
                       : "No matching ambulances"}
                   </strong>
-
                   <span>
                     {ambulances.length === 0
                       ? "Register a demo ambulance to get started."
                       : "Try another search term or status filter."}
                   </span>
-
                   {ambulances.length === 0 && (
                     <button
                       className="primary-button fleet-empty-button"
@@ -912,7 +1043,6 @@ export default function Home() {
                         <th>REMOVE</th>
                       </tr>
                     </thead>
-
                     <tbody>
                       {filteredAmbulances.map((item) => {
                         const isDeleting = deletingAmbulanceId === item.id;
@@ -924,20 +1054,14 @@ export default function Home() {
                               <strong>{item.vehicle_code}</strong>
                               <small>Demo vehicle</small>
                             </td>
-
                             <td>{item.operator_name}</td>
                             <td>{item.vehicle_type}</td>
-
-                            <td>
-                              {item.last_known_address || "Not provided"}
-                            </td>
-
+                            <td>{item.last_known_address || "Not provided"}</td>
                             <td>
                               <span className={getStatusClass(item.status)}>
                                 {formatStatus(item.status)}
                               </span>
                             </td>
-
                             <td>
                               <select
                                 className="fleet-status-select"
@@ -957,14 +1081,12 @@ export default function Home() {
                                   </option>
                                 ))}
                               </select>
-
                               {isUpdating && (
                                 <small className="fleet-updating">
                                   Updating…
                                 </small>
                               )}
                             </td>
-
                             <td>
                               <button
                                 type="button"
@@ -1022,22 +1144,21 @@ export default function Home() {
           </>
         )}
 
-        {/* HOSPITALS SECTION */}
+        {/* HOSPITAL MANAGEMENT SECTION */}
         {activeSection === "hospitals" && (
           <>
             <div className="section-heading">
               <div>
                 <h2>Hospital management</h2>
-                <p>Register and view demonstration hospital records.</p>
+                <p>
+                  Register, search, edit, and manage demonstration hospital
+                  records.
+                </p>
               </div>
-
               <button
                 className="primary-button fleet-add-button"
                 type="button"
-                onClick={() => {
-                  clearMessages();
-                  setShowHospitalForm(true);
-                }}
+                onClick={openNewHospitalForm}
               >
                 <Plus size={17} />
                 Add hospital
@@ -1047,41 +1168,38 @@ export default function Home() {
             <div className="fleet-summary">
               <article className="fleet-summary-card">
                 <span>Total hospitals</span>
-                <strong>{loading ? "—" : hospitals.length}</strong>
-                <small>Returned by hospital API</small>
+                <strong>{loading ? "—" : hospitalCounts.total}</strong>
+                <small>All returned records</small>
               </article>
 
               <article className="fleet-summary-card available">
                 <span>Active hospitals</span>
-                <strong>
-                  {loading
-                    ? "—"
-                    : hospitals.filter((item) => item.is_active).length}
-                </strong>
-                <small>Currently active records</small>
+                <strong>{loading ? "—" : hospitalCounts.active}</strong>
+                <small>Active records</small>
+              </article>
+
+              <article className="fleet-summary-card offline">
+                <span>Inactive hospitals</span>
+                <strong>{loading ? "—" : hospitalCounts.inactive}</strong>
+                <small>Inactive records</small>
               </article>
 
               <article className="fleet-summary-card">
-                <span>Emergency capacity</span>
-                <strong>
-                  {loading
-                    ? "—"
-                    : hospitals.reduce(
-                        (total, item) => total + item.emergency_capacity,
-                        0
-                      )}
-                </strong>
-                <small>Combined recorded capacity</small>
+                <span>Recorded capacity</span>
+                <strong>{loading ? "—" : hospitalCounts.capacity}</strong>
+                <small>Combined demo capacity</small>
               </article>
             </div>
 
             <section className="panel requests-panel">
-              <div className="panel-heading">
+              <div className="panel-heading fleet-panel-heading">
                 <div>
                   <h2>Registered hospitals</h2>
-                  <p>Hospital network records retrieved from Neon PostgreSQL</p>
+                  <p>
+                    Search and manage hospital records stored in Neon
+                    PostgreSQL.
+                  </p>
                 </div>
-
                 <button
                   className="text-button"
                   onClick={() => void loadData()}
@@ -1091,22 +1209,61 @@ export default function Home() {
                 </button>
               </div>
 
+              <div className="fleet-toolbar">
+                <div className="fleet-search">
+                  <Search size={17} />
+                  <input
+                    type="search"
+                    placeholder="Search hospital, address, or phone..."
+                    value={hospitalSearch}
+                    onChange={(event) =>
+                      setHospitalSearch(event.target.value)
+                    }
+                    aria-label="Search hospitals"
+                  />
+                </div>
+
+                <select
+                  className="fleet-filter"
+                  value={hospitalFilter}
+                  onChange={(event) =>
+                    setHospitalFilter(event.target.value as HospitalFilter)
+                  }
+                  aria-label="Filter hospitals by status"
+                >
+                  <option value="all">All hospitals</option>
+                  <option value="active">Active only</option>
+                  <option value="inactive">Inactive only</option>
+                </select>
+              </div>
+
               {loading ? (
                 <div className="empty-state">Loading hospital records…</div>
-              ) : hospitals.length === 0 ? (
+              ) : filteredHospitals.length === 0 ? (
                 <div className="empty-state">
-                  <Building2 size={24} />
-                  <strong>No hospital records found</strong>
-                  <span>Add a fictional hospital to test the registration API.</span>
-
-                  <button
-                    className="primary-button fleet-empty-button"
-                    type="button"
-                    onClick={() => setShowHospitalForm(true)}
-                  >
-                    <Plus size={16} />
-                    Add hospital
-                  </button>
+                  <div className="empty-icon">
+                    <Building2 size={22} />
+                  </div>
+                  <strong>
+                    {hospitals.length === 0
+                      ? "No hospital records found"
+                      : "No matching hospitals"}
+                  </strong>
+                  <span>
+                    {hospitals.length === 0
+                      ? "Add a fictional hospital to test the registration API."
+                      : "Try another search term or status filter."}
+                  </span>
+                  {hospitals.length === 0 && (
+                    <button
+                      className="primary-button fleet-empty-button"
+                      type="button"
+                      onClick={openNewHospitalForm}
+                    >
+                      <Plus size={16} />
+                      Add hospital
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="table-wrap">
@@ -1116,51 +1273,163 @@ export default function Home() {
                         <th>HOSPITAL</th>
                         <th>ADDRESS</th>
                         <th>PHONE</th>
-                        <th>EMERGENCY CAPACITY</th>
+                        <th>CAPACITY</th>
                         <th>STATUS</th>
+                        <th>MANAGE STATUS</th>
+                        <th>ACTIONS</th>
                       </tr>
                     </thead>
-
                     <tbody>
-                      {hospitals.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <strong>{item.name}</strong>
-                            <small>
-                              {item.is_demo ? "Demo hospital" : "Hospital record"}
-                            </small>
-                          </td>
+                      {filteredHospitals.map((item) => {
+                        const isUpdating = updatingHospitalId === item.id;
+                        const isDeleting = deletingHospitalId === item.id;
+                        const isDemo = item.is_demo === true;
 
-                          <td>{item.address}</td>
+                        return (
+                          <tr key={item.id}>
+                            <td>
+                              <strong>{item.name}</strong>
+                              <small>
+                                {isDemo ? "Demo hospital" : "Hospital record"}
+                              </small>
+                            </td>
+                            <td>{item.address}</td>
+                            <td>{item.phone || "Not provided"}</td>
+                            <td>{item.emergency_capacity}</td>
+                            <td>
+                              <span
+                                className={
+                                  item.is_active
+                                    ? "status status-available"
+                                    : "status status-offline"
+                                }
+                              >
+                                {item.is_active ? "Active" : "Inactive"}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                disabled={!isDemo || isUpdating || isDeleting}
+                                onClick={() =>
+                                  void toggleHospitalStatus(item)
+                                }
+                                title={
+                                  isDemo
+                                    ? `Mark ${item.name} ${
+                                        item.is_active ? "inactive" : "active"
+                                      }`
+                                    : "Only demo hospitals can be changed"
+                                }
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: "6px",
+                                  padding: "8px 10px",
+                                  border: "1px solid #cbd5e1",
+                                  borderRadius: "8px",
+                                  background: "#f8fafc",
+                                  color: "#334155",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  cursor: isDemo ? "pointer" : "not-allowed",
+                                  opacity: isDemo ? 1 : 0.45,
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                <Power size={14} />
+                                {isUpdating
+                                  ? "Updating…"
+                                  : item.is_active
+                                  ? "Deactivate"
+                                  : "Activate"}
+                              </button>
+                            </td>
+                            <td>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "7px",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={!isDemo || isUpdating || isDeleting}
+                                  onClick={() =>
+                                    openEditHospitalForm(item)
+                                  }
+                                  title="Edit hospital"
+                                  aria-label={`Edit ${item.name}`}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "5px",
+                                    padding: "8px 10px",
+                                    border: "1px solid #bfdbfe",
+                                    borderRadius: "8px",
+                                    background: "#eff6ff",
+                                    color: "#1d4ed8",
+                                    fontSize: "12px",
+                                    fontWeight: 600,
+                                    cursor: isDemo ? "pointer" : "not-allowed",
+                                    opacity: isDemo ? 1 : 0.45,
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  <Pencil size={13} />
+                                  Edit
+                                </button>
 
-                          <td>{item.phone || "Not provided"}</td>
-
-                          <td>{item.emergency_capacity}</td>
-
-                          <td>
-                            <span
-                              className={
-                                item.is_active
-                                  ? "status status-available"
-                                  : "status status-offline"
-                              }
-                            >
-                              {item.is_active ? "Active" : "Inactive"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                                <button
+                                  type="button"
+                                  disabled={!isDemo || isUpdating || isDeleting}
+                                  onClick={() => void removeHospital(item)}
+                                  title="Delete demo hospital"
+                                  aria-label={`Delete ${item.name}`}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "5px",
+                                    padding: "8px 10px",
+                                    border: "1px solid #fecaca",
+                                    borderRadius: "8px",
+                                    background: "#fff1f2",
+                                    color: "#be123c",
+                                    fontSize: "12px",
+                                    fontWeight: 600,
+                                    cursor: isDemo ? "pointer" : "not-allowed",
+                                    opacity: isDemo ? 1 : 0.45,
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  <Trash2 size={13} />
+                                  {isDeleting ? "Deleting…" : "Delete"}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               )}
+
+              <div className="fleet-table-footer">
+                Showing {filteredHospitals.length} of {hospitals.length}{" "}
+                hospitals
+              </div>
             </section>
 
             <div className="fleet-safety-note">
               <ShieldAlert size={18} />
               <span>
-                Hospital records are demonstration data. Emergency capacity
-                values are entered for testing and are not verified live bed availability.
+                Hospital records are demonstration data. Only demo hospitals
+                can be edited, deactivated, or deleted. Capacity values are
+                sample data and do not represent verified live bed availability.
               </span>
             </div>
           </>
@@ -1174,7 +1443,6 @@ export default function Home() {
                 <h2>Pune service area</h2>
                 <p>Illustrative prototype map</p>
               </div>
-
               <span className="tag">Prototype</span>
             </div>
 
@@ -1183,23 +1451,18 @@ export default function Home() {
               <div className="road road-one" />
               <div className="road road-two" />
               <div className="road road-three" />
-
               <div className="map-label label-a">Shivajinagar</div>
               <div className="map-label label-b">Kothrud</div>
               <div className="map-label label-c">Hadapsar</div>
-
               <div className="map-pin pin-a">
                 <Ambulance size={16} />
               </div>
-
               <div className="map-pin pin-b">
                 <Building2 size={16} />
               </div>
-
               <div className="map-pin pin-c">
                 <Ambulance size={16} />
               </div>
-
               <div className="map-caption">
                 <MapPin size={14} />
                 Schematic only · No GPS or live routing
@@ -1235,7 +1498,6 @@ export default function Home() {
                 <h2>Create test request</h2>
                 <p>Use fictional details only.</p>
               </div>
-
               <button
                 className="icon-button"
                 onClick={() => setShowRequestForm(false)}
@@ -1362,7 +1624,6 @@ export default function Home() {
                 >
                   Cancel
                 </button>
-
                 <button className="primary-button" disabled={savingRequest}>
                   {savingRequest ? "Saving…" : "Save test request"}
                 </button>
@@ -1388,7 +1649,6 @@ export default function Home() {
                 <h2>Register demo ambulance</h2>
                 <p>Add a fictional vehicle to the prototype fleet.</p>
               </div>
-
               <button
                 className="icon-button"
                 onClick={() => setShowAmbulanceForm(false)}
@@ -1500,7 +1760,6 @@ export default function Home() {
                 >
                   Cancel
                 </button>
-
                 <button
                   className="primary-button"
                   disabled={savingAmbulance}
@@ -1513,26 +1772,31 @@ export default function Home() {
         </div>
       )}
 
-      {/* REGISTER HOSPITAL MODAL */}
+      {/* ADD / EDIT HOSPITAL MODAL */}
       {showHospitalForm && (
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              setShowHospitalForm(false);
+              closeHospitalForm();
             }
           }}
         >
           <section className="modal">
             <div className="modal-heading">
               <div>
-                <h2>Add demo hospital</h2>
-                <p>Register a fictional hospital in the network.</p>
+                <h2>
+                  {editingHospitalId ? "Edit demo hospital" : "Add demo hospital"}
+                </h2>
+                <p>
+                  {editingHospitalId
+                    ? "Update the selected demonstration hospital."
+                    : "Register a fictional hospital in the network."}
+                </p>
               </div>
-
               <button
                 className="icon-button"
-                onClick={() => setShowHospitalForm(false)}
+                onClick={closeHospitalForm}
                 aria-label="Close"
                 type="button"
               >
@@ -1667,16 +1931,19 @@ export default function Home() {
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setShowHospitalForm(false)}
+                  onClick={closeHospitalForm}
                 >
                   Cancel
                 </button>
-
                 <button
                   className="primary-button"
                   disabled={savingHospital}
                 >
-                  {savingHospital ? "Registering…" : "Add hospital"}
+                  {savingHospital
+                    ? "Saving…"
+                    : editingHospitalId
+                    ? "Save changes"
+                    : "Add hospital"}
                 </button>
               </div>
             </form>
