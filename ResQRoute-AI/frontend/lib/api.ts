@@ -23,6 +23,8 @@ export type EmergencyRequest = {
   priority: string;
   status: string;
   created_at: string;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export type AmbulanceStatus =
@@ -81,7 +83,42 @@ export type HospitalUpdatePayload = Partial<HospitalCreatePayload> & {
 };
 
 // --------------------------------------------------
-// 2. COMMON API REQUEST FUNCTION
+// 2. SMART MATCHING TYPES
+// --------------------------------------------------
+
+export type MatchingAmbulance = Ambulance & {
+  distance_km: number | null;
+  distance_status: string;
+};
+
+export type MatchingHospital = Hospital & {
+  distance_km: number | null;
+  distance_status: string;
+};
+
+export type EmergencyMatchingResult = {
+  mode: string;
+  request: EmergencyRequest;
+  matching_summary: {
+    priority: string;
+    available_demo_ambulances: number;
+    active_demo_hospitals: number;
+    ambulance_candidates_found: boolean;
+    hospital_candidates_found: boolean;
+  };
+  ambulance_candidates: MatchingAmbulance[];
+  hospital_candidates: MatchingHospital[];
+  matching_information: {
+    distance_matching_available: boolean;
+    live_traffic_available: boolean;
+    live_hospital_capacity_available: boolean;
+    automatic_dispatch: boolean;
+    message: string;
+  };
+};
+
+// --------------------------------------------------
+// 3. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -108,7 +145,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 3. HEALTH AND DASHBOARD
+// 4. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -127,7 +164,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 4. AMBULANCE MANAGEMENT
+// 5. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -170,7 +207,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 5. COMPLETE HOSPITAL MANAGEMENT
+// 6. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -216,21 +253,36 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 6. EMERGENCY REQUEST MANAGEMENT
+// 7. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
-export const getRequests = () =>
-  request<EmergencyRequest[]>("/api/v1/emergency-requests");
-
-export const createRequest = (payload: {
+export type EmergencyRequestCreatePayload = {
   caller_name: string;
   contact_number: string;
   pickup_address: string;
   emergency_type: string;
   priority: string;
   notes?: string;
-}) =>
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
+export const getRequests = () =>
+  request<EmergencyRequest[]>("/api/v1/emergency-requests");
+
+export const createRequest = (
+  payload: EmergencyRequestCreatePayload
+) =>
   request<EmergencyRequest>("/api/v1/emergency-requests", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+
+// --------------------------------------------------
+// 8. SMART AMBULANCE MATCHING
+// --------------------------------------------------
+
+export const getEmergencyMatching = (requestId: string) =>
+  request<EmergencyMatchingResult>(
+    `/api/v1/emergency-requests/${encodeURIComponent(requestId)}/matching`
+  );
