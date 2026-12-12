@@ -268,9 +268,8 @@ def submit_driver_location(
 # 6. DASHBOARD: GET LATEST VALID GPS LOCATIONS
 # --------------------------------------------------
 
-
-@router.get("/api/v1/tracking/locations")
-def get_live_ambulance_locations(
+@router.get("/api/v1/tracking/admin/database-check")
+def tracking_database_check(
     admin_secret: Optional[str] = Header(
         default=None,
         alias="X-Tracking-Admin-Secret"
@@ -279,33 +278,20 @@ def get_live_ambulance_locations(
     verify_admin_secret(admin_secret)
 
     try:
-        return fetch_all("""
-            SELECT DISTINCT ON (a.id)
-                a.id::text AS ambulance_id,
-                a.vehicle_code,
-                a.vehicle_type,
-                a.status,
-                l.latitude,
-                l.longitude,
-                l.recorded_at,
-                c.last_used_at
-            FROM ambulances a
-            INNER JOIN ambulance_tracking_credentials c
-                ON c.ambulance_id = a.id
-            INNER JOIN ambulance_locations l
-                ON l.ambulance_id = a.id
-            WHERE c.revoked_at IS NULL
-            ORDER BY
-                a.id,
-                l.recorded_at DESC
+        return fetch_one("""
+            SELECT
+                current_database() AS database_name,
+                current_schema() AS schema_name,
+                current_user AS database_user,
+                current_setting('search_path') AS search_path,
+                to_regclass(
+                    'public.ambulance_tracking_credentials'
+                ) AS tracking_table
         """)
-
     except Exception:
         import logging
-        logging.exception(
-            "GPS tracking locations database query failed."
-        )
+        logging.exception("Tracking database diagnostic failed.")
         raise HTTPException(
             status_code=503,
-            detail="Could not retrieve ambulance GPS locations."
+            detail="Database diagnostic failed."
         )
