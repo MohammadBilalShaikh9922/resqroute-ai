@@ -98,24 +98,21 @@ export type HospitalUpdatePayload = Partial<HospitalCreatePayload> & {
 // --------------------------------------------------
 
 export type ScoreBreakdown = {
-  // Short field names used by the frontend
-  distance?: number | null;
-  suitability?: number | null;
-  availability?: number | null;
-  capacity?: number | null;
-  specialty?: number | null;
-  total?: number | null;
+  distance?: number;
+  suitability?: number;
+  availability?: number;
+  capacity?: number;
+  specialty?: number;
+  total?: number;
 
-  // Explicit score field names
-  distance_score?: number | null;
-  suitability_score?: number | null;
-  availability_score?: number | null;
-  capacity_score?: number | null;
-  specialty_score?: number | null;
-  total_score?: number | null;
+  distance_score?: number;
+  suitability_score?: number;
+  availability_score?: number;
+  capacity_score?: number;
+  specialty_score?: number;
+  total_score?: number;
 
-  // Allow additional numeric score fields
-  [key: string]: number | null | undefined;
+  [key: string]: number | undefined;
 };
 
 export type MatchingAmbulance = Ambulance & {
@@ -123,11 +120,11 @@ export type MatchingAmbulance = Ambulance & {
   distance_km: number | null;
   distance_status: string;
 
-  distance_score?: number | null;
-  suitability_score?: number | null;
-  availability_score?: number | null;
-  capacity_score?: number | null;
-  total_score?: number | null;
+  distance_score?: number;
+  suitability_score?: number;
+  availability_score?: number;
+  capacity_score?: number;
+  total_score?: number;
 
   score_breakdown?: ScoreBreakdown;
   recommendation?: string;
@@ -139,11 +136,11 @@ export type MatchingHospital = Hospital & {
   distance_km: number | null;
   distance_status: string;
 
-  distance_score?: number | null;
-  suitability_score?: number | null;
-  specialty_score?: number | null;
-  capacity_score?: number | null;
-  total_score?: number | null;
+  distance_score?: number;
+  suitability_score?: number;
+  specialty_score?: number;
+  capacity_score?: number;
+  total_score?: number;
 
   score_breakdown?: ScoreBreakdown;
   recommendation?: string;
