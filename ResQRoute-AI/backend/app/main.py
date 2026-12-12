@@ -14,7 +14,7 @@ from .db import fetch_all, fetch_one, execute_returning
 app = FastAPI(
     title="ResQRoute AI API",
     description="Prototype API for smart ambulance coordination in Pune.",
-    version="1.3.0",
+    version="1.4.0",
 )
 
 
@@ -58,10 +58,7 @@ class AmbulanceCreate(BaseModel):
         default="available",
         pattern="^(available|busy|offline|maintenance)$"
     )
-    last_known_address: Optional[str] = Field(
-        default=None,
-        max_length=300
-    )
+    last_known_address: Optional[str] = Field(default=None, max_length=300)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
 
@@ -79,6 +76,16 @@ class HospitalCreate(BaseModel):
     emergency_capacity: int = Field(default=0, ge=0)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
+class HospitalUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=160)
+    address: Optional[str] = Field(default=None, min_length=5, max_length=300)
+    phone: Optional[str] = Field(default=None, max_length=30)
+    emergency_capacity: Optional[int] = Field(default=None, ge=0)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    is_active: Optional[bool] = None
 
 
 class EmergencyRequestOut(BaseModel):
@@ -103,7 +110,7 @@ def root():
     return {
         "name": "ResQRoute AI API",
         "status": "running",
-        "version": "1.3.0",
+        "version": "1.4.0",
     }
 
 
@@ -119,7 +126,6 @@ def health():
                 row["database_time"].isoformat() if row else None
             ),
         }
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -152,7 +158,6 @@ def overview():
             "generated_at": datetime.utcnow().isoformat() + "Z",
             "mode": "prototype",
         }
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -183,7 +188,6 @@ def list_ambulances():
             FROM ambulances
             ORDER BY vehicle_code
         """)
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -230,7 +234,6 @@ def register_ambulance(payload: AmbulanceCreate):
         ))
 
         return row
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -249,9 +252,7 @@ def update_ambulance_status(
     try:
         row = execute_returning("""
             UPDATE ambulances
-            SET
-                status = %s,
-                updated_at = NOW()
+            SET status = %s, updated_at = NOW()
             WHERE id = %s
             RETURNING
                 id::text AS id,
@@ -263,25 +264,17 @@ def update_ambulance_status(
                 latitude,
                 longitude,
                 updated_at
-        """, (
-            payload.status,
-            str(ambulance_id),
-        ))
+        """, (payload.status, str(ambulance_id)))
 
         if not row:
-            raise HTTPException(
-                status_code=404,
-                detail="Ambulance not found."
-            )
+            raise HTTPException(status_code=404, detail="Ambulance not found.")
 
         return {
             "message": "Ambulance status updated successfully.",
             "ambulance": row,
         }
-
     except HTTPException:
         raise
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -289,57 +282,44 @@ def update_ambulance_status(
         )
 
 
-# --------------------------------------------------
-# 5.1. REMOVE DEMONSTRATION AMBULANCE
-# --------------------------------------------------
-
 @app.delete("/api/v1/ambulances/{ambulance_id}")
 def remove_ambulance(ambulance_id: UUID):
     try:
         row = execute_returning("""
             DELETE FROM ambulances
-            WHERE id = %s
-              AND is_demo = TRUE
-            RETURNING
-                id::text AS id,
-                vehicle_code,
-                operator_name
+            WHERE id = %s AND is_demo = TRUE
+            RETURNING id::text AS id, vehicle_code, operator_name
         """, (str(ambulance_id),))
 
         if not row:
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    "Demo ambulance not found. "
-                    "Only demonstration vehicles can be removed."
-                )
+                detail="Demo ambulance not found. Only demo vehicles can be removed."
             )
 
         return {
             "message": "Demonstration ambulance removed successfully.",
             "ambulance": row,
         }
-
     except HTTPException:
         raise
-
     except Exception:
         raise HTTPException(
             status_code=409,
             detail=(
                 "This ambulance could not be removed because it may be "
-                "linked to existing records. Existing records were not "
-                "intentionally deleted."
+                "linked to existing records."
             )
         )
 
 
 # --------------------------------------------------
-# 6. HOSPITAL MANAGEMENT
+# 6. COMPLETE HOSPITAL MANAGEMENT
 # --------------------------------------------------
 
 @app.get("/api/v1/hospitals")
 def list_hospitals():
+    """Return active and inactive hospitals."""
     try:
         return fetch_all("""
             SELECT
@@ -350,12 +330,11 @@ def list_hospitals():
                 emergency_capacity,
                 latitude,
                 longitude,
-                is_active
+                is_active,
+                is_demo
             FROM hospitals
-            WHERE is_active = TRUE
             ORDER BY name
         """)
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -363,31 +342,21 @@ def list_hospitals():
         )
 
 
-# --------------------------------------------------
-# 6.1. REGISTER DEMONSTRATION HOSPITAL
-# --------------------------------------------------
-
 @app.post("/api/v1/hospitals", status_code=201)
 def register_hospital(payload: HospitalCreate):
     name = payload.name.strip()
     address = payload.address.strip()
 
-    if len(name) < 2:
+    if len(name) < 2 or len(address) < 5:
         raise HTTPException(
             status_code=422,
-            detail="Hospital name must contain at least 2 characters."
-        )
-
-    if len(address) < 5:
-        raise HTTPException(
-            status_code=422,
-            detail="Hospital address must contain at least 5 characters."
+            detail="Please provide a valid hospital name and address."
         )
 
     if (payload.latitude is None) != (payload.longitude is None):
         raise HTTPException(
             status_code=422,
-            detail="Provide both latitude and longitude, or leave both empty."
+            detail="Provide both coordinates or leave both empty."
         )
 
     try:
@@ -426,11 +395,145 @@ def register_hospital(payload: HospitalCreate):
             "message": "Demonstration hospital registered successfully.",
             "hospital": row,
         }
-
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail="Could not register hospital. Please check the submitted details."
+            detail="Could not register hospital. Check the submitted details."
+        )
+
+
+@app.patch("/api/v1/hospitals/{hospital_id}")
+def update_hospital(hospital_id: UUID, payload: HospitalUpdate):
+    """Update supplied hospital fields. Only demo hospitals can be edited."""
+    updates = payload.model_dump(exclude_unset=True)
+
+    if not updates:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide at least one field to update."
+        )
+
+    allowed_fields = {
+        "name",
+        "address",
+        "phone",
+        "emergency_capacity",
+        "latitude",
+        "longitude",
+        "is_active",
+    }
+
+    if any(key not in allowed_fields for key in updates):
+        raise HTTPException(status_code=400, detail="Invalid update field.")
+
+    for key in ("name", "address"):
+        if key in updates and updates[key] is not None:
+            updates[key] = updates[key].strip()
+
+    if "name" in updates and len(updates["name"]) < 2:
+        raise HTTPException(status_code=422, detail="Invalid hospital name.")
+
+    if "address" in updates and len(updates["address"]) < 5:
+        raise HTTPException(status_code=422, detail="Invalid hospital address.")
+
+    if "phone" in updates and updates["phone"] is not None:
+        updates["phone"] = updates["phone"].strip() or None
+
+    try:
+        current = fetch_one("""
+            SELECT latitude, longitude
+            FROM hospitals
+            WHERE id = %s AND is_demo = TRUE
+        """, (str(hospital_id),))
+
+        if not current:
+            raise HTTPException(
+                status_code=404,
+                detail="Demo hospital not found. Only demo hospitals can be edited."
+            )
+
+        new_latitude = updates.get("latitude", current["latitude"])
+        new_longitude = updates.get("longitude", current["longitude"])
+
+        if (new_latitude is None) != (new_longitude is None):
+            raise HTTPException(
+                status_code=422,
+                detail="Provide both coordinates or leave both empty."
+            )
+
+        assignments = [f"{key} = %s" for key in updates]
+        values = list(updates.values())
+
+        assignments.append("updated_at = NOW()") if False else None
+
+        values.append(str(hospital_id))
+
+        row = execute_returning(
+            f"""
+            UPDATE hospitals
+            SET {", ".join(assignments)}
+            WHERE id = %s AND is_demo = TRUE
+            RETURNING
+                id::text AS id,
+                name,
+                address,
+                phone,
+                emergency_capacity,
+                latitude,
+                longitude,
+                is_active,
+                is_demo
+            """,
+            tuple(values),
+        )
+
+        if not row:
+            raise HTTPException(status_code=404, detail="Hospital not found.")
+
+        return {
+            "message": "Hospital updated successfully.",
+            "hospital": row,
+        }
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not update hospital."
+        )
+
+
+@app.delete("/api/v1/hospitals/{hospital_id}")
+def delete_hospital(hospital_id: UUID):
+    """Delete only demo hospitals."""
+    try:
+        row = execute_returning("""
+            DELETE FROM hospitals
+            WHERE id = %s AND is_demo = TRUE
+            RETURNING id::text AS id, name, address
+        """, (str(hospital_id),))
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail="Demo hospital not found. Only demo hospitals can be deleted."
+            )
+
+        return {
+            "message": "Demonstration hospital deleted successfully.",
+            "hospital": row,
+        }
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This hospital could not be deleted because it may be linked "
+                "to existing records. Related records were not intentionally deleted."
+            )
         )
 
 
@@ -440,7 +543,6 @@ def register_hospital(payload: HospitalCreate):
 
 @app.get("/api/v1/emergency-requests")
 def list_emergency_requests(limit: int = 20):
-
     if limit < 1 or limit > 100:
         raise HTTPException(
             status_code=400,
@@ -450,7 +552,7 @@ def list_emergency_requests(limit: int = 20):
     try:
         return fetch_all("""
             SELECT
-                id::text,
+                id::text AS id,
                 caller_name,
                 contact_number,
                 pickup_address,
@@ -462,7 +564,6 @@ def list_emergency_requests(limit: int = 20):
             ORDER BY created_at DESC
             LIMIT %s
         """, (limit,))
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -485,7 +586,7 @@ def create_emergency_request(payload: EmergencyRequestCreate):
             )
             VALUES (%s, %s, %s, %s, %s, %s, 'pending')
             RETURNING
-                id::text,
+                id::text AS id,
                 caller_name,
                 contact_number,
                 pickup_address,
@@ -503,7 +604,6 @@ def create_emergency_request(payload: EmergencyRequestCreate):
         ))
 
         return row
-
     except Exception:
         raise HTTPException(
             status_code=503,
