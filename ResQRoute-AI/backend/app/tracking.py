@@ -268,7 +268,13 @@ def submit_driver_location(
 # --------------------------------------------------
 
 @router.get("/api/v1/tracking/locations")
-def get_live_ambulance_locations():
+def get_live_ambulance_locations(
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Tracking-Admin-Secret"
+    )
+):
+    verify_admin_secret(admin_secret)
     try:
         return fetch_all("""
             SELECT DISTINCT ON (a.id)
