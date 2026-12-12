@@ -1,5 +1,6 @@
 
 import os
+import math
 from datetime import datetime
 from typing import Optional
 from uuid import UUID
@@ -14,7 +15,7 @@ from .db import fetch_all, fetch_one, execute_returning
 app = FastAPI(
     title="ResQRoute AI API",
     description="Prototype API for smart ambulance coordination in Pune.",
-    version="1.5.0",
+    version="1.6.0",
 )
 
 
@@ -48,6 +49,8 @@ class EmergencyRequestCreate(BaseModel):
         pattern="^(critical|high|medium|low)$"
     )
     notes: Optional[str] = Field(default=None, max_length=500)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
 
 
 class AmbulanceCreate(BaseModel):
@@ -88,7 +91,6 @@ class HospitalUpdate(BaseModel):
     emergency_capacity: Optional[int] = Field(default=None, ge=0)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
-    is_active: Optional[bool] = None
 
 
 class EmergencyRequestOut(BaseModel):
@@ -102,10 +104,105 @@ class EmergencyRequestOut(BaseModel):
     priority: str
     status: str
     created_at: datetime
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 # --------------------------------------------------
-# 3. ROOT AND HEALTH ENDPOINTS
+# 3. DISTANCE CALCULATION
+# --------------------------------------------------
+
+def calculate_distance_km(
+    latitude1: float,
+    longitude1: float,
+    latitude2: float,
+    longitude2: float,
+) -> float:
+    """
+    Calculate straight-line distance between two coordinates
+    using the Haversine formula.
+
+    This is not road distance or travel time.
+    """
+
+    earth_radius_km = 6371.0
+
+    lat1 = math.radians(float(latitude1))
+    lon1 = math.radians(float(longitude1))
+    lat2 = math.radians(float(latitude2))
+    lon2 = math.radians(float(longitude2))
+
+    delta_lat = lat2 - lat1
+    delta_lon = lon2 - lon1
+
+    a = (
+        math.sin(delta_lat / 2) ** 2
+        + math.cos(lat1)
+        * math.cos(lat2)
+        * math.sin(delta_lon / 2) ** 2
+    )
+
+    a = max(0.0, min(1.0, a))
+
+    central_angle = 2 * math.asin(math.sqrt(a))
+
+    return round(earth_radius_km * central_angle, 2)
+
+
+def add_distance_and_rank(
+    candidates: list,
+    pickup_latitude: Optional[float],
+    pickup_longitude: Optional[float],
+) -> list:
+    """
+    Add distance information to candidates and sort by
+    nearest distance. Candidates without coordinates are
+    retained but placed after candidates with calculated distances.
+    """
+
+    results = []
+
+    for candidate in candidates:
+        item = dict(candidate)
+
+        candidate_latitude = item.get("latitude")
+        candidate_longitude = item.get("longitude")
+
+        if (
+            pickup_latitude is not None
+            and pickup_longitude is not None
+            and candidate_latitude is not None
+            and candidate_longitude is not None
+        ):
+            distance = calculate_distance_km(
+                pickup_latitude,
+                pickup_longitude,
+                candidate_latitude,
+                candidate_longitude,
+            )
+
+            item["distance_km"] = distance
+            item["distance_status"] = "calculated"
+
+        else:
+            item["distance_km"] = None
+            item["distance_status"] = "coordinates_unavailable"
+
+        results.append(item)
+
+    results.sort(
+        key=lambda item: (
+            item["distance_km"] is None,
+            item["distance_km"] if item["distance_km"] is not None else float("inf"),
+            item.get("vehicle_code", item.get("name", "")),
+        )
+    )
+
+    return results
+
+
+# --------------------------------------------------
+# 4. ROOT AND HEALTH ENDPOINTS
 # --------------------------------------------------
 
 @app.get("/")
@@ -113,7 +210,7 @@ def root():
     return {
         "name": "ResQRoute AI API",
         "status": "running",
-        "version": "1.5.0",
+        "version": "1.6.0",
     }
 
 
@@ -138,7 +235,7 @@ def health():
 
 
 # --------------------------------------------------
-# 4. DASHBOARD OVERVIEW
+# 5. DASHBOARD OVERVIEW
 # --------------------------------------------------
 
 @app.get("/api/v1/overview")
@@ -171,7 +268,7 @@ def overview():
 
 
 # --------------------------------------------------
-# 5. AMBULANCE FLEET MANAGEMENT
+# 6. AMBULANCE FLEET MANAGEMENT
 # --------------------------------------------------
 
 @app.get("/api/v1/ambulances")
@@ -347,12 +444,11 @@ def remove_ambulance(ambulance_id: UUID):
 
 
 # --------------------------------------------------
-# 6. HOSPITAL MANAGEMENT
+# 7. HOSPITAL MANAGEMENT
 # --------------------------------------------------
 
 @app.get("/api/v1/hospitals")
 def list_hospitals():
-    """Return active and inactive hospitals for management."""
     try:
         return fetch_all("""
             SELECT
@@ -451,7 +547,6 @@ def update_hospital(
     hospital_id: UUID,
     payload: HospitalUpdate
 ):
-    """Update only demonstration hospital records."""
     changes = payload.model_dump(exclude_unset=True)
 
     if not changes:
@@ -569,7 +664,6 @@ def update_hospital(
 
 @app.delete("/api/v1/hospitals/{hospital_id}")
 def remove_hospital(hospital_id: UUID):
-    """Delete only demonstration hospitals."""
     try:
         row = execute_returning("""
             DELETE FROM hospitals
@@ -610,7 +704,7 @@ def remove_hospital(hospital_id: UUID):
 
 
 # --------------------------------------------------
-# 7. EMERGENCY REQUEST MANAGEMENT
+# 8. EMERGENCY REQUEST MANAGEMENT
 # --------------------------------------------------
 
 @app.get("/api/v1/emergency-requests")
@@ -632,7 +726,9 @@ def list_emergency_requests(limit: int = 20):
                 emergency_type,
                 priority,
                 status,
-                created_at
+                created_at,
+                latitude,
+                longitude
             FROM emergency_requests
             ORDER BY created_at DESC
             LIMIT %s
@@ -647,6 +743,13 @@ def list_emergency_requests(limit: int = 20):
 
 @app.post("/api/v1/emergency-requests", status_code=201)
 def create_emergency_request(payload: EmergencyRequestCreate):
+
+    if (payload.latitude is None) != (payload.longitude is None):
+        raise HTTPException(
+            status_code=422,
+            detail="Provide both pickup latitude and longitude, or leave both empty."
+        )
+
     try:
         row = execute_returning("""
             INSERT INTO emergency_requests (
@@ -656,9 +759,11 @@ def create_emergency_request(payload: EmergencyRequestCreate):
                 emergency_type,
                 priority,
                 notes,
-                status
+                status,
+                latitude,
+                longitude
             )
-            VALUES (%s, %s, %s, %s, %s, %s, 'pending')
+            VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s)
             RETURNING
                 id::text AS id,
                 caller_name,
@@ -667,7 +772,9 @@ def create_emergency_request(payload: EmergencyRequestCreate):
                 emergency_type,
                 priority,
                 status,
-                created_at
+                created_at,
+                latitude,
+                longitude
         """, (
             payload.caller_name.strip(),
             payload.contact_number.strip(),
@@ -675,6 +782,8 @@ def create_emergency_request(payload: EmergencyRequestCreate):
             payload.emergency_type.strip(),
             payload.priority,
             payload.notes.strip() if payload.notes else None,
+            payload.latitude,
+            payload.longitude,
         ))
 
         return row
@@ -687,16 +796,16 @@ def create_emergency_request(payload: EmergencyRequestCreate):
 
 
 # --------------------------------------------------
-# 8. SMART AMBULANCE MATCHING
+# 9. SMART AMBULANCE AND HOSPITAL MATCHING
 # --------------------------------------------------
 
 @app.get("/api/v1/emergency-requests/{request_id}/matching")
 def get_emergency_matching(request_id: UUID):
     """
-    Return available demo ambulances and active demo hospitals
-    as candidates for a selected demonstration emergency.
+    Return nearest-first demonstration ambulance and hospital
+    candidates for a selected demonstration emergency.
 
-    This endpoint does not dispatch vehicles or modify database records.
+    This endpoint is read-only. It does not dispatch vehicles.
     """
 
     try:
@@ -708,7 +817,9 @@ def get_emergency_matching(request_id: UUID):
                 emergency_type,
                 priority,
                 status,
-                created_at
+                created_at,
+                latitude,
+                longitude
             FROM emergency_requests
             WHERE id = %s
         """, (str(request_id),))
@@ -718,6 +829,9 @@ def get_emergency_matching(request_id: UUID):
                 status_code=404,
                 detail="Emergency request not found."
             )
+
+        pickup_latitude = emergency.get("latitude")
+        pickup_longitude = emergency.get("longitude")
 
         ambulances = fetch_all("""
             SELECT
@@ -750,31 +864,57 @@ def get_emergency_matching(request_id: UUID):
             ORDER BY name
         """) or []
 
+        ambulance_candidates = add_distance_and_rank(
+            ambulances,
+            pickup_latitude,
+            pickup_longitude,
+        )
+
+        hospital_candidates = add_distance_and_rank(
+            hospitals,
+            pickup_latitude,
+            pickup_longitude,
+        )
+
+        distance_available = (
+            pickup_latitude is not None
+            and pickup_longitude is not None
+        )
+
+        if distance_available:
+            message = (
+                "Candidates are ranked by straight-line distance from "
+                "the supplied demonstration pickup coordinates. "
+                "This is not road distance or an ETA. Live traffic and "
+                "live hospital capacity are not available."
+            )
+        else:
+            message = (
+                "The emergency request has no pickup coordinates. "
+                "Candidates are listed by availability and active demo "
+                "status, without distance ranking. Add pickup coordinates "
+                "to calculate straight-line distances."
+            )
+
         return {
             "mode": "simulation",
             "request": emergency,
             "matching_summary": {
                 "priority": emergency["priority"],
-                "available_demo_ambulances": len(ambulances),
-                "active_demo_hospitals": len(hospitals),
-                "ambulance_candidates_found": len(ambulances) > 0,
-                "hospital_candidates_found": len(hospitals) > 0,
+                "available_demo_ambulances": len(ambulance_candidates),
+                "active_demo_hospitals": len(hospital_candidates),
+                "ambulance_candidates_found": len(ambulance_candidates) > 0,
+                "hospital_candidates_found": len(hospital_candidates) > 0,
             },
-            "ambulance_candidates": ambulances,
-            "hospital_candidates": hospitals,
+            "ambulance_candidates": ambulance_candidates,
+            "hospital_candidates": hospital_candidates,
             "matching_information": {
-                "distance_matching_available": False,
+                "distance_matching_available": distance_available,
+                "distance_method": "Haversine straight-line distance",
                 "live_traffic_available": False,
                 "live_hospital_capacity_available": False,
                 "automatic_dispatch": False,
-                "message": (
-                    "Candidates are listed using availability and active "
-                    "demo status. The emergency request currently has no "
-                    "pickup coordinates, so distance-based ranking and "
-                    "route or ETA calculations are not available. "
-                    "Hospital capacity is recorded demonstration data, "
-                    "not live bed availability."
-                ),
+                "message": message,
             },
         }
 
