@@ -14,13 +14,13 @@ from .db import fetch_all, fetch_one, execute_returning
 
 app = FastAPI(
     title="ResQRoute AI API",
-    description="Prototype API for smart ambulance coordination in Pune.",
-    version="1.6.0",
+    description="Simulation prototype for smart ambulance coordination in Pune.",
+    version="2.0.0",
 )
 
 
 # --------------------------------------------------
-# 1. CORS CONFIGURATION
+# 1. CORS
 # --------------------------------------------------
 
 origins_raw = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
@@ -36,7 +36,71 @@ app.add_middleware(
 
 
 # --------------------------------------------------
-# 2. REQUEST MODELS
+# 2. CONSTANTS AND SCORING POLICY
+# --------------------------------------------------
+
+ALGORITHM_VERSION = "weighted-matching-v2"
+DISTANCE_REFERENCE_KM = 25.0
+
+SPECIALTIES = {
+    "general",
+    "trauma",
+    "cardiology",
+    "emergency_medicine",
+    "neurology",
+    "pediatrics",
+    "maternity",
+}
+
+AMBULANCE_WEIGHTS = {
+    "critical": {
+        "distance": 0.60,
+        "suitability": 0.35,
+        "availability": 0.05,
+    },
+    "high": {
+        "distance": 0.50,
+        "suitability": 0.40,
+        "availability": 0.10,
+    },
+    "medium": {
+        "distance": 0.35,
+        "suitability": 0.55,
+        "availability": 0.10,
+    },
+    "low": {
+        "distance": 0.25,
+        "suitability": 0.65,
+        "availability": 0.10,
+    },
+}
+
+HOSPITAL_WEIGHTS = {
+    "critical": {
+        "distance": 0.50,
+        "specialty": 0.35,
+        "capacity": 0.15,
+    },
+    "high": {
+        "distance": 0.40,
+        "specialty": 0.40,
+        "capacity": 0.20,
+    },
+    "medium": {
+        "distance": 0.30,
+        "specialty": 0.45,
+        "capacity": 0.25,
+    },
+    "low": {
+        "distance": 0.25,
+        "specialty": 0.45,
+        "capacity": 0.30,
+    },
+}
+
+
+# --------------------------------------------------
+# 3. REQUEST MODELS
 # --------------------------------------------------
 
 class EmergencyRequestCreate(BaseModel):
@@ -61,10 +125,7 @@ class AmbulanceCreate(BaseModel):
         default="available",
         pattern="^(available|busy|offline|maintenance)$"
     )
-    last_known_address: Optional[str] = Field(
-        default=None,
-        max_length=300
-    )
+    last_known_address: Optional[str] = Field(default=None, max_length=300)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
 
@@ -82,6 +143,7 @@ class HospitalCreate(BaseModel):
     emergency_capacity: int = Field(default=0, ge=0)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    specialties: list[str] = Field(default_factory=lambda: ["general"])
 
 
 class HospitalUpdate(BaseModel):
@@ -91,6 +153,8 @@ class HospitalUpdate(BaseModel):
     emergency_capacity: Optional[int] = Field(default=None, ge=0)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    specialties: Optional[list[str]] = None
+    is_active: Optional[bool] = None
 
 
 class EmergencyRequestOut(BaseModel):
@@ -109,28 +173,18 @@ class EmergencyRequestOut(BaseModel):
 
 
 # --------------------------------------------------
-# 3. DISTANCE CALCULATION
+# 4. DISTANCE AND SCORING HELPERS
 # --------------------------------------------------
 
-def calculate_distance_km(
-    latitude1: float,
-    longitude1: float,
-    latitude2: float,
-    longitude2: float,
-) -> float:
-    """
-    Calculate straight-line distance between two coordinates
-    using the Haversine formula.
-
-    This is not road distance or travel time.
-    """
+def calculate_distance_km(lat1, lon1, lat2, lon2):
+    """Haversine straight-line distance, not road distance or ETA."""
 
     earth_radius_km = 6371.0
 
-    lat1 = math.radians(float(latitude1))
-    lon1 = math.radians(float(longitude1))
-    lat2 = math.radians(float(latitude2))
-    lon2 = math.radians(float(longitude2))
+    lat1 = math.radians(float(lat1))
+    lon1 = math.radians(float(lon1))
+    lat2 = math.radians(float(lat2))
+    lon2 = math.radians(float(lon2))
 
     delta_lat = lat2 - lat1
     delta_lon = lon2 - lon1
@@ -143,66 +197,311 @@ def calculate_distance_km(
     )
 
     a = max(0.0, min(1.0, a))
+    return round(
+        earth_radius_km * 2 * math.asin(math.sqrt(a)),
+        2
+    )
 
-    central_angle = 2 * math.asin(math.sqrt(a))
 
-    return round(earth_radius_km * central_angle, 2)
+def calculate_distance_score(distance):
+    if distance is None:
+        return None
+
+    score = 100 * (
+        1 - min(float(distance), DISTANCE_REFERENCE_KM)
+        / DISTANCE_REFERENCE_KM
+    )
+    return round(max(0.0, min(100.0, score)), 2)
 
 
-def add_distance_and_rank(
-    candidates: list,
-    pickup_latitude: Optional[float],
-    pickup_longitude: Optional[float],
-) -> list:
+def normalize_emergency_type(value):
+    value = (value or "").strip().lower()
+
+    if "cardiac" in value or "heart" in value:
+        return "cardiac"
+
+    if "accident" in value or "trauma" in value:
+        return "trauma"
+
+    if "medical" in value:
+        return "medical"
+
+    if "critical" in value:
+        return "critical"
+
+    return "general"
+
+
+def ambulance_suitability(vehicle_type, emergency_type):
+    vehicle = (vehicle_type or "").strip().upper()
+    emergency = normalize_emergency_type(emergency_type)
+
+    if vehicle == "ALS":
+        return 100, "ALS vehicle: higher-level demonstration capability."
+
+    if vehicle == "BLS":
+        if emergency in {"cardiac", "trauma", "critical"}:
+            return 55, (
+                "BLS vehicle: lower demonstration suitability than ALS "
+                "for this emergency category."
+            )
+
+        return 90, "BLS vehicle: suitable for this general demonstration category."
+
+    if vehicle == "PATIENT TRANSPORT":
+        return 30, (
+            "Patient transport vehicle: limited suitability for an "
+            "emergency response simulation."
+        )
+
+    return 50, "Vehicle capability is not classified; neutral suitability score."
+
+
+def required_hospital_specialties(emergency_type):
+    emergency = normalize_emergency_type(emergency_type)
+
+    mapping = {
+        "cardiac": {"cardiology", "emergency_medicine", "general"},
+        "trauma": {"trauma", "emergency_medicine", "general"},
+        "medical": {"general", "emergency_medicine"},
+        "critical": {"emergency_medicine", "general"},
+        "general": {"general", "emergency_medicine"},
+    }
+
+    return mapping.get(emergency, {"general", "emergency_medicine"})
+
+
+def hospital_suitability(specialties, emergency_type):
+    declared = {
+        str(item).strip().lower()
+        for item in (specialties or [])
+    }
+    required = required_hospital_specialties(emergency_type)
+
+    matched = sorted(declared.intersection(required))
+
+    if not declared:
+        return 30, [], (
+            "No declared specialties are recorded; suitability is uncertain."
+        )
+
+    if matched:
+        score = 100 if len(matched) > 1 else 85
+        return score, matched, (
+            "Declared specialty match: " + ", ".join(matched) + "."
+        )
+
+    if "general" in declared:
+        return 60, [], (
+            "General specialty recorded; no specific specialty match."
+        )
+
+    return 25, [], (
+        "No matching declared specialty was found."
+    )
+
+
+def weighted_score(components, weights):
     """
-    Add distance information to candidates and sort by
-    nearest distance. Candidates without coordinates are
-    retained but placed after candidates with calculated distances.
+    Re-normalize weights when a component is unavailable.
+    Missing coordinates therefore do not create a false distance score.
     """
 
+    usable = [
+        (name, score, weights[name])
+        for name, score in components.items()
+        if score is not None and weights.get(name, 0) > 0
+    ]
+
+    if not usable:
+        return 0.0
+
+    total_weight = sum(weight for _, _, weight in usable)
+
+    if total_weight <= 0:
+        return 0.0
+
+    score = sum(
+        value * weight
+        for _, value, weight in usable
+    ) / total_weight
+
+    return round(max(0.0, min(100.0, score)), 2)
+
+
+def recommendation_label(score):
+    if score >= 85:
+        return "Strong match"
+    if score >= 70:
+        return "Good match"
+    if score >= 50:
+        return "Moderate match"
+    return "Limited match"
+
+
+def add_distance(item, pickup_latitude, pickup_longitude):
+    item = dict(item)
+
+    lat = item.get("latitude")
+    lon = item.get("longitude")
+
+    if (
+        pickup_latitude is not None
+        and pickup_longitude is not None
+        and lat is not None
+        and lon is not None
+    ):
+        distance = calculate_distance_km(
+            pickup_latitude,
+            pickup_longitude,
+            lat,
+            lon,
+        )
+        item["distance_km"] = distance
+        item["distance_status"] = "calculated"
+        item["distance_score"] = calculate_distance_score(distance)
+    else:
+        item["distance_km"] = None
+        item["distance_status"] = "coordinates_unavailable"
+        item["distance_score"] = None
+
+    return item
+
+
+def rank_ambulances(candidates, emergency, weights):
     results = []
 
     for candidate in candidates:
-        item = dict(candidate)
+        item = add_distance(
+            candidate,
+            emergency.get("latitude"),
+            emergency.get("longitude"),
+        )
 
-        candidate_latitude = item.get("latitude")
-        candidate_longitude = item.get("longitude")
+        capability_score, capability_reason = ambulance_suitability(
+            item.get("vehicle_type"),
+            emergency.get("emergency_type"),
+        )
 
-        if (
-            pickup_latitude is not None
-            and pickup_longitude is not None
-            and candidate_latitude is not None
-            and candidate_longitude is not None
-        ):
-            distance = calculate_distance_km(
-                pickup_latitude,
-                pickup_longitude,
-                candidate_latitude,
-                candidate_longitude,
+        availability_score = 100
+
+        components = {
+            "distance": item["distance_score"],
+            "suitability": capability_score,
+            "availability": availability_score,
+        }
+
+        total = weighted_score(components, weights)
+
+        reasons = [
+            capability_reason,
+            "Vehicle is marked available in the demonstration database.",
+        ]
+
+        if item["distance_km"] is not None:
+            reasons.append(
+                f"Straight-line distance: {item['distance_km']:.2f} km."
             )
-
-            item["distance_km"] = distance
-            item["distance_status"] = "calculated"
-
         else:
-            item["distance_km"] = None
-            item["distance_status"] = "coordinates_unavailable"
+            reasons.append("Distance could not be calculated from available coordinates.")
+
+        item.update({
+            "suitability_score": capability_score,
+            "availability_score": availability_score,
+            "total_score": total,
+            "recommendation": recommendation_label(total),
+            "reasons": reasons,
+            "score_breakdown": components,
+        })
 
         results.append(item)
 
     results.sort(
         key=lambda item: (
+            -item["total_score"],
             item["distance_km"] is None,
             item["distance_km"] if item["distance_km"] is not None else float("inf"),
-            item.get("vehicle_code", item.get("name", "")),
+            item.get("vehicle_code", ""),
         )
     )
+
+    for index, item in enumerate(results, start=1):
+        item["rank"] = index
+
+    return results
+
+
+def rank_hospitals(candidates, emergency, weights):
+    results = []
+
+    for candidate in candidates:
+        item = add_distance(
+            candidate,
+            emergency.get("latitude"),
+            emergency.get("longitude"),
+        )
+
+        specialties = item.get("specialties") or ["general"]
+
+        specialty_score, matched, specialty_reason = hospital_suitability(
+            specialties,
+            emergency.get("emergency_type"),
+        )
+
+        # This is a recorded demonstration value, not live bed availability.
+        capacity = max(0, int(item.get("emergency_capacity") or 0))
+        capacity_score = round(min(capacity / 30.0, 1.0) * 100, 2)
+
+        components = {
+            "distance": item["distance_score"],
+            "specialty": specialty_score,
+            "capacity": capacity_score,
+        }
+
+        total = weighted_score(components, weights)
+
+        reasons = [
+            specialty_reason,
+            f"Recorded demonstration capacity: {capacity}.",
+        ]
+
+        if item["distance_km"] is not None:
+            reasons.append(
+                f"Straight-line distance: {item['distance_km']:.2f} km."
+            )
+        else:
+            reasons.append("Distance could not be calculated from available coordinates.")
+
+        item.update({
+            "specialties": specialties,
+            "matched_specialties": matched,
+            "specialty_score": specialty_score,
+            "capacity_score": capacity_score,
+            "total_score": total,
+            "recommendation": recommendation_label(total),
+            "reasons": reasons,
+            "score_breakdown": components,
+        })
+
+        results.append(item)
+
+    results.sort(
+        key=lambda item: (
+            -item["total_score"],
+            item["distance_km"] is None,
+            item["distance_km"] if item["distance_km"] is not None else float("inf"),
+            item.get("name", ""),
+        )
+    )
+
+    for index, item in enumerate(results, start=1):
+        item["rank"] = index
 
     return results
 
 
 # --------------------------------------------------
-# 4. ROOT AND HEALTH ENDPOINTS
+# 5. ROOT AND HEALTH
 # --------------------------------------------------
 
 @app.get("/")
@@ -210,7 +509,7 @@ def root():
     return {
         "name": "ResQRoute AI API",
         "status": "running",
-        "version": "1.6.0",
+        "version": "2.0.0",
     }
 
 
@@ -218,15 +517,11 @@ def root():
 def health():
     try:
         row = fetch_one("SELECT NOW() AS database_time")
-
         return {
             "status": "ok",
             "database": "connected",
-            "database_time": (
-                row["database_time"].isoformat() if row else None
-            ),
+            "database_time": row["database_time"].isoformat() if row else None,
         }
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -235,7 +530,7 @@ def health():
 
 
 # --------------------------------------------------
-# 5. DASHBOARD OVERVIEW
+# 6. DASHBOARD OVERVIEW
 # --------------------------------------------------
 
 @app.get("/api/v1/overview")
@@ -259,7 +554,6 @@ def overview():
             "generated_at": datetime.utcnow().isoformat() + "Z",
             "mode": "prototype",
         }
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -268,7 +562,7 @@ def overview():
 
 
 # --------------------------------------------------
-# 6. AMBULANCE FLEET MANAGEMENT
+# 7. AMBULANCE MANAGEMENT
 # --------------------------------------------------
 
 @app.get("/api/v1/ambulances")
@@ -290,7 +584,6 @@ def list_ambulances():
             FROM ambulances
             ORDER BY vehicle_code
         """)
-
     except Exception:
         raise HTTPException(
             status_code=503,
@@ -307,99 +600,55 @@ def register_ambulance(payload: AmbulanceCreate):
         )
 
     try:
-        row = execute_returning("""
+        return execute_returning("""
             INSERT INTO ambulances (
-                vehicle_code,
-                operator_name,
-                vehicle_type,
-                status,
-                last_known_address,
-                latitude,
-                longitude,
-                is_demo
+                vehicle_code, operator_name, vehicle_type, status,
+                last_known_address, latitude, longitude, is_demo
             )
             VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
             RETURNING
-                id::text AS id,
-                vehicle_code,
-                operator_name,
-                vehicle_type,
-                status,
-                last_known_address,
-                latitude,
-                longitude,
-                is_demo,
-                created_at,
-                updated_at
+                id::text AS id, vehicle_code, operator_name, vehicle_type,
+                status, last_known_address, latitude, longitude, is_demo,
+                created_at, updated_at
         """, (
             payload.vehicle_code.strip().upper(),
             payload.operator_name.strip(),
             payload.vehicle_type.strip().upper(),
             payload.status,
-            payload.last_known_address.strip()
-                if payload.last_known_address else None,
+            payload.last_known_address.strip() if payload.last_known_address else None,
             payload.latitude,
             payload.longitude,
         ))
-
-        return row
-
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail=(
-                "Could not register ambulance. "
-                "Check whether the vehicle code already exists."
-            )
+            detail="Could not register ambulance. Check whether the vehicle code already exists."
         )
 
 
 @app.patch("/api/v1/ambulances/{ambulance_id}/status")
-def update_ambulance_status(
-    ambulance_id: UUID,
-    payload: AmbulanceStatusUpdate
-):
+def update_ambulance_status(ambulance_id: UUID, payload: AmbulanceStatusUpdate):
     try:
         row = execute_returning("""
             UPDATE ambulances
-            SET
-                status = %s,
-                updated_at = NOW()
+            SET status = %s, updated_at = NOW()
             WHERE id = %s
             RETURNING
-                id::text AS id,
-                vehicle_code,
-                operator_name,
-                vehicle_type,
-                status,
-                last_known_address,
-                latitude,
-                longitude,
-                updated_at
-        """, (
-            payload.status,
-            str(ambulance_id),
-        ))
+                id::text AS id, vehicle_code, operator_name, vehicle_type,
+                status, last_known_address, latitude, longitude, updated_at
+        """, (payload.status, str(ambulance_id)))
 
         if not row:
-            raise HTTPException(
-                status_code=404,
-                detail="Ambulance not found."
-            )
+            raise HTTPException(status_code=404, detail="Ambulance not found.")
 
         return {
             "message": "Ambulance status updated successfully.",
             "ambulance": row,
         }
-
     except HTTPException:
         raise
-
     except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Could not update ambulance status."
-        )
+        raise HTTPException(status_code=503, detail="Could not update ambulance status.")
 
 
 @app.delete("/api/v1/ambulances/{ambulance_id}")
@@ -407,172 +656,129 @@ def remove_ambulance(ambulance_id: UUID):
     try:
         row = execute_returning("""
             DELETE FROM ambulances
-            WHERE id = %s
-              AND is_demo = TRUE
-            RETURNING
-                id::text AS id,
-                vehicle_code,
-                operator_name
+            WHERE id = %s AND is_demo = TRUE
+            RETURNING id::text AS id, vehicle_code, operator_name
         """, (str(ambulance_id),))
 
         if not row:
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    "Demo ambulance not found. "
-                    "Only demonstration vehicles can be removed."
-                )
+                detail="Demo ambulance not found. Only demonstration vehicles can be removed."
             )
 
         return {
             "message": "Demonstration ambulance removed successfully.",
             "ambulance": row,
         }
-
     except HTTPException:
         raise
-
     except Exception:
         raise HTTPException(
             status_code=409,
-            detail=(
-                "This ambulance could not be removed because it may be "
-                "linked to existing records. Existing records were not "
-                "intentionally deleted."
-            )
+            detail="This ambulance may be linked to existing records and could not be removed."
         )
 
 
 # --------------------------------------------------
-# 7. HOSPITAL MANAGEMENT
+# 8. HOSPITAL MANAGEMENT
 # --------------------------------------------------
+
+def validate_specialties(values):
+    cleaned = sorted({
+        str(value).strip().lower()
+        for value in (values or [])
+        if str(value).strip()
+    })
+
+    invalid = [value for value in cleaned if value not in SPECIALTIES]
+
+    if invalid:
+        raise HTTPException(
+            status_code=422,
+            detail="Unsupported specialties: " + ", ".join(invalid)
+        )
+
+    return cleaned or ["general"]
+
 
 @app.get("/api/v1/hospitals")
 def list_hospitals():
     try:
         return fetch_all("""
             SELECT
-                id::text AS id,
-                name,
-                address,
-                phone,
-                emergency_capacity,
-                latitude,
-                longitude,
-                is_active,
-                is_demo
+                id::text AS id, name, address, phone,
+                emergency_capacity, latitude, longitude,
+                is_active, is_demo, specialties
             FROM hospitals
             ORDER BY name
         """)
-
     except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Could not load hospitals."
-        )
+        raise HTTPException(status_code=503, detail="Could not load hospitals.")
 
 
 @app.post("/api/v1/hospitals", status_code=201)
 def register_hospital(payload: HospitalCreate):
-    name = payload.name.strip()
-    address = payload.address.strip()
-
-    if len(name) < 2:
-        raise HTTPException(
-            status_code=422,
-            detail="Hospital name must contain at least 2 characters."
-        )
-
-    if len(address) < 5:
-        raise HTTPException(
-            status_code=422,
-            detail="Hospital address must contain at least 5 characters."
-        )
-
     if (payload.latitude is None) != (payload.longitude is None):
         raise HTTPException(
             status_code=422,
             detail="Provide both latitude and longitude, or leave both empty."
         )
 
+    specialties = validate_specialties(payload.specialties)
+
     try:
         row = execute_returning("""
             INSERT INTO hospitals (
-                name,
-                address,
-                phone,
-                emergency_capacity,
-                latitude,
-                longitude,
-                is_active,
-                is_demo
+                name, address, phone, emergency_capacity,
+                latitude, longitude, is_active, is_demo, specialties
             )
-            VALUES (%s, %s, %s, %s, %s, %s, TRUE, TRUE)
+            VALUES (%s, %s, %s, %s, %s, %s, TRUE, TRUE, %s)
             RETURNING
-                id::text AS id,
-                name,
-                address,
-                phone,
-                emergency_capacity,
-                latitude,
-                longitude,
-                is_active,
-                is_demo
+                id::text AS id, name, address, phone, emergency_capacity,
+                latitude, longitude, is_active, is_demo, specialties
         """, (
-            name,
-            address,
+            payload.name.strip(),
+            payload.address.strip(),
             payload.phone.strip() if payload.phone else None,
             payload.emergency_capacity,
             payload.latitude,
             payload.longitude,
+            specialties,
         ))
 
         return {
             "message": "Demonstration hospital registered successfully.",
             "hospital": row,
         }
-
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail=(
-                "Could not register hospital. "
-                "Please check the submitted details."
-            )
+            detail="Could not register hospital. Please check the submitted details."
         )
 
 
 @app.patch("/api/v1/hospitals/{hospital_id}")
-def update_hospital(
-    hospital_id: UUID,
-    payload: HospitalUpdate
-):
+def update_hospital(hospital_id: UUID, payload: HospitalUpdate):
     changes = payload.model_dump(exclude_unset=True)
 
     if not changes:
-        raise HTTPException(
-            status_code=400,
-            detail="No hospital fields were provided for update."
-        )
+        raise HTTPException(status_code=400, detail="No hospital fields were provided for update.")
 
     if "name" in changes:
         if changes["name"] is None or len(changes["name"].strip()) < 2:
-            raise HTTPException(
-                status_code=422,
-                detail="Hospital name must contain at least 2 characters."
-            )
+            raise HTTPException(status_code=422, detail="Hospital name must contain at least 2 characters.")
         changes["name"] = changes["name"].strip()
 
     if "address" in changes:
         if changes["address"] is None or len(changes["address"].strip()) < 5:
-            raise HTTPException(
-                status_code=422,
-                detail="Hospital address must contain at least 5 characters."
-            )
+            raise HTTPException(status_code=422, detail="Hospital address must contain at least 5 characters.")
         changes["address"] = changes["address"].strip()
 
     if "phone" in changes and changes["phone"] is not None:
         changes["phone"] = changes["phone"].strip() or None
+
+    if "specialties" in changes:
+        changes["specialties"] = validate_specialties(changes["specialties"])
 
     if "latitude" in changes or "longitude" in changes:
         current = fetch_one("""
@@ -582,10 +788,7 @@ def update_hospital(
         """, (str(hospital_id),))
 
         if not current:
-            raise HTTPException(
-                status_code=404,
-                detail="Demonstration hospital not found."
-            )
+            raise HTTPException(status_code=404, detail="Demonstration hospital not found.")
 
         latitude = changes.get("latitude", current["latitude"])
         longitude = changes.get("longitude", current["longitude"])
@@ -597,24 +800,14 @@ def update_hospital(
             )
 
     allowed_fields = {
-        "name",
-        "address",
-        "phone",
-        "emergency_capacity",
-        "latitude",
-        "longitude",
-        "is_active",
+        "name", "address", "phone", "emergency_capacity",
+        "latitude", "longitude", "specialties", "is_active",
     }
 
     if not set(changes).issubset(allowed_fields):
-        raise HTTPException(
-            status_code=400,
-            detail="One or more hospital fields are not editable."
-        )
+        raise HTTPException(status_code=400, detail="One or more hospital fields are not editable.")
 
-    assignments = ", ".join(
-        f"{field} = %s" for field in changes
-    )
+    assignments = ", ".join(f"{field} = %s" for field in changes)
     values = list(changes.values())
 
     try:
@@ -622,18 +815,10 @@ def update_hospital(
             f"""
             UPDATE hospitals
             SET {assignments}
-            WHERE id = %s
-              AND is_demo = TRUE
+            WHERE id = %s AND is_demo = TRUE
             RETURNING
-                id::text AS id,
-                name,
-                address,
-                phone,
-                emergency_capacity,
-                latitude,
-                longitude,
-                is_active,
-                is_demo
+                id::text AS id, name, address, phone, emergency_capacity,
+                latitude, longitude, is_active, is_demo, specialties
             """,
             tuple(values + [str(hospital_id)])
         )
@@ -641,25 +826,17 @@ def update_hospital(
         if not row:
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    "Demonstration hospital not found. "
-                    "Only demo hospitals can be updated."
-                )
+                detail="Demonstration hospital not found. Only demo hospitals can be updated."
             )
 
         return {
             "message": "Demonstration hospital updated successfully.",
             "hospital": row,
         }
-
     except HTTPException:
         raise
-
     except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Could not update hospital. Please check the submitted details."
-        )
+        raise HTTPException(status_code=503, detail="Could not update hospital.")
 
 
 @app.delete("/api/v1/hospitals/{hospital_id}")
@@ -667,83 +844,53 @@ def remove_hospital(hospital_id: UUID):
     try:
         row = execute_returning("""
             DELETE FROM hospitals
-            WHERE id = %s
-              AND is_demo = TRUE
-            RETURNING
-                id::text AS id,
-                name,
-                address
+            WHERE id = %s AND is_demo = TRUE
+            RETURNING id::text AS id, name, address
         """, (str(hospital_id),))
 
         if not row:
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    "Demonstration hospital not found. "
-                    "Only demo hospitals can be removed."
-                )
+                detail="Demonstration hospital not found. Only demo hospitals can be removed."
             )
 
         return {
             "message": "Demonstration hospital removed successfully.",
             "hospital": row,
         }
-
     except HTTPException:
         raise
-
     except Exception:
         raise HTTPException(
             status_code=409,
-            detail=(
-                "This hospital could not be removed because it may be "
-                "linked to existing records. Existing records were not "
-                "intentionally deleted."
-            )
+            detail="This hospital may be linked to existing records and could not be removed."
         )
 
 
 # --------------------------------------------------
-# 8. EMERGENCY REQUEST MANAGEMENT
+# 9. EMERGENCY REQUEST MANAGEMENT
 # --------------------------------------------------
 
 @app.get("/api/v1/emergency-requests")
 def list_emergency_requests(limit: int = 20):
-
     if limit < 1 or limit > 100:
-        raise HTTPException(
-            status_code=400,
-            detail="limit must be between 1 and 100"
-        )
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
 
     try:
         return fetch_all("""
             SELECT
-                id::text AS id,
-                caller_name,
-                contact_number,
-                pickup_address,
-                emergency_type,
-                priority,
-                status,
-                created_at,
-                latitude,
-                longitude
+                id::text AS id, caller_name, contact_number, pickup_address,
+                emergency_type, priority, status, created_at, latitude, longitude
             FROM emergency_requests
             ORDER BY created_at DESC
             LIMIT %s
         """, (limit,))
-
     except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Could not load requests."
-        )
+        raise HTTPException(status_code=503, detail="Could not load requests.")
 
 
 @app.post("/api/v1/emergency-requests", status_code=201)
 def create_emergency_request(payload: EmergencyRequestCreate):
-
     if (payload.latitude is None) != (payload.longitude is None):
         raise HTTPException(
             status_code=422,
@@ -751,30 +898,15 @@ def create_emergency_request(payload: EmergencyRequestCreate):
         )
 
     try:
-        row = execute_returning("""
+        return execute_returning("""
             INSERT INTO emergency_requests (
-                caller_name,
-                contact_number,
-                pickup_address,
-                emergency_type,
-                priority,
-                notes,
-                status,
-                latitude,
-                longitude
+                caller_name, contact_number, pickup_address,
+                emergency_type, priority, notes, status, latitude, longitude
             )
             VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s)
             RETURNING
-                id::text AS id,
-                caller_name,
-                contact_number,
-                pickup_address,
-                emergency_type,
-                priority,
-                status,
-                created_at,
-                latitude,
-                longitude
+                id::text AS id, caller_name, contact_number, pickup_address,
+                emergency_type, priority, status, created_at, latitude, longitude
         """, (
             payload.caller_name.strip(),
             payload.contact_number.strip(),
@@ -785,142 +917,121 @@ def create_emergency_request(payload: EmergencyRequestCreate):
             payload.latitude,
             payload.longitude,
         ))
-
-        return row
-
     except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Could not create request."
-        )
+        raise HTTPException(status_code=503, detail="Could not create request.")
 
 
 # --------------------------------------------------
-# 9. SMART AMBULANCE AND HOSPITAL MATCHING
+# 10. WEIGHTED SMART MATCHING
 # --------------------------------------------------
 
 @app.get("/api/v1/emergency-requests/{request_id}/matching")
 def get_emergency_matching(request_id: UUID):
     """
-    Return nearest-first demonstration ambulance and hospital
-    candidates for a selected demonstration emergency.
-
-    This endpoint is read-only. It does not dispatch vehicles.
+    Read-only simulation endpoint.
+    Does not assign, dispatch, or modify any database records.
     """
 
     try:
         emergency = fetch_one("""
             SELECT
-                id::text AS id,
-                caller_name,
-                pickup_address,
-                emergency_type,
-                priority,
-                status,
-                created_at,
-                latitude,
-                longitude
+                id::text AS id, caller_name, contact_number,
+                pickup_address, emergency_type, priority, status,
+                created_at, latitude, longitude
             FROM emergency_requests
             WHERE id = %s
         """, (str(request_id),))
 
         if not emergency:
-            raise HTTPException(
-                status_code=404,
-                detail="Emergency request not found."
-            )
+            raise HTTPException(status_code=404, detail="Emergency request not found.")
 
-        pickup_latitude = emergency.get("latitude")
-        pickup_longitude = emergency.get("longitude")
+        priority = (emergency.get("priority") or "high").lower()
+        ambulance_weights = AMBULANCE_WEIGHTS.get(priority, AMBULANCE_WEIGHTS["high"])
+        hospital_weights = HOSPITAL_WEIGHTS.get(priority, HOSPITAL_WEIGHTS["high"])
 
         ambulances = fetch_all("""
             SELECT
-                id::text AS id,
-                vehicle_code,
-                operator_name,
-                vehicle_type,
-                status,
-                last_known_address,
-                latitude,
-                longitude
+                id::text AS id, vehicle_code, operator_name, vehicle_type,
+                status, last_known_address, latitude, longitude, is_demo
             FROM ambulances
-            WHERE status = 'available'
-              AND is_demo = TRUE
+            WHERE status = 'available' AND is_demo = TRUE
             ORDER BY vehicle_code
         """) or []
 
         hospitals = fetch_all("""
             SELECT
-                id::text AS id,
-                name,
-                address,
-                emergency_capacity,
-                latitude,
-                longitude,
-                is_active
+                id::text AS id, name, address, phone,
+                emergency_capacity, latitude, longitude,
+                is_active, is_demo, specialties
             FROM hospitals
-            WHERE is_active = TRUE
-              AND is_demo = TRUE
+            WHERE is_active = TRUE AND is_demo = TRUE
             ORDER BY name
         """) or []
 
-        ambulance_candidates = add_distance_and_rank(
+        ambulance_candidates = rank_ambulances(
             ambulances,
-            pickup_latitude,
-            pickup_longitude,
+            emergency,
+            ambulance_weights,
         )
 
-        hospital_candidates = add_distance_and_rank(
+        hospital_candidates = rank_hospitals(
             hospitals,
-            pickup_latitude,
-            pickup_longitude,
+            emergency,
+            hospital_weights,
         )
 
         distance_available = (
-            pickup_latitude is not None
-            and pickup_longitude is not None
+            emergency.get("latitude") is not None
+            and emergency.get("longitude") is not None
         )
-
-        if distance_available:
-            message = (
-                "Candidates are ranked by straight-line distance from "
-                "the supplied demonstration pickup coordinates. "
-                "This is not road distance or an ETA. Live traffic and "
-                "live hospital capacity are not available."
-            )
-        else:
-            message = (
-                "The emergency request has no pickup coordinates. "
-                "Candidates are listed by availability and active demo "
-                "status, without distance ranking. Add pickup coordinates "
-                "to calculate straight-line distances."
-            )
 
         return {
             "mode": "simulation",
+            "algorithm": ALGORITHM_VERSION,
             "request": emergency,
             "matching_summary": {
-                "priority": emergency["priority"],
+                "priority": priority,
                 "available_demo_ambulances": len(ambulance_candidates),
                 "active_demo_hospitals": len(hospital_candidates),
-                "ambulance_candidates_found": len(ambulance_candidates) > 0,
-                "hospital_candidates_found": len(hospital_candidates) > 0,
+                "ambulance_candidates_found": bool(ambulance_candidates),
+                "hospital_candidates_found": bool(hospital_candidates),
+                "distance_matching_available": distance_available,
             },
             "ambulance_candidates": ambulance_candidates,
             "hospital_candidates": hospital_candidates,
+            "scoring_policy": {
+                "algorithm": ALGORITHM_VERSION,
+                "priority": priority,
+                "ambulance_weights": ambulance_weights,
+                "hospital_weights": hospital_weights,
+                "distance_reference_km": DISTANCE_REFERENCE_KM,
+                "score_range": "0-100",
+                "missing_data_policy": (
+                    "Unavailable score components are omitted and remaining "
+                    "weights are re-normalized."
+                ),
+            },
             "matching_information": {
                 "distance_matching_available": distance_available,
                 "distance_method": "Haversine straight-line distance",
+                "distance_is_road_distance": False,
+                "eta_available": False,
                 "live_traffic_available": False,
                 "live_hospital_capacity_available": False,
                 "automatic_dispatch": False,
-                "message": message,
+                "database_modified": False,
+                "message": (
+                    "Recommendations use a deterministic weighted scoring "
+                    "simulation. Distances are straight-line estimates, not "
+                    "road distances or ETAs. Hospital specialties are declared "
+                    "demo records. Capacity is recorded sample data, not live "
+                    "bed availability. No dispatch or database changes occur."
+                ),
             },
         }
 
     except HTTPException:
         raise
-
     except Exception:
         raise HTTPException(
             status_code=503,
