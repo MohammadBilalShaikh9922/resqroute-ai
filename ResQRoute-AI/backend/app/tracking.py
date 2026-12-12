@@ -1,7 +1,7 @@
 
 import hashlib
-import logging
 import hmac
+import logging
 import os
 import secrets
 from typing import Optional
@@ -94,7 +94,7 @@ def generate_driver_token(
     try:
         ambulance = fetch_one("""
             SELECT id::text AS id, vehicle_code
-            FROM ambulances
+            FROM public.ambulances
             WHERE id = %s
         """, (str(ambulance_id),))
 
@@ -104,12 +104,13 @@ def generate_driver_token(
                 detail="Ambulance not found."
             )
 
-        # The original token is returned only once.
+        # Generate a secure token.
+        # The plain token is returned only once.
         plain_token = secrets.token_urlsafe(32)
         token_hash = hash_tracking_token(plain_token)
 
         execute_returning("""
-            INSERT INTO ambulance_tracking_credentials (
+            INSERT INTO public.ambulance_tracking_credentials (
                 ambulance_id,
                 token_hash,
                 created_at,
@@ -143,6 +144,7 @@ def generate_driver_token(
     except HTTPException:
         raise
     except Exception:
+        logging.exception("Driver token generation failed.")
         raise HTTPException(
             status_code=503,
             detail="Could not generate the driver tracking token."
@@ -167,7 +169,7 @@ def revoke_driver_token(
 
     try:
         row = execute_returning("""
-            UPDATE ambulance_tracking_credentials
+            UPDATE public.ambulance_tracking_credentials
             SET revoked_at = NOW()
             WHERE ambulance_id = %s
               AND revoked_at IS NULL
@@ -189,6 +191,7 @@ def revoke_driver_token(
     except HTTPException:
         raise
     except Exception:
+        logging.exception("Driver token revocation failed.")
         raise HTTPException(
             status_code=503,
             detail="Could not revoke the driver tracking token."
@@ -211,7 +214,7 @@ def submit_driver_location(
         credential = fetch_one("""
             SELECT
                 ambulance_id::text AS ambulance_id
-            FROM ambulance_tracking_credentials
+            FROM public.ambulance_tracking_credentials
             WHERE token_hash = %s
               AND revoked_at IS NULL
         """, (token_hash,))
@@ -223,7 +226,7 @@ def submit_driver_location(
             )
 
         location = execute_returning("""
-            INSERT INTO ambulance_locations (
+            INSERT INTO public.ambulance_locations (
                 ambulance_id,
                 latitude,
                 longitude,
@@ -243,7 +246,7 @@ def submit_driver_location(
         ))
 
         execute_returning("""
-            UPDATE ambulance_tracking_credentials
+            UPDATE public.ambulance_tracking_credentials
             SET last_used_at = NOW()
             WHERE token_hash = %s
               AND revoked_at IS NULL
@@ -258,6 +261,7 @@ def submit_driver_location(
     except HTTPException:
         raise
     except Exception:
+        logging.exception("Driver GPS location submission failed.")
         raise HTTPException(
             status_code=503,
             detail="Could not save the GPS location."
@@ -266,6 +270,51 @@ def submit_driver_location(
 
 # --------------------------------------------------
 # 6. DASHBOARD: GET LATEST VALID GPS LOCATIONS
+# --------------------------------------------------
+
+@router.get("/api/v1/tracking/locations")
+def get_live_ambulance_locations(
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Tracking-Admin-Secret"
+    )
+):
+    verify_admin_secret(admin_secret)
+
+    try:
+        return fetch_all("""
+            SELECT DISTINCT ON (a.id)
+                a.id::text AS ambulance_id,
+                a.vehicle_code,
+                a.vehicle_type,
+                a.status,
+                l.latitude,
+                l.longitude,
+                l.recorded_at,
+                c.last_used_at
+            FROM public.ambulances a
+            INNER JOIN public.ambulance_tracking_credentials c
+                ON c.ambulance_id = a.id
+            INNER JOIN public.ambulance_locations l
+                ON l.ambulance_id = a.id
+            WHERE c.revoked_at IS NULL
+            ORDER BY
+                a.id,
+                l.recorded_at DESC
+        """)
+
+    except Exception:
+        logging.exception(
+            "GPS tracking locations database query failed."
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Could not retrieve ambulance GPS locations."
+        )
+
+
+# --------------------------------------------------
+# 7. ADMIN: VERIFY TRACKING DATABASE CONNECTION
 # --------------------------------------------------
 
 @router.get("/api/v1/tracking/admin/database-check")
@@ -289,7 +338,6 @@ def tracking_database_check(
                 ) AS tracking_table
         """)
     except Exception:
-        import logging
         logging.exception("Tracking database diagnostic failed.")
         raise HTTPException(
             status_code=503,
