@@ -25,6 +25,7 @@ export type EmergencyRequest = {
   created_at: string;
   latitude?: number | null;
   longitude?: number | null;
+  is_demo?: boolean;
 };
 
 export type AmbulanceStatus =
@@ -379,6 +380,23 @@ export const createRequest = (
     method: "POST",
     body: JSON.stringify(payload),
   });
+
+// Delete a fictional demonstration emergency request only.
+export const deleteRequest = (requestId: string) =>
+  request<{
+    message: string;
+    request: {
+      id: string;
+      pickup_address: string;
+      emergency_type: string;
+      status: string;
+    };
+  }>(
+    `/api/v1/emergency-requests/${encodeURIComponent(requestId)}`,
+    {
+      method: "DELETE",
+    }
+  );
 
 // --------------------------------------------------
 // 9. SMART AMBULANCE AND HOSPITAL MATCHING
