@@ -147,8 +147,16 @@ export type MatchingWeights = {
   [key: string]: number | undefined;
 };
 
+// --------------------------------------------------
+// 3. EMERGENCY MATCHING RESULT
+// --------------------------------------------------
+
 export type EmergencyMatchingResult = {
   mode: string;
+
+  // Algorithm information
+  algorithm?: string;
+  algorithm_version?: string;
 
   request: EmergencyRequest;
 
@@ -190,7 +198,7 @@ export type EmergencyMatchingResult = {
 };
 
 // --------------------------------------------------
-// 3. COMMON API REQUEST FUNCTION
+// 4. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -229,7 +237,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 4. HEALTH AND DASHBOARD
+// 5. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -248,7 +256,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 5. AMBULANCE MANAGEMENT
+// 6. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -293,7 +301,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 6. HOSPITAL MANAGEMENT
+// 7. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -341,7 +349,7 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 7. EMERGENCY REQUEST MANAGEMENT
+// 8. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export type EmergencyRequestCreatePayload = {
@@ -367,7 +375,7 @@ export const createRequest = (
   });
 
 // --------------------------------------------------
-// 8. SMART AMBULANCE AND HOSPITAL MATCHING
+// 9. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
