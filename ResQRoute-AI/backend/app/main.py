@@ -14,7 +14,7 @@ from .db import fetch_all, fetch_one, execute_returning
 app = FastAPI(
     title="ResQRoute AI API",
     description="Prototype API for smart ambulance coordination in Pune.",
-    version="1.1.0",
+    version="1.2.0",
 )
 
 
@@ -29,7 +29,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if origins == ["*"] else origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
 
@@ -94,7 +94,7 @@ def root():
     return {
         "name": "ResQRoute AI API",
         "status": "running",
-        "version": "1.1.0",
+        "version": "1.2.0",
     }
 
 
@@ -111,10 +111,10 @@ def health():
             ),
         }
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Database connection failed: {str(exc)}"
+            detail="Database connection failed."
         )
 
 
@@ -144,10 +144,10 @@ def overview():
             "mode": "prototype",
         }
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Could not load dashboard: {str(exc)}"
+            detail="Could not load dashboard."
         )
 
 
@@ -175,10 +175,10 @@ def list_ambulances():
             ORDER BY vehicle_code
         """)
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Could not load ambulances: {str(exc)}"
+            detail="Could not load ambulances."
         )
 
 
@@ -222,12 +222,13 @@ def register_ambulance(payload: AmbulanceCreate):
 
         return row
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Could not register ambulance. "
-                   f"Check whether the vehicle code already exists. "
-                   f"Database error: {str(exc)}"
+            detail=(
+                "Could not register ambulance. "
+                "Check whether the vehicle code already exists."
+            )
         )
 
 
@@ -272,10 +273,55 @@ def update_ambulance_status(
     except HTTPException:
         raise
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Could not update ambulance status: {str(exc)}"
+            detail="Could not update ambulance status."
+        )
+
+
+# --------------------------------------------------
+# 5.1. REMOVE DEMONSTRATION AMBULANCE
+# --------------------------------------------------
+
+@app.delete("/api/v1/ambulances/{ambulance_id}")
+def remove_ambulance(ambulance_id: UUID):
+    try:
+        row = execute_returning("""
+            DELETE FROM ambulances
+            WHERE id = %s
+              AND is_demo = TRUE
+            RETURNING
+                id::text AS id,
+                vehicle_code,
+                operator_name
+        """, (str(ambulance_id),))
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "Demo ambulance not found. "
+                    "Only demonstration vehicles can be removed."
+                )
+            )
+
+        return {
+            "message": "Demonstration ambulance removed successfully.",
+            "ambulance": row,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This ambulance could not be removed because it may be "
+                "linked to existing records. Existing records were not "
+                "intentionally deleted."
+            )
         )
 
 
@@ -301,10 +347,10 @@ def list_hospitals():
             ORDER BY name
         """)
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Could not load hospitals: {str(exc)}"
+            detail="Could not load hospitals."
         )
 
 
@@ -337,10 +383,10 @@ def list_emergency_requests(limit: int = 20):
             LIMIT %s
         """, (limit,))
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Could not load requests: {str(exc)}"
+            detail="Could not load requests."
         )
 
 
@@ -378,8 +424,8 @@ def create_emergency_request(payload: EmergencyRequestCreate):
 
         return row
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"Could not create request: {str(exc)}"
+            detail="Could not create request."
         )
