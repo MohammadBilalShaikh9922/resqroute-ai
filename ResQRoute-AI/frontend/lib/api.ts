@@ -4,7 +4,7 @@ const API_BASE = (
 ).replace(/\/$/, "");
 
 // --------------------------------------------------
-// TYPES
+// 1. TYPES
 // --------------------------------------------------
 
 export type Metrics = {
@@ -67,7 +67,7 @@ export type Hospital = {
 };
 
 // --------------------------------------------------
-// COMMON API REQUEST FUNCTION
+// 2. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -95,7 +95,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// HEALTH AND DASHBOARD
+// 3. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -114,7 +114,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// AMBULANCE MANAGEMENT
+// 4. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -144,14 +144,33 @@ export const updateAmbulanceStatus = (
   );
 
 // --------------------------------------------------
-// HOSPITAL MANAGEMENT
+// 4.1. REMOVE AMBULANCE
+// --------------------------------------------------
+
+export const deleteAmbulance = (ambulanceId: string) =>
+  request<{
+    message: string;
+    ambulance: {
+      id: string;
+      vehicle_code: string;
+      operator_name: string;
+    };
+  }>(
+    `/api/v1/ambulances/${encodeURIComponent(ambulanceId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+
+// --------------------------------------------------
+// 5. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
   request<Hospital[]>("/api/v1/hospitals");
 
 // --------------------------------------------------
-// EMERGENCY REQUEST MANAGEMENT
+// 6. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export const getRequests = () =>
