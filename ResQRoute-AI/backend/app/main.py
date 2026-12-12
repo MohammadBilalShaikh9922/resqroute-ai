@@ -17,7 +17,7 @@ app = FastAPI(
     description="Simulation prototype for smart ambulance coordination in Pune.",
     version="2.0.0",
 )
-
+app.include_router(tracking_router)
 
 # --------------------------------------------------
 # 1. CORS
