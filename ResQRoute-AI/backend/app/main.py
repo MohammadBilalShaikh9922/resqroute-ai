@@ -17,7 +17,10 @@ app = FastAPI(
     description="Simulation prototype for smart ambulance coordination in Pune.",
     version="2.0.0",
 )
+
+# Register tracking routes exactly once.
 app.include_router(tracking_router)
+
 
 # --------------------------------------------------
 # 1. CORS
@@ -38,7 +41,6 @@ app.add_middleware(
     ],
 )
 
-app.include_router(tracking_router)
 
 # --------------------------------------------------
 # 2. CONSTANTS AND SCORING POLICY
@@ -885,7 +887,8 @@ def list_emergency_requests(limit: int = 20):
         return fetch_all("""
             SELECT
                 id::text AS id, caller_name, contact_number, pickup_address,
-                emergency_type, priority, status, created_at, latitude, longitude
+                emergency_type, priority, status, created_at, latitude,
+                longitude, is_demo
             FROM emergency_requests
             ORDER BY created_at DESC
             LIMIT %s
@@ -906,12 +909,14 @@ def create_emergency_request(payload: EmergencyRequestCreate):
         return execute_returning("""
             INSERT INTO emergency_requests (
                 caller_name, contact_number, pickup_address,
-                emergency_type, priority, notes, status, latitude, longitude
+                emergency_type, priority, notes, status,
+                latitude, longitude, is_demo
             )
-            VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s, TRUE)
             RETURNING
                 id::text AS id, caller_name, contact_number, pickup_address,
-                emergency_type, priority, status, created_at, latitude, longitude
+                emergency_type, priority, status, created_at,
+                latitude, longitude, is_demo
         """, (
             payload.caller_name.strip(),
             payload.contact_number.strip(),
@@ -924,6 +929,48 @@ def create_emergency_request(payload: EmergencyRequestCreate):
         ))
     except Exception:
         raise HTTPException(status_code=503, detail="Could not create request.")
+
+
+@app.delete("/api/v1/emergency-requests/{request_id}")
+def delete_emergency_request(request_id: UUID):
+    """
+    Deletes only fictional demonstration requests.
+    Requests not marked as demo data cannot be deleted through this endpoint.
+    """
+
+    try:
+        row = execute_returning("""
+            DELETE FROM emergency_requests
+            WHERE id = %s
+              AND is_demo = TRUE
+            RETURNING
+                id::text AS id,
+                pickup_address,
+                emergency_type,
+                status
+        """, (str(request_id),))
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "Demo emergency request not found. "
+                    "Only demonstration requests can be deleted."
+                )
+            )
+
+        return {
+            "message": "Demonstration emergency request deleted successfully.",
+            "request": row,
+        }
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=409,
+            detail="Could not delete this emergency request."
+        )
 
 
 # --------------------------------------------------
