@@ -268,6 +268,7 @@ def submit_driver_location(
 # 6. DASHBOARD: GET LATEST VALID GPS LOCATIONS
 # --------------------------------------------------
 
+
 @router.get("/api/v1/tracking/locations")
 def get_live_ambulance_locations(
     admin_secret: Optional[str] = Header(
@@ -276,6 +277,7 @@ def get_live_ambulance_locations(
     )
 ):
     verify_admin_secret(admin_secret)
+
     try:
         return fetch_all("""
             SELECT DISTINCT ON (a.id)
@@ -298,11 +300,12 @@ def get_live_ambulance_locations(
                 l.recorded_at DESC
         """)
 
-        except Exception:
-            logging.exception(
-                "GPS tracking locations database query failed."
-            )
-            raise HTTPException(
-                status_code=503,
-                detail="Could not retrieve ambulance GPS locations."
-            )
+    except Exception:
+        import logging
+        logging.exception(
+            "GPS tracking locations database query failed."
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Could not retrieve ambulance GPS locations."
+        )
