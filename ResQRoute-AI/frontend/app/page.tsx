@@ -21,9 +21,11 @@ import {
   Trash2,
   Pencil,
   Power,
-  Navigation,
   Target,
   Hospital as HospitalIcon,
+  Award,
+  Star,
+  Info,
 } from "lucide-react";
 
 import {
@@ -62,6 +64,25 @@ const emptyMetrics: Metrics = {
 type Section = "overview" | "ambulances" | "hospitals" | "map";
 type HospitalFilter = "all" | "active" | "inactive";
 
+type HospitalSpecialty =
+  | "general"
+  | "trauma"
+  | "cardiology"
+  | "emergency_medicine"
+  | "neurology"
+  | "pediatrics"
+  | "maternity";
+
+const specialtyOptions: { value: HospitalSpecialty; label: string }[] = [
+  { value: "general", label: "General medicine" },
+  { value: "trauma", label: "Trauma care" },
+  { value: "cardiology", label: "Cardiology" },
+  { value: "emergency_medicine", label: "Emergency medicine" },
+  { value: "neurology", label: "Neurology" },
+  { value: "pediatrics", label: "Pediatrics" },
+  { value: "maternity", label: "Maternity" },
+];
+
 const statusOptions: AmbulanceStatus[] = [
   "available",
   "busy",
@@ -95,7 +116,69 @@ const initialHospitalForm: HospitalCreatePayload = {
   emergency_capacity: 0,
   latitude: null,
   longitude: null,
+  specialties: ["general"],
 };
+
+function formatSpecialty(value: string) {
+  return value
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function formatScore(value: number | null | undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "N/A";
+  }
+  return `${value.toFixed(1)}%`;
+}
+
+function recommendationClass(value: string | undefined) {
+  const normalized = (value || "").toLowerCase();
+
+  if (normalized.includes("strong") || normalized.includes("best")) {
+    return "recommendation-strong";
+  }
+
+  if (normalized.includes("good")) {
+    return "recommendation-good";
+  }
+
+  if (normalized.includes("moderate")) {
+    return "recommendation-moderate";
+  }
+
+  return "recommendation-limited";
+}
+
+function ScoreBreakdown({
+  title,
+  values,
+}: {
+  title: string;
+  values: { label: string; value: number | undefined }[];
+}) {
+  return (
+    <div className="score-breakdown">
+      <strong className="score-breakdown-title">{title}</strong>
+      {values.map((item) => (
+        <div className="score-line" key={item.label}>
+          <div className="score-line-heading">
+            <span>{item.label}</span>
+            <strong>{formatScore(item.value)}</strong>
+          </div>
+          <div className="score-track">
+            <div
+              className="score-fill"
+              style={{
+                width: `${Math.max(0, Math.min(100, item.value ?? 0))}%`,
+              }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
   const [metrics, setMetrics] = useState<Metrics>(emptyMetrics);
@@ -138,7 +221,6 @@ export default function Home() {
   const [hospitalFilter, setHospitalFilter] =
     useState<HospitalFilter>("all");
 
-  // Emergency matching state
   const [matchingResult, setMatchingResult] =
     useState<EmergencyMatchingResult | null>(null);
   const [matchingRequestId, setMatchingRequestId] = useState("");
@@ -251,7 +333,6 @@ export default function Home() {
       setShowRequestForm(false);
       await loadData();
 
-      // Automatically load matching for the newly created request.
       if (createdRequest?.id) {
         await findMatches(createdRequest.id);
       }
@@ -273,7 +354,7 @@ export default function Home() {
     try {
       const result = await getEmergencyMatching(requestId);
       setMatchingResult(result);
-      setSuccess("Distance-based matching results loaded successfully.");
+      setSuccess("Weighted matching recommendations loaded successfully.");
     } catch (e) {
       setMatchingResult(null);
       setError(
@@ -339,6 +420,10 @@ export default function Home() {
       emergency_capacity: hospital.emergency_capacity,
       latitude: hospital.latitude,
       longitude: hospital.longitude,
+      specialties:
+        hospital.specialties && hospital.specialties.length > 0
+          ? hospital.specialties
+          : ["general"],
     });
     setShowHospitalForm(true);
   }
@@ -347,6 +432,19 @@ export default function Home() {
     setShowHospitalForm(false);
     setEditingHospitalId("");
     setHospitalForm(initialHospitalForm);
+  }
+
+  function toggleHospitalSpecialty(specialty: HospitalSpecialty) {
+    const current = hospitalForm.specialties || [];
+
+    const updated = current.includes(specialty)
+      ? current.filter((item) => item !== specialty)
+      : [...current, specialty];
+
+    setHospitalForm({
+      ...hospitalForm,
+      specialties: updated.length > 0 ? updated : ["general"],
+    });
   }
 
   async function submitHospital(event: React.FormEvent<HTMLFormElement>) {
@@ -378,6 +476,10 @@ export default function Home() {
         emergency_capacity: Number(hospitalForm.emergency_capacity),
         latitude: hasLatitude ? Number(hospitalForm.latitude) : null,
         longitude: hasLongitude ? Number(hospitalForm.longitude) : null,
+        specialties:
+          hospitalForm.specialties && hospitalForm.specialties.length > 0
+            ? hospitalForm.specialties
+            : ["general"],
       };
 
       if (!payload.name || payload.name.length < 2) {
@@ -635,11 +737,14 @@ export default function Home() {
     const search = hospitalSearch.trim().toLowerCase();
 
     return hospitals.filter((item) => {
+      const specialtyText = (item.specialties || []).join(" ").toLowerCase();
+
       const matchesSearch =
         !search ||
         item.name.toLowerCase().includes(search) ||
         item.address.toLowerCase().includes(search) ||
-        (item.phone || "").toLowerCase().includes(search);
+        (item.phone || "").toLowerCase().includes(search) ||
+        specialtyText.includes(search);
 
       const matchesStatus =
         hospitalFilter === "all" ||
@@ -657,7 +762,7 @@ export default function Home() {
       case "hospitals":
         return "Hospital network";
       case "map":
-        return "Live service map";
+        return "Service area map";
       default:
         return "Emergency command centre";
     }
@@ -792,7 +897,7 @@ export default function Home() {
             <div className="section-heading">
               <div>
                 <h2>Network overview</h2>
-                <p>Live database totals · Pune region</p>
+                <p>Database totals · Pune region</p>
               </div>
               <span className="updated">
                 <span className="pulse" />
@@ -1025,17 +1130,21 @@ export default function Home() {
               )}
             </section>
 
-            {/* MATCHING RESULTS */}
+            {/* WEIGHTED MATCHING RESULTS */}
             {matchingResult && (
               <section className="panel requests-panel" id="matching-results">
                 <div className="panel-heading">
                   <div>
-                    <h2>Emergency matching results</h2>
+                    <h2>Weighted matching results</h2>
                     <p>
                       Request ID: {matchingRequestId}
                     </p>
+                    <p>
+                      Algorithm:{" "}
+                      {matchingResult.algorithm || "Weighted matching"}
+                    </p>
                   </div>
-                  <span className="tag">Simulation</span>
+                  <span className="tag">Simulation only</span>
                 </div>
 
                 <div className="notice" style={{ marginBottom: "18px" }}>
@@ -1043,9 +1152,8 @@ export default function Home() {
                   <div>
                     <strong>Simulation-only recommendations</strong>
                     <span>
-                      Distances are straight-line estimates using the Haversine
-                      formula. They are not road distances or ETAs. No dispatch
-                      takes place.
+                      Distances are Haversine straight-line estimates, not road
+                      distances or ETAs. No dispatch or database changes occur.
                     </span>
                   </div>
                 </div>
@@ -1081,15 +1189,72 @@ export default function Home() {
                     </small>
                   </article>
                   <article className="fleet-summary-card">
-                    <span>Distance method</span>
-                    <strong style={{ fontSize: "15px" }}>
-                      Haversine
+                    <span>Algorithm</span>
+                    <strong style={{ fontSize: "14px" }}>
+                      {matchingResult.algorithm || "Weighted v2"}
                     </strong>
-                    <small>Straight-line distance</small>
+                    <small>Deterministic scoring</small>
                   </article>
                 </div>
 
-                <div className="panel-heading" style={{ marginTop: "24px" }}>
+                {matchingResult.scoring_policy && (
+                  <div className="scoring-policy">
+                    <div className="policy-heading">
+                      <Info size={17} />
+                      <strong>Scoring policy</strong>
+                    </div>
+                    <div className="policy-grid">
+                      <div>
+                        <strong>Ambulance weights</strong>
+                        <span>
+                          Distance{" "}
+                          {Math.round(
+                            (matchingResult.scoring_policy.ambulance_weights?.distance || 0) *
+                              100
+                          )}
+                          % · Suitability{" "}
+                          {Math.round(
+                            (matchingResult.scoring_policy.ambulance_weights?.suitability || 0) *
+                              100
+                          )}
+                          % · Availability{" "}
+                          {Math.round(
+                            (matchingResult.scoring_policy.ambulance_weights?.availability || 0) *
+                              100
+                          )}
+                          %
+                        </span>
+                      </div>
+                      <div>
+                        <strong>Hospital weights</strong>
+                        <span>
+                          Distance{" "}
+                          {Math.round(
+                            (matchingResult.scoring_policy.hospital_weights?.distance || 0) *
+                              100
+                          )}
+                          % · Specialty{" "}
+                          {Math.round(
+                            (matchingResult.scoring_policy.hospital_weights?.specialty || 0) *
+                              100
+                          )}
+                          % · Capacity{" "}
+                          {Math.round(
+                            (matchingResult.scoring_policy.hospital_weights?.capacity || 0) *
+                              100
+                          )}
+                          %
+                        </span>
+                      </div>
+                    </div>
+                    <small>
+                      Scores are normalized from 0–100. Missing components are
+                      omitted and remaining weights are re-normalized.
+                    </small>
+                  </div>
+                )}
+
+                <div className="panel-heading" style={{ marginTop: "28px" }}>
                   <div>
                     <h2>
                       <Ambulance
@@ -1098,7 +1263,10 @@ export default function Home() {
                       />
                       Recommended ambulances
                     </h2>
-                    <p>Ranked by calculated distance from the pickup point.</p>
+                    <p>
+                      Ranked by weighted score, considering distance,
+                      suitability and availability.
+                    </p>
                   </div>
                 </div>
 
@@ -1107,50 +1275,96 @@ export default function Home() {
                     No available demonstration ambulances were found.
                   </div>
                 ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>RANK</th>
-                          <th>AMBULANCE</th>
-                          <th>TYPE</th>
-                          <th>LOCATION</th>
-                          <th>STATUS</th>
-                          <th>DISTANCE</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {matchingResult.ambulance_candidates.map(
-                          (item, index) => (
-                            <tr key={item.id}>
-                              <td>
-                                <strong>#{index + 1}</strong>
-                              </td>
-                              <td>
-                                <strong>{item.vehicle_code}</strong>
-                                <small>{item.operator_name}</small>
-                              </td>
-                              <td>{item.vehicle_type}</td>
-                              <td>{item.last_known_address || "Not provided"}</td>
-                              <td>
-                                <span className={getStatusClass(item.status)}>
-                                  {formatStatus(item.status)}
-                                </span>
-                              </td>
-                              <td>
-                                <strong>
-                                  {formatDistance(item.distance_km)}
-                                </strong>
-                              </td>
-                            </tr>
-                          )
+                  <div className="matching-candidate-list">
+                    {matchingResult.ambulance_candidates.map((item, index) => (
+                      <article className="matching-candidate" key={item.id}>
+                        <div className="candidate-topline">
+                          <div className="candidate-rank">
+                            <span>RANK</span>
+                            <strong>#{item.rank ?? index + 1}</strong>
+                          </div>
+
+                          <div className="candidate-main">
+                            <div className="candidate-name-line">
+                              <h3>{item.vehicle_code}</h3>
+                              <span
+                                className={`recommendation-badge ${recommendationClass(
+                                  item.recommendation
+                                )}`}
+                              >
+                                {item.recommendation || "Candidate"}
+                              </span>
+                            </div>
+                            <p>
+                              {item.operator_name} · {item.vehicle_type}
+                            </p>
+                            <p className="candidate-location">
+                              <MapPin size={13} />
+                              {item.last_known_address || "Location not provided"}
+                            </p>
+                          </div>
+
+                          <div className="candidate-score">
+                            <span>TOTAL SCORE</span>
+                            <strong>{formatScore(item.total_score)}</strong>
+                          </div>
+                        </div>
+
+                        <div className="candidate-meta">
+                          <span>
+                            <Target size={14} />
+                            {formatDistance(item.distance_km)}
+                          </span>
+                          <span>
+                            <CheckCircle2 size={14} />
+                            {formatStatus(item.status)}
+                          </span>
+                          <span>
+                            <Award size={14} />
+                            Suitability {formatScore(item.suitability_score)}
+                          </span>
+                        </div>
+
+                        <ScoreBreakdown
+                          title="Ambulance score breakdown"
+                          values={[
+                            {
+                              label: "Distance",
+                              value: item.score_breakdown?.distance ?? item.distance_score,
+                            },
+                            {
+                              label: "Suitability",
+                              value:
+                                item.score_breakdown?.suitability ??
+                                item.suitability_score,
+                            },
+                            {
+                              label: "Availability",
+                              value:
+                                item.score_breakdown?.availability ??
+                                item.availability_score,
+                            },
+                          ]}
+                        />
+
+                        {item.reasons && item.reasons.length > 0 && (
+                          <div className="candidate-reasons">
+                            <strong>Why this ambulance was recommended</strong>
+                            <ul>
+                              {item.reasons.map((reason, reasonIndex) => (
+                                <li key={`${item.id}-reason-${reasonIndex}`}>
+                                  {reason}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         )}
-                      </tbody>
-                    </table>
+                      </article>
+                    ))}
                   </div>
                 )}
 
-                <div className="panel-heading" style={{ marginTop: "28px" }}>
+                <div className="panel-heading" style={{ marginTop: "30px" }}>
                   <div>
                     <h2>
                       <HospitalIcon
@@ -1159,7 +1373,10 @@ export default function Home() {
                       />
                       Recommended hospitals
                     </h2>
-                    <p>Active demonstration hospitals ranked by distance.</p>
+                    <p>
+                      Ranked by weighted score, considering distance,
+                      declared specialties and recorded capacity.
+                    </p>
                   </div>
                 </div>
 
@@ -1168,49 +1385,152 @@ export default function Home() {
                     No active demonstration hospitals were found.
                   </div>
                 ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>RANK</th>
-                          <th>HOSPITAL</th>
-                          <th>ADDRESS</th>
-                          <th>RECORDED CAPACITY</th>
-                          <th>DISTANCE</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {matchingResult.hospital_candidates.map(
-                          (item, index) => (
-                            <tr key={item.id}>
-                              <td>
-                                <strong>#{index + 1}</strong>
-                              </td>
-                              <td>
-                                <strong>{item.name}</strong>
-                              </td>
-                              <td>{item.address}</td>
-                              <td>{item.emergency_capacity}</td>
-                              <td>
-                                <strong>
-                                  {formatDistance(item.distance_km)}
-                                </strong>
-                              </td>
-                            </tr>
-                          )
+                  <div className="matching-candidate-list">
+                    {matchingResult.hospital_candidates.map((item, index) => (
+                      <article className="matching-candidate" key={item.id}>
+                        <div className="candidate-topline">
+                          <div className="candidate-rank">
+                            <span>RANK</span>
+                            <strong>#{item.rank ?? index + 1}</strong>
+                          </div>
+
+                          <div className="candidate-main">
+                            <div className="candidate-name-line">
+                              <h3>{item.name}</h3>
+                              <span
+                                className={`recommendation-badge ${recommendationClass(
+                                  item.recommendation
+                                )}`}
+                              >
+                                {item.recommendation || "Candidate"}
+                              </span>
+                            </div>
+                            <p>{item.address}</p>
+                            <p className="candidate-location">
+                              <MapPin size={13} />
+                              {formatDistance(item.distance_km)}
+                            </p>
+                          </div>
+
+                          <div className="candidate-score">
+                            <span>TOTAL SCORE</span>
+                            <strong>{formatScore(item.total_score)}</strong>
+                          </div>
+                        </div>
+
+                        <div className="candidate-meta">
+                          <span>
+                            <Target size={14} />
+                            Distance {formatDistance(item.distance_km)}
+                          </span>
+                          <span>
+                            <Building2 size={14} />
+                            Recorded capacity: {item.emergency_capacity}
+                          </span>
+                          <span>
+                            <Star size={14} />
+                            Specialty {formatScore(item.specialty_score)}
+                          </span>
+                        </div>
+
+                        <div className="specialty-tags">
+                          <div>
+                            <strong>Declared specialties</strong>
+                            <div className="tag-list">
+                              {(item.specialties || []).length > 0 ? (
+                                item.specialties!.map((specialty) => (
+                                  <span key={specialty}>
+                                    {formatSpecialty(specialty)}
+                                  </span>
+                                ))
+                              ) : (
+                                <span>Not specified</span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div>
+                            <strong>Matched specialties</strong>
+                            <div className="tag-list matched">
+                              {(item.matched_specialties || []).length > 0 ? (
+                                item.matched_specialties!.map((specialty) => (
+                                  <span key={specialty}>
+                                    <CheckCircle2 size={12} />
+                                    {formatSpecialty(specialty)}
+                                  </span>
+                                ))
+                              ) : (
+                                <span>No specialty match returned</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <ScoreBreakdown
+                          title="Hospital score breakdown"
+                          values={[
+                            {
+                              label: "Distance",
+                              value: item.score_breakdown?.distance ?? item.distance_score,
+                            },
+                            {
+                              label: "Specialty suitability",
+                              value:
+                                item.score_breakdown?.specialty ??
+                                item.specialty_score,
+                            },
+                            {
+                              label: "Recorded capacity",
+                              value:
+                                item.score_breakdown?.capacity ??
+                                item.capacity_score,
+                            },
+                          ]}
+                        />
+
+                        {item.reasons && item.reasons.length > 0 && (
+                          <div className="candidate-reasons">
+                            <strong>Why this hospital was recommended</strong>
+                            <ul>
+                              {item.reasons.map((reason, reasonIndex) => (
+                                <li key={`${item.id}-reason-${reasonIndex}`}>
+                                  {reason}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         )}
-                      </tbody>
-                    </table>
+                      </article>
+                    ))}
                   </div>
                 )}
 
-                <div className="fleet-safety-note" style={{ marginTop: "18px" }}>
-                  <ShieldAlert size={18} />
-                  <span>
-                    {matchingResult.matching_information.message}
-                    {" "}Live traffic, live hospital capacity and automatic
-                    dispatch are not available.
-                  </span>
+                <div className="scoring-policy" style={{ marginTop: "20px" }}>
+                  <div className="policy-heading">
+                    <ShieldAlert size={17} />
+                    <strong>Important limitations</strong>
+                  </div>
+                  <ul className="limitations-list">
+                    <li>
+                      Distances are straight-line estimates, not road distances
+                      or travel-time estimates.
+                    </li>
+                    <li>
+                      No live traffic, GPS tracking or ETA integration is
+                      available.
+                    </li>
+                    <li>
+                      Hospital specialties are declared demonstration records.
+                    </li>
+                    <li>
+                      Capacity is recorded sample data, not live bed
+                      availability.
+                    </li>
+                    <li>
+                      Recommendations do not dispatch ambulances or modify
+                      database records.
+                    </li>
+                  </ul>
                 </div>
 
                 <button
@@ -1532,7 +1852,7 @@ export default function Home() {
                   <Search size={17} />
                   <input
                     type="search"
-                    placeholder="Search hospital, address, or phone..."
+                    placeholder="Search hospital, address, phone, or specialty..."
                     value={hospitalSearch}
                     onChange={(event) =>
                       setHospitalSearch(event.target.value)
@@ -1590,6 +1910,7 @@ export default function Home() {
                       <tr>
                         <th>HOSPITAL</th>
                         <th>ADDRESS</th>
+                        <th>SPECIALTIES</th>
                         <th>PHONE</th>
                         <th>CAPACITY</th>
                         <th>STATUS</th>
@@ -1612,6 +1933,17 @@ export default function Home() {
                               </small>
                             </td>
                             <td>{item.address}</td>
+                            <td>
+                              <div className="table-specialties">
+                                {(item.specialties || []).length > 0
+                                  ? item.specialties!.map((specialty) => (
+                                      <span key={specialty}>
+                                        {formatSpecialty(specialty)}
+                                      </span>
+                                    ))
+                                  : "Not specified"}
+                              </div>
+                            </td>
                             <td>{item.phone || "Not provided"}</td>
                             <td>{item.emergency_capacity}</td>
                             <td>
@@ -1753,7 +2085,7 @@ export default function Home() {
           </>
         )}
 
-        {/* LIVE MAP SECTION */}
+        {/* MAP SECTION */}
         {activeSection === "map" && (
           <section className="panel map-panel">
             <div className="panel-heading">
@@ -2219,7 +2551,7 @@ export default function Home() {
               </label>
 
               <label>
-                Emergency bed capacity
+                Recorded emergency capacity
                 <input
                   type="number"
                   required
@@ -2236,7 +2568,45 @@ export default function Home() {
                     })
                   }
                 />
+                <small>
+                  Demonstration capacity only; this is not live bed availability.
+                </small>
               </label>
+
+              <div className="form-section-label">
+                Hospital specialties
+              </div>
+
+              <p className="specialty-help">
+                Select the specialties declared for this demo hospital. The
+                matching algorithm uses these values when scoring hospital
+                suitability.
+              </p>
+
+              <div className="specialty-checkbox-grid">
+                {specialtyOptions.map((specialty) => (
+                  <label
+                    className="specialty-checkbox"
+                    key={specialty.value}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={(hospitalForm.specialties || []).includes(
+                        specialty.value
+                      )}
+                      onChange={() =>
+                        toggleHospitalSpecialty(specialty.value)
+                      }
+                    />
+                    <span>{specialty.label}</span>
+                  </label>
+                ))}
+              </div>
+
+              <small>
+                At least one specialty is required. General medicine is selected
+                automatically if all selections are cleared.
+              </small>
 
               <div className="form-section-label">
                 Optional location coordinates
@@ -2313,6 +2683,345 @@ export default function Home() {
           </section>
         </div>
       )}
+
+      {/* LOCAL STYLES FOR NEW MATCHING COMPONENTS */}
+      <style jsx>{`
+        .matching-candidate-list {
+          display: grid;
+          gap: 16px;
+        }
+
+        .matching-candidate {
+          border: 1px solid #e2e8f0;
+          border-radius: 14px;
+          padding: 18px;
+          background: #ffffff;
+          min-width: 0;
+        }
+
+        .candidate-topline {
+          display: flex;
+          align-items: flex-start;
+          gap: 15px;
+          flex-wrap: wrap;
+        }
+
+        .candidate-rank {
+          min-width: 48px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          color: #64748b;
+        }
+
+        .candidate-rank span,
+        .candidate-score span {
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+        }
+
+        .candidate-rank strong {
+          font-size: 23px;
+          color: #334155;
+        }
+
+        .candidate-main {
+          flex: 1;
+          min-width: 180px;
+        }
+
+        .candidate-main h3 {
+          margin: 0;
+          font-size: 16px;
+          color: #0f172a;
+          overflow-wrap: anywhere;
+        }
+
+        .candidate-main p {
+          margin: 5px 0 0;
+          color: #64748b;
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
+
+        .candidate-name-line {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 9px;
+        }
+
+        .candidate-location {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .candidate-score {
+          min-width: 105px;
+          text-align: right;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          color: #64748b;
+        }
+
+        .candidate-score strong {
+          font-size: 22px;
+          color: #0f766e;
+        }
+
+        .recommendation-badge {
+          display: inline-flex;
+          align-items: center;
+          border-radius: 999px;
+          padding: 5px 9px;
+          font-size: 11px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        .recommendation-strong {
+          color: #047857;
+          background: #d1fae5;
+        }
+
+        .recommendation-good {
+          color: #1d4ed8;
+          background: #dbeafe;
+        }
+
+        .recommendation-moderate {
+          color: #92400e;
+          background: #fef3c7;
+        }
+
+        .recommendation-limited {
+          color: #475569;
+          background: #e2e8f0;
+        }
+
+        .candidate-meta {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 9px;
+          margin-top: 14px;
+        }
+
+        .candidate-meta span {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 9px;
+          border-radius: 7px;
+          background: #f1f5f9;
+          color: #475569;
+          font-size: 11px;
+          font-weight: 600;
+        }
+
+        .score-breakdown {
+          margin-top: 16px;
+          padding: 13px;
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          border-radius: 10px;
+        }
+
+        .score-breakdown-title {
+          display: block;
+          margin-bottom: 12px;
+          font-size: 12px;
+          color: #334155;
+        }
+
+        .score-line {
+          margin-top: 9px;
+        }
+
+        .score-line-heading {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 5px;
+          color: #64748b;
+          font-size: 11px;
+        }
+
+        .score-line-heading strong {
+          color: #334155;
+        }
+
+        .score-track {
+          width: 100%;
+          height: 6px;
+          border-radius: 99px;
+          background: #e2e8f0;
+          overflow: hidden;
+        }
+
+        .score-fill {
+          height: 100%;
+          border-radius: inherit;
+          background: #0d9488;
+          transition: width 0.25s ease;
+        }
+
+        .candidate-reasons {
+          margin-top: 14px;
+        }
+
+        .candidate-reasons > strong {
+          display: block;
+          margin-bottom: 7px;
+          font-size: 12px;
+          color: #334155;
+        }
+
+        .candidate-reasons ul,
+        .limitations-list {
+          margin: 0;
+          padding-left: 18px;
+          color: #64748b;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .specialty-tags {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+          margin-top: 15px;
+        }
+
+        .specialty-tags > div > strong {
+          display: block;
+          margin-bottom: 8px;
+          color: #334155;
+          font-size: 11px;
+        }
+
+        .tag-list,
+        .table-specialties {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 5px;
+        }
+
+        .tag-list span,
+        .table-specialties span {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          border-radius: 6px;
+          padding: 5px 7px;
+          background: #f1f5f9;
+          color: #475569;
+          font-size: 10px;
+          font-weight: 600;
+        }
+
+        .tag-list.matched span {
+          color: #047857;
+          background: #d1fae5;
+        }
+
+        .scoring-policy {
+          padding: 15px;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          background: #f8fafc;
+        }
+
+        .policy-heading {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          color: #334155;
+          font-size: 13px;
+        }
+
+        .policy-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+          margin-top: 13px;
+        }
+
+        .policy-grid > div {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+
+        .policy-grid strong {
+          color: #334155;
+          font-size: 11px;
+        }
+
+        .policy-grid span,
+        .scoring-policy > small {
+          color: #64748b;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .scoring-policy > small {
+          display: block;
+          margin-top: 12px;
+        }
+
+        .specialty-help {
+          margin: -4px 0 10px;
+          color: #64748b;
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        .specialty-checkbox-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 9px;
+          padding: 12px;
+          border: 1px solid #e2e8f0;
+          border-radius: 10px;
+          background: #f8fafc;
+        }
+
+        .specialty-checkbox {
+          display: flex;
+          flex-direction: row !important;
+          align-items: center;
+          gap: 8px;
+          color: #334155;
+          font-size: 12px;
+          cursor: pointer;
+        }
+
+        .specialty-checkbox input {
+          width: 15px;
+          height: 15px;
+          accent-color: #0d9488;
+        }
+
+        @media (max-width: 640px) {
+          .candidate-score {
+            width: 100%;
+            text-align: left;
+          }
+
+          .specialty-tags,
+          .policy-grid,
+          .specialty-checkbox-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .candidate-topline {
+            gap: 10px;
+          }
+        }
+      `}</style>
     </main>
   );
 }
