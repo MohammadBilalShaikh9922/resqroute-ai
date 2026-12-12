@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Ambulance,
@@ -14,24 +14,30 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Search,
   ShieldAlert,
   Siren,
   X,
   LayoutDashboard,
+  Pencil,
 } from "lucide-react";
 
 import {
+  createAmbulance,
   createRequest,
   EmergencyRequest,
+  getAmbulances,
   getHealth,
+  getHospitals,
   getOverview,
   getRequests,
+  Hospital,
   Metrics,
+  Ambulance as AmbulanceType,
+  AmbulanceCreatePayload,
+  AmbulanceStatus,
+  updateAmbulanceStatus,
 } from "../lib/api";
-
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
-).replace(/\/$/, "");
 
 const emptyMetrics: Metrics = {
   total_ambulances: 0,
@@ -40,49 +46,76 @@ const emptyMetrics: Metrics = {
   active_requests: 0,
 };
 
-type AmbulanceRecord = {
-  [key: string]: any;
-};
-
-type HospitalRecord = {
-  [key: string]: any;
-};
-
 type Section = "overview" | "ambulances" | "hospitals" | "map";
+
+const statusOptions: AmbulanceStatus[] = [
+  "available",
+  "busy",
+  "offline",
+  "maintenance",
+];
+
+const initialEmergencyForm = {
+  caller_name: "",
+  contact_number: "",
+  pickup_address: "",
+  emergency_type: "Medical emergency",
+  priority: "high",
+  notes: "",
+};
+
+const initialAmbulanceForm: AmbulanceCreatePayload = {
+  vehicle_code: "",
+  operator_name: "",
+  vehicle_type: "BLS",
+  status: "available",
+  last_known_address: "",
+};
 
 export default function Home() {
   const [metrics, setMetrics] = useState<Metrics>(emptyMetrics);
   const [requests, setRequests] = useState<EmergencyRequest[]>([]);
-  const [ambulances, setAmbulances] = useState<AmbulanceRecord[]>([]);
-  const [hospitals, setHospitals] = useState<HospitalRecord[]>([]);
+  const [ambulances, setAmbulances] = useState<AmbulanceType[]>([]);
+  const [hospitals, setHospitals] = useState<Hospital[]>([]);
 
   const [activeSection, setActiveSection] = useState<Section>("overview");
 
   const [apiStatus, setApiStatus] = useState("Checking");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState("");
 
-  const [form, setForm] = useState({
-    caller_name: "",
-    contact_number: "",
-    pickup_address: "",
-    emergency_type: "Medical emergency",
-    priority: "high",
-    notes: "",
-  });
+  const [showRequestForm, setShowRequestForm] = useState(false);
+  const [showAmbulanceForm, setShowAmbulanceForm] = useState(false);
+
+  const [savingRequest, setSavingRequest] = useState(false);
+  const [savingAmbulance, setSavingAmbulance] = useState(false);
+  const [updatingAmbulanceId, setUpdatingAmbulanceId] = useState("");
+
+  const [requestForm, setRequestForm] = useState(initialEmergencyForm);
+  const [ambulanceForm, setAmbulanceForm] =
+    useState<AmbulanceCreatePayload>(initialAmbulanceForm);
+
+  const [ambulanceSearch, setAmbulanceSearch] = useState("");
+  const [ambulanceFilter, setAmbulanceFilter] = useState("all");
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const [health, overview, latest] = await Promise.all([
+      const [
+        health,
+        overview,
+        latestRequests,
+        ambulanceRecords,
+        hospitalRecords,
+      ] = await Promise.all([
         getHealth(),
         getOverview(),
         getRequests(),
+        getAmbulances(),
+        getHospitals(),
       ]);
 
       setApiStatus(
@@ -92,27 +125,9 @@ export default function Home() {
       );
 
       setMetrics(overview.metrics);
-      setRequests(latest);
-
-      // Load ambulance and hospital records independently.
-      const [ambulanceResult, hospitalResult] = await Promise.allSettled([
-        fetch(`${API_BASE}/api/v1/ambulances`, {
-          cache: "no-store",
-        }),
-        fetch(`${API_BASE}/api/v1/hospitals`, {
-          cache: "no-store",
-        }),
-      ]);
-
-      if (ambulanceResult.status === "fulfilled" && ambulanceResult.value.ok) {
-        const data = await ambulanceResult.value.json();
-        setAmbulances(Array.isArray(data) ? data : []);
-      }
-
-      if (hospitalResult.status === "fulfilled" && hospitalResult.value.ok) {
-        const data = await hospitalResult.value.json();
-        setHospitals(Array.isArray(data) ? data : []);
-      }
+      setRequests(latestRequests);
+      setAmbulances(ambulanceRecords);
+      setHospitals(hospitalRecords);
     } catch (e) {
       setApiStatus("Offline");
       setError(
@@ -127,35 +142,86 @@ export default function Home() {
     void loadData();
   }, [loadData]);
 
+  function clearMessages() {
+    setError("");
+    setSuccess("");
+  }
+
   async function submitRequest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    setSaving(true);
-    setError("");
-    setSuccess("");
+    setSavingRequest(true);
+    clearMessages();
 
     try {
-      await createRequest(form);
+      await createRequest(requestForm);
 
       setSuccess("Test request saved to the database.");
+      setRequestForm(initialEmergencyForm);
+      setShowRequestForm(false);
 
-      setForm({
-        caller_name: "",
-        contact_number: "",
-        pickup_address: "",
-        emergency_type: "Medical emergency",
-        priority: "high",
-        notes: "",
-      });
-
-      setShowForm(false);
       await loadData();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Could not save request."
+        e instanceof Error ? e.message : "Could not save the test request."
       );
     } finally {
-      setSaving(false);
+      setSavingRequest(false);
+    }
+  }
+
+  async function submitAmbulance(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setSavingAmbulance(true);
+    clearMessages();
+
+    try {
+      const payload: AmbulanceCreatePayload = {
+        vehicle_code: ambulanceForm.vehicle_code.trim().toUpperCase(),
+        operator_name: ambulanceForm.operator_name.trim(),
+        vehicle_type: ambulanceForm.vehicle_type.trim().toUpperCase(),
+        status: ambulanceForm.status,
+        last_known_address: ambulanceForm.last_known_address?.trim() || "",
+      };
+
+      await createAmbulance(payload);
+
+      setSuccess("Demo ambulance registered successfully.");
+      setAmbulanceForm(initialAmbulanceForm);
+      setShowAmbulanceForm(false);
+
+      await loadData();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not register the ambulance. Check the vehicle code."
+      );
+    } finally {
+      setSavingAmbulance(false);
+    }
+  }
+
+  async function changeAmbulanceStatus(
+    ambulanceId: string,
+    newStatus: AmbulanceStatus
+  ) {
+    setUpdatingAmbulanceId(ambulanceId);
+    clearMessages();
+
+    try {
+      await updateAmbulanceStatus(ambulanceId, newStatus);
+      setSuccess("Ambulance status updated successfully.");
+      await loadData();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not update the ambulance status."
+      );
+    } finally {
+      setUpdatingAmbulanceId("");
     }
   }
 
@@ -213,15 +279,34 @@ export default function Home() {
     },
   ];
 
-  function getValue(record: Record<string, any>, keys: string[]) {
-    for (const key of keys) {
-      if (record[key] !== undefined && record[key] !== null) {
-        return String(record[key]);
-      }
-    }
+  const filteredAmbulances = useMemo(() => {
+    const search = ambulanceSearch.trim().toLowerCase();
 
-    return "Not available";
-  }
+    return ambulances.filter((item) => {
+      const matchesSearch =
+        !search ||
+        item.vehicle_code.toLowerCase().includes(search) ||
+        item.operator_name.toLowerCase().includes(search) ||
+        (item.last_known_address || "").toLowerCase().includes(search);
+
+      const matchesStatus =
+        ambulanceFilter === "all" || item.status === ambulanceFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [ambulances, ambulanceSearch, ambulanceFilter]);
+
+  const fleetCounts = useMemo(
+    () => ({
+      total: ambulances.length,
+      available: ambulances.filter((item) => item.status === "available").length,
+      busy: ambulances.filter((item) => item.status === "busy").length,
+      offline: ambulances.filter(
+        (item) => item.status === "offline" || item.status === "maintenance"
+      ).length,
+    }),
+    [ambulances]
+  );
 
   function getSectionTitle() {
     switch (activeSection) {
@@ -234,6 +319,29 @@ export default function Home() {
       default:
         return "Emergency command centre";
     }
+  }
+
+  function formatStatus(status: string) {
+    return status.charAt(0).toUpperCase() + status.slice(1);
+  }
+
+  function getStatusClass(status: string) {
+    return `status status-${status.toLowerCase()}`;
+  }
+
+  function getValue(
+    record: Record<string, unknown>,
+    keys: string[]
+  ): string {
+    for (const key of keys) {
+      const value = record[key];
+
+      if (value !== undefined && value !== null && value !== "") {
+        return String(value);
+      }
+    }
+
+    return "Not available";
   }
 
   return (
@@ -266,8 +374,7 @@ export default function Home() {
               }`}
               onClick={() => {
                 setActiveSection(item.id);
-                setError("");
-                setSuccess("");
+                clearMessages();
               }}
             >
               <Icon size={18} />
@@ -284,9 +391,7 @@ export default function Home() {
 
           <strong>Prototype mode</strong>
 
-          <p>
-            Demo records only. Not connected to emergency services.
-          </p>
+          <p>Demo records only. Not connected to emergency services.</p>
         </div>
       </aside>
 
@@ -318,12 +423,17 @@ export default function Home() {
             <button
               className="icon-button"
               onClick={() => void loadData()}
-              aria-label="Refresh"
+              aria-label="Refresh data"
+              type="button"
             >
               <RefreshCw size={17} />
             </button>
 
-            <button className="icon-button" aria-label="Notifications">
+            <button
+              className="icon-button"
+              aria-label="Notifications"
+              type="button"
+            >
               <Bell size={17} />
             </button>
           </div>
@@ -452,12 +562,26 @@ export default function Home() {
                 <button
                   className="primary-button"
                   onClick={() => {
-                    setShowForm(true);
-                    setSuccess("");
+                    clearMessages();
+                    setShowRequestForm(true);
                   }}
+                  type="button"
                 >
                   <Plus size={18} />
                   Create test emergency request
+                </button>
+
+                <button
+                  className="secondary-button fleet-quick-button"
+                  onClick={() => {
+                    clearMessages();
+                    setActiveSection("ambulances");
+                    setShowAmbulanceForm(true);
+                  }}
+                  type="button"
+                >
+                  <Ambulance size={17} />
+                  Register demo ambulance
                 </button>
 
                 <div className="action-info">
@@ -497,6 +621,7 @@ export default function Home() {
                 <button
                   className="text-button"
                   onClick={() => void loadData()}
+                  type="button"
                 >
                   Refresh list <RefreshCw size={14} />
                 </button>
@@ -568,94 +693,212 @@ export default function Home() {
 
         {/* AMBULANCE FLEET SECTION */}
         {activeSection === "ambulances" && (
-          <section className="panel requests-panel">
-            <div className="panel-heading">
+          <>
+            <div className="section-heading">
               <div>
-                <h2>Registered ambulances</h2>
-                <p>Ambulance records retrieved from the backend</p>
+                <h2>Fleet management</h2>
+                <p>Register demo vehicles and manage their availability.</p>
               </div>
 
               <button
-                className="text-button"
-                onClick={() => void loadData()}
+                className="primary-button fleet-add-button"
+                type="button"
+                onClick={() => {
+                  clearMessages();
+                  setShowAmbulanceForm(true);
+                }}
               >
-                Refresh <RefreshCw size={14} />
+                <Plus size={17} />
+                Register ambulance
               </button>
             </div>
 
-            {loading ? (
-              <div className="empty-state">Loading ambulance records…</div>
-            ) : ambulances.length === 0 ? (
-              <div className="empty-state">
-                <Ambulance size={24} />
-                <strong>No ambulance records found</strong>
-                <span>Check the ambulance API endpoint.</span>
+            <div className="fleet-summary">
+              <article className="fleet-summary-card">
+                <span>Total fleet</span>
+                <strong>{loading ? "—" : fleetCounts.total}</strong>
+                <small>Registered vehicles</small>
+              </article>
+
+              <article className="fleet-summary-card available">
+                <span>Available</span>
+                <strong>{loading ? "—" : fleetCounts.available}</strong>
+                <small>Ready in demo records</small>
+              </article>
+
+              <article className="fleet-summary-card busy">
+                <span>Busy</span>
+                <strong>{loading ? "—" : fleetCounts.busy}</strong>
+                <small>Marked as occupied</small>
+              </article>
+
+              <article className="fleet-summary-card offline">
+                <span>Offline / Maintenance</span>
+                <strong>{loading ? "—" : fleetCounts.offline}</strong>
+                <small>Not available</small>
+              </article>
+            </div>
+
+            <section className="panel requests-panel">
+              <div className="panel-heading fleet-panel-heading">
+                <div>
+                  <h2>Registered ambulances</h2>
+                  <p>
+                    Search vehicles, filter by status, and update availability.
+                  </p>
+                </div>
+
+                <button
+                  className="text-button"
+                  onClick={() => void loadData()}
+                  type="button"
+                >
+                  Refresh <RefreshCw size={14} />
+                </button>
               </div>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>AMBULANCE</th>
-                      <th>OPERATOR</th>
-                      <th>TYPE</th>
-                      <th>LOCATION</th>
-                      <th>STATUS</th>
-                    </tr>
-                  </thead>
 
-                  <tbody>
-                    {ambulances.map((item, index) => (
-                      <tr
-                        key={getValue(item, ["id", "vehicle_number", "registration_number"]) + index}
-                      >
-                        <td>
-                          <strong>
-                            {getValue(item, [
-                              "vehicle_number",
-                              "registration_number",
-                              "ambulance_code",
-                              "id",
-                            ])}
-                          </strong>
-                        </td>
+              <div className="fleet-toolbar">
+                <div className="fleet-search">
+                  <Search size={17} />
+                  <input
+                    type="search"
+                    placeholder="Search code, operator, or location..."
+                    value={ambulanceSearch}
+                    onChange={(event) =>
+                      setAmbulanceSearch(event.target.value)
+                    }
+                    aria-label="Search ambulances"
+                  />
+                </div>
 
-                        <td>
-                          {getValue(item, [
-                            "operator_name",
-                            "operator",
-                            "driver_name",
-                          ])}
-                        </td>
+                <select
+                  className="fleet-filter"
+                  value={ambulanceFilter}
+                  onChange={(event) => setAmbulanceFilter(event.target.value)}
+                  aria-label="Filter ambulances by status"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="available">Available</option>
+                  <option value="busy">Busy</option>
+                  <option value="offline">Offline</option>
+                  <option value="maintenance">Maintenance</option>
+                </select>
+              </div>
 
-                        <td>
-                          {getValue(item, [
-                            "ambulance_type",
-                            "type",
-                            "category",
-                          ])}
-                        </td>
+              {loading ? (
+                <div className="empty-state">Loading ambulance records…</div>
+              ) : filteredAmbulances.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-icon">
+                    <Ambulance size={22} />
+                  </div>
 
-                        <td>
-                          {getValue(item, [
-                            "current_location",
-                            "location",
-                            "base_location",
-                          ])}
-                        </td>
+                  <strong>
+                    {ambulances.length === 0
+                      ? "No ambulance records found"
+                      : "No matching ambulances"}
+                  </strong>
 
-                        <td>
-                          <span className="status">
-                            {getValue(item, ["status", "availability_status"])}
-                          </span>
-                        </td>
+                  <span>
+                    {ambulances.length === 0
+                      ? "Register a demo ambulance to get started."
+                      : "Try another search term or status filter."}
+                  </span>
+
+                  {ambulances.length === 0 && (
+                    <button
+                      className="primary-button fleet-empty-button"
+                      type="button"
+                      onClick={() => setShowAmbulanceForm(true)}
+                    >
+                      <Plus size={16} />
+                      Register ambulance
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>AMBULANCE</th>
+                        <th>OPERATOR</th>
+                        <th>TYPE</th>
+                        <th>LAST KNOWN LOCATION</th>
+                        <th>STATUS</th>
+                        <th>UPDATE STATUS</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+
+                    <tbody>
+                      {filteredAmbulances.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            <strong>{item.vehicle_code}</strong>
+                            <small>Demo vehicle</small>
+                          </td>
+
+                          <td>{item.operator_name}</td>
+
+                          <td>{item.vehicle_type}</td>
+
+                          <td>
+                            {item.last_known_address || "Not provided"}
+                          </td>
+
+                          <td>
+                            <span className={getStatusClass(item.status)}>
+                              {formatStatus(item.status)}
+                            </span>
+                          </td>
+
+                          <td>
+                            <select
+                              className="fleet-status-select"
+                              value={item.status}
+                              disabled={updatingAmbulanceId === item.id}
+                              onChange={(event) =>
+                                void changeAmbulanceStatus(
+                                  item.id,
+                                  event.target.value as AmbulanceStatus
+                                )
+                              }
+                              aria-label={`Update status for ${item.vehicle_code}`}
+                            >
+                              {statusOptions.map((status) => (
+                                <option key={status} value={status}>
+                                  {formatStatus(status)}
+                                </option>
+                              ))}
+                            </select>
+
+                            {updatingAmbulanceId === item.id && (
+                              <small className="fleet-updating">
+                                Updating…
+                              </small>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="fleet-table-footer">
+                Showing {filteredAmbulances.length} of {ambulances.length}{" "}
+                ambulances
               </div>
-            )}
-          </section>
+            </section>
+
+            <div className="fleet-safety-note">
+              <ShieldAlert size={18} />
+              <span>
+                Fleet records are demonstration data. Status updates do not
+                dispatch vehicles or communicate with ambulance operators.
+              </span>
+            </div>
+          </>
         )}
 
         {/* HOSPITALS SECTION */}
@@ -670,6 +913,7 @@ export default function Home() {
               <button
                 className="text-button"
                 onClick={() => void loadData()}
+                type="button"
               >
                 Refresh <RefreshCw size={14} />
               </button>
@@ -696,41 +940,42 @@ export default function Home() {
                   </thead>
 
                   <tbody>
-                    {hospitals.map((item, index) => (
-                      <tr
-                        key={getValue(item, ["id", "name"]) + index}
-                      >
-                        <td>
-                          <strong>
-                            {getValue(item, [
-                              "name",
-                              "hospital_name",
+                    {hospitals.map((item, index) => {
+                      const record = item as unknown as Record<
+                        string,
+                        unknown
+                      >;
+
+                      return (
+                        <tr
+                          key={getValue(record, ["id", "name"]) + index}
+                        >
+                          <td>
+                            <strong>
+                              {getValue(record, ["name", "hospital_name"])}
+                            </strong>
+                          </td>
+
+                          <td>
+                            {getValue(record, ["address", "location"])}
+                          </td>
+
+                          <td>
+                            {getValue(record, [
+                              "capacity",
+                              "bed_capacity",
+                              "total_beds",
                             ])}
-                          </strong>
-                        </td>
+                          </td>
 
-                        <td>
-                          {getValue(item, [
-                            "address",
-                            "location",
-                          ])}
-                        </td>
-
-                        <td>
-                          {getValue(item, [
-                            "capacity",
-                            "bed_capacity",
-                            "total_beds",
-                          ])}
-                        </td>
-
-                        <td>
-                          <span className="status">
-                            {getValue(item, ["status", "is_active"])}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                          <td>
+                            <span className="status">
+                              {getValue(record, ["status", "is_active"])}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -792,11 +1037,13 @@ export default function Home() {
       </section>
 
       {/* EMERGENCY REQUEST MODAL */}
-      {showForm && (
+      {showRequestForm && (
         <div
           className="modal-backdrop"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowForm(false);
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowRequestForm(false);
+            }
           }}
         >
           <section className="modal">
@@ -808,8 +1055,9 @@ export default function Home() {
 
               <button
                 className="icon-button"
-                onClick={() => setShowForm(false)}
+                onClick={() => setShowRequestForm(false)}
                 aria-label="Close"
+                type="button"
               >
                 <X size={18} />
               </button>
@@ -822,9 +1070,12 @@ export default function Home() {
                   required
                   minLength={2}
                   maxLength={100}
-                  value={form.caller_name}
-                  onChange={(e) =>
-                    setForm({ ...form, caller_name: e.target.value })
+                  value={requestForm.caller_name}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      caller_name: event.target.value,
+                    })
                   }
                   placeholder="Demo User"
                 />
@@ -836,9 +1087,12 @@ export default function Home() {
                   required
                   minLength={7}
                   maxLength={20}
-                  value={form.contact_number}
-                  onChange={(e) =>
-                    setForm({ ...form, contact_number: e.target.value })
+                  value={requestForm.contact_number}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      contact_number: event.target.value,
+                    })
                   }
                   placeholder="0000000000"
                 />
@@ -850,9 +1104,12 @@ export default function Home() {
                   required
                   minLength={5}
                   maxLength={300}
-                  value={form.pickup_address}
-                  onChange={(e) =>
-                    setForm({ ...form, pickup_address: e.target.value })
+                  value={requestForm.pickup_address}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      pickup_address: event.target.value,
+                    })
                   }
                   placeholder="Demo address, Pune"
                 />
@@ -861,9 +1118,12 @@ export default function Home() {
               <label>
                 Emergency type
                 <select
-                  value={form.emergency_type}
-                  onChange={(e) =>
-                    setForm({ ...form, emergency_type: e.target.value })
+                  value={requestForm.emergency_type}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      emergency_type: event.target.value,
+                    })
                   }
                 >
                   <option>Medical emergency</option>
@@ -876,9 +1136,12 @@ export default function Home() {
               <label>
                 Priority
                 <select
-                  value={form.priority}
-                  onChange={(e) =>
-                    setForm({ ...form, priority: e.target.value })
+                  value={requestForm.priority}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      priority: event.target.value,
+                    })
                   }
                 >
                   <option value="critical">Critical</option>
@@ -892,9 +1155,12 @@ export default function Home() {
                 Notes (optional)
                 <textarea
                   maxLength={500}
-                  value={form.notes}
-                  onChange={(e) =>
-                    setForm({ ...form, notes: e.target.value })
+                  value={requestForm.notes}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      notes: event.target.value,
+                    })
                   }
                   placeholder="Fictional test notes"
                 />
@@ -909,16 +1175,157 @@ export default function Home() {
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setShowForm(false)}
+                  onClick={() => setShowRequestForm(false)}
                 >
                   Cancel
                 </button>
 
                 <button
                   className="primary-button"
-                  disabled={saving}
+                  disabled={savingRequest}
                 >
-                  {saving ? "Saving…" : "Save test request"}
+                  {savingRequest ? "Saving…" : "Save test request"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {/* REGISTER AMBULANCE MODAL */}
+      {showAmbulanceForm && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowAmbulanceForm(false);
+            }
+          }}
+        >
+          <section className="modal">
+            <div className="modal-heading">
+              <div>
+                <h2>Register demo ambulance</h2>
+                <p>Add a fictional vehicle to the prototype fleet.</p>
+              </div>
+
+              <button
+                className="icon-button"
+                onClick={() => setShowAmbulanceForm(false)}
+                aria-label="Close"
+                type="button"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={submitAmbulance} className="request-form">
+              <label>
+                Vehicle code
+                <input
+                  required
+                  minLength={2}
+                  maxLength={30}
+                  value={ambulanceForm.vehicle_code}
+                  onChange={(event) =>
+                    setAmbulanceForm({
+                      ...ambulanceForm,
+                      vehicle_code: event.target.value.toUpperCase(),
+                    })
+                  }
+                  placeholder="PUN-DEMO-04"
+                />
+                <small>Must be unique. Example: PUN-DEMO-04</small>
+              </label>
+
+              <label>
+                Operator name
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={ambulanceForm.operator_name}
+                  onChange={(event) =>
+                    setAmbulanceForm({
+                      ...ambulanceForm,
+                      operator_name: event.target.value,
+                    })
+                  }
+                  placeholder="Demo Operator"
+                />
+              </label>
+
+              <label>
+                Vehicle type
+                <select
+                  value={ambulanceForm.vehicle_type}
+                  onChange={(event) =>
+                    setAmbulanceForm({
+                      ...ambulanceForm,
+                      vehicle_type: event.target.value,
+                    })
+                  }
+                >
+                  <option value="BLS">BLS</option>
+                  <option value="ALS">ALS</option>
+                  <option value="Patient Transport">Patient Transport</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+
+              <label>
+                Initial status
+                <select
+                  value={ambulanceForm.status}
+                  onChange={(event) =>
+                    setAmbulanceForm({
+                      ...ambulanceForm,
+                      status: event.target.value as AmbulanceStatus,
+                    })
+                  }
+                >
+                  <option value="available">Available</option>
+                  <option value="busy">Busy</option>
+                  <option value="offline">Offline</option>
+                  <option value="maintenance">Maintenance</option>
+                </select>
+              </label>
+
+              <label>
+                Last known address
+                <input
+                  maxLength={300}
+                  value={ambulanceForm.last_known_address || ""}
+                  onChange={(event) =>
+                    setAmbulanceForm({
+                      ...ambulanceForm,
+                      last_known_address: event.target.value,
+                    })
+                  }
+                  placeholder="Example: Shivajinagar, Pune"
+                />
+              </label>
+
+              <div className="form-warning">
+                <ShieldAlert size={16} />
+                This creates a demo record only. Do not enter real operator or
+                vehicle information.
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setShowAmbulanceForm(false)}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  className="primary-button"
+                  disabled={savingAmbulance}
+                >
+                  {savingAmbulance ? "Registering…" : "Register ambulance"}
                 </button>
               </div>
             </form>
