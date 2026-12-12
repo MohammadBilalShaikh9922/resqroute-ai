@@ -1,5 +1,6 @@
 
 import hashlib
+import logging
 import hmac
 import os
 import secrets
@@ -297,8 +298,11 @@ def get_live_ambulance_locations(
                 l.recorded_at DESC
         """)
 
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Could not retrieve ambulance GPS locations."
-        )
+        except Exception:
+            logging.exception(
+                "GPS tracking locations database query failed."
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Could not retrieve ambulance GPS locations."
+            )
