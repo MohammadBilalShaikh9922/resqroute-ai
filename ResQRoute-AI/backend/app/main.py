@@ -14,7 +14,7 @@ from .db import fetch_all, fetch_one, execute_returning
 app = FastAPI(
     title="ResQRoute AI API",
     description="Prototype API for smart ambulance coordination in Pune.",
-    version="1.2.0",
+    version="1.3.0",
 )
 
 
@@ -72,6 +72,15 @@ class AmbulanceStatusUpdate(BaseModel):
     )
 
 
+class HospitalCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    address: str = Field(min_length=5, max_length=300)
+    phone: Optional[str] = Field(default=None, max_length=30)
+    emergency_capacity: int = Field(default=0, ge=0)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
 class EmergencyRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -94,7 +103,7 @@ def root():
     return {
         "name": "ResQRoute AI API",
         "status": "running",
-        "version": "1.2.0",
+        "version": "1.3.0",
     }
 
 
@@ -351,6 +360,77 @@ def list_hospitals():
         raise HTTPException(
             status_code=503,
             detail="Could not load hospitals."
+        )
+
+
+# --------------------------------------------------
+# 6.1. REGISTER DEMONSTRATION HOSPITAL
+# --------------------------------------------------
+
+@app.post("/api/v1/hospitals", status_code=201)
+def register_hospital(payload: HospitalCreate):
+    name = payload.name.strip()
+    address = payload.address.strip()
+
+    if len(name) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Hospital name must contain at least 2 characters."
+        )
+
+    if len(address) < 5:
+        raise HTTPException(
+            status_code=422,
+            detail="Hospital address must contain at least 5 characters."
+        )
+
+    if (payload.latitude is None) != (payload.longitude is None):
+        raise HTTPException(
+            status_code=422,
+            detail="Provide both latitude and longitude, or leave both empty."
+        )
+
+    try:
+        row = execute_returning("""
+            INSERT INTO hospitals (
+                name,
+                address,
+                phone,
+                emergency_capacity,
+                latitude,
+                longitude,
+                is_active,
+                is_demo
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, TRUE, TRUE)
+            RETURNING
+                id::text AS id,
+                name,
+                address,
+                phone,
+                emergency_capacity,
+                latitude,
+                longitude,
+                is_active,
+                is_demo
+        """, (
+            name,
+            address,
+            payload.phone.strip() if payload.phone else None,
+            payload.emergency_capacity,
+            payload.latitude,
+            payload.longitude,
+        ))
+
+        return {
+            "message": "Demonstration hospital registered successfully.",
+            "hospital": row,
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not register hospital. Please check the submitted details."
         )
 
 
