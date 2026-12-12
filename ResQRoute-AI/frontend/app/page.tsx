@@ -18,13 +18,13 @@ import {
   ShieldAlert,
   Siren,
   X,
-  LayoutDashboard,
-  Pencil,
+  Trash2,
 } from "lucide-react";
 
 import {
   createAmbulance,
   createRequest,
+  deleteAmbulance,
   EmergencyRequest,
   getAmbulances,
   getHealth,
@@ -91,6 +91,7 @@ export default function Home() {
   const [savingRequest, setSavingRequest] = useState(false);
   const [savingAmbulance, setSavingAmbulance] = useState(false);
   const [updatingAmbulanceId, setUpdatingAmbulanceId] = useState("");
+  const [deletingAmbulanceId, setDeletingAmbulanceId] = useState("");
 
   const [requestForm, setRequestForm] = useState(initialEmergencyForm);
   const [ambulanceForm, setAmbulanceForm] =
@@ -222,6 +223,41 @@ export default function Home() {
       );
     } finally {
       setUpdatingAmbulanceId("");
+    }
+  }
+
+  // --------------------------------------------------
+  // REMOVE AMBULANCE
+  // --------------------------------------------------
+
+  async function removeAmbulance(item: AmbulanceType) {
+    const confirmed = window.confirm(
+      `Are you sure you want to remove ${item.vehicle_code}?\n\n` +
+        `Operator: ${item.operator_name}\n\n` +
+        "This action permanently deletes this demo vehicle record."
+    );
+
+    if (!confirmed) return;
+
+    setDeletingAmbulanceId(item.id);
+    clearMessages();
+
+    try {
+      const result = await deleteAmbulance(item.id);
+
+      setSuccess(
+        result.message || `${item.vehicle_code} removed successfully.`
+      );
+
+      await loadData();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : `Could not remove ${item.vehicle_code}.`
+      );
+    } finally {
+      setDeletingAmbulanceId("");
     }
   }
 
@@ -827,59 +863,119 @@ export default function Home() {
                         <th>LAST KNOWN LOCATION</th>
                         <th>STATUS</th>
                         <th>UPDATE STATUS</th>
+                        <th>ACTION</th>
                       </tr>
                     </thead>
 
                     <tbody>
-                      {filteredAmbulances.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <strong>{item.vehicle_code}</strong>
-                            <small>Demo vehicle</small>
-                          </td>
+                      {filteredAmbulances.map((item) => {
+                        const isDeleting = deletingAmbulanceId === item.id;
+                        const isUpdating = updatingAmbulanceId === item.id;
 
-                          <td>{item.operator_name}</td>
+                        return (
+                          <tr key={item.id}>
+                            <td>
+                              <strong>{item.vehicle_code}</strong>
+                              <small>Demo vehicle</small>
+                            </td>
 
-                          <td>{item.vehicle_type}</td>
+                            <td>{item.operator_name}</td>
 
-                          <td>
-                            {item.last_known_address || "Not provided"}
-                          </td>
+                            <td>{item.vehicle_type}</td>
 
-                          <td>
-                            <span className={getStatusClass(item.status)}>
-                              {formatStatus(item.status)}
-                            </span>
-                          </td>
+                            <td>
+                              {item.last_known_address || "Not provided"}
+                            </td>
 
-                          <td>
-                            <select
-                              className="fleet-status-select"
-                              value={item.status}
-                              disabled={updatingAmbulanceId === item.id}
-                              onChange={(event) =>
-                                void changeAmbulanceStatus(
-                                  item.id,
-                                  event.target.value as AmbulanceStatus
-                                )
-                              }
-                              aria-label={`Update status for ${item.vehicle_code}`}
-                            >
-                              {statusOptions.map((status) => (
-                                <option key={status} value={status}>
-                                  {formatStatus(status)}
-                                </option>
-                              ))}
-                            </select>
+                            <td>
+                              <span className={getStatusClass(item.status)}>
+                                {formatStatus(item.status)}
+                              </span>
+                            </td>
 
-                            {updatingAmbulanceId === item.id && (
-                              <small className="fleet-updating">
-                                Updating…
-                              </small>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                            <td>
+                              <select
+                                className="fleet-status-select"
+                                value={item.status}
+                                disabled={isUpdating || isDeleting}
+                                onChange={(event) =>
+                                  void changeAmbulanceStatus(
+                                    item.id,
+                                    event.target.value as AmbulanceStatus
+                                  )
+                                }
+                                aria-label={`Update status for ${item.vehicle_code}`}
+                              >
+                                {statusOptions.map((status) => (
+                                  <option key={status} value={status}>
+                                    {formatStatus(status)}
+                                  </option>
+                                ))}
+                              </select>
+
+                              {isUpdating && (
+                                <small className="fleet-updating">
+                                  Updating…
+                                </small>
+                              )}
+                            </td>
+
+                            <td>
+                              <button
+                                type="button"
+                                disabled={
+                                  isDeleting ||
+                                  isUpdating ||
+                                  item.is_demo === false
+                                }
+                                onClick={() => void removeAmbulance(item)}
+                                aria-label={`Remove ${item.vehicle_code}`}
+                                title={
+                                  item.is_demo === false
+                                    ? "Only demo vehicles can be removed"
+                                    : `Remove ${item.vehicle_code}`
+                                }
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: "6px",
+                                  padding: "8px 11px",
+                                  border: "1px solid #fecaca",
+                                  borderRadius: "8px",
+                                  background: "#fff1f2",
+                                  color: "#be123c",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  cursor:
+                                    isDeleting || isUpdating ||
+                                    item.is_demo === false
+                                      ? "not-allowed"
+                                      : "pointer",
+                                  opacity:
+                                    isDeleting || isUpdating ||
+                                    item.is_demo === false
+                                      ? 0.6
+                                      : 1,
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {isDeleting ? (
+                                  <>
+                                    <RefreshCw size={14} />
+                                    Removing…
+                                  </>
+                                ) : (
+                                  <>
+                                    <Trash2 size={14} />
+                                    Remove
+                                  </>
+                                )}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -896,6 +992,7 @@ export default function Home() {
               <span>
                 Fleet records are demonstration data. Status updates do not
                 dispatch vehicles or communicate with ambulance operators.
+                Removal permanently deletes a demo vehicle record.
               </span>
             </div>
           </>
@@ -974,11 +1071,11 @@ export default function Home() {
                             </span>
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             )}
           </section>
         )}
