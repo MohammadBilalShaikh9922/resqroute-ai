@@ -14,7 +14,7 @@ from .db import fetch_all, fetch_one, execute_returning
 app = FastAPI(
     title="ResQRoute AI API",
     description="Prototype API for smart ambulance coordination in Pune.",
-    version="1.4.0",
+    version="1.5.0",
 )
 
 
@@ -113,7 +113,7 @@ def root():
     return {
         "name": "ResQRoute AI API",
         "status": "running",
-        "version": "1.4.0",
+        "version": "1.5.0",
     }
 
 
@@ -683,4 +683,106 @@ def create_emergency_request(payload: EmergencyRequestCreate):
         raise HTTPException(
             status_code=503,
             detail="Could not create request."
+        )
+
+
+# --------------------------------------------------
+# 8. SMART AMBULANCE MATCHING
+# --------------------------------------------------
+
+@app.get("/api/v1/emergency-requests/{request_id}/matching")
+def get_emergency_matching(request_id: UUID):
+    """
+    Return available demo ambulances and active demo hospitals
+    as candidates for a selected demonstration emergency.
+
+    This endpoint does not dispatch vehicles or modify database records.
+    """
+
+    try:
+        emergency = fetch_one("""
+            SELECT
+                id::text AS id,
+                caller_name,
+                pickup_address,
+                emergency_type,
+                priority,
+                status,
+                created_at
+            FROM emergency_requests
+            WHERE id = %s
+        """, (str(request_id),))
+
+        if not emergency:
+            raise HTTPException(
+                status_code=404,
+                detail="Emergency request not found."
+            )
+
+        ambulances = fetch_all("""
+            SELECT
+                id::text AS id,
+                vehicle_code,
+                operator_name,
+                vehicle_type,
+                status,
+                last_known_address,
+                latitude,
+                longitude
+            FROM ambulances
+            WHERE status = 'available'
+              AND is_demo = TRUE
+            ORDER BY vehicle_code
+        """) or []
+
+        hospitals = fetch_all("""
+            SELECT
+                id::text AS id,
+                name,
+                address,
+                emergency_capacity,
+                latitude,
+                longitude,
+                is_active
+            FROM hospitals
+            WHERE is_active = TRUE
+              AND is_demo = TRUE
+            ORDER BY name
+        """) or []
+
+        return {
+            "mode": "simulation",
+            "request": emergency,
+            "matching_summary": {
+                "priority": emergency["priority"],
+                "available_demo_ambulances": len(ambulances),
+                "active_demo_hospitals": len(hospitals),
+                "ambulance_candidates_found": len(ambulances) > 0,
+                "hospital_candidates_found": len(hospitals) > 0,
+            },
+            "ambulance_candidates": ambulances,
+            "hospital_candidates": hospitals,
+            "matching_information": {
+                "distance_matching_available": False,
+                "live_traffic_available": False,
+                "live_hospital_capacity_available": False,
+                "automatic_dispatch": False,
+                "message": (
+                    "Candidates are listed using availability and active "
+                    "demo status. The emergency request currently has no "
+                    "pickup coordinates, so distance-based ranking and "
+                    "route or ETA calculations are not available. "
+                    "Hospital capacity is recorded demonstration data, "
+                    "not live bed availability."
+                ),
+            },
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not generate matching candidates."
         )
