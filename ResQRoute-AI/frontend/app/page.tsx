@@ -21,6 +21,9 @@ import {
   Trash2,
   Pencil,
   Power,
+  Navigation,
+  Target,
+  Hospital as HospitalIcon,
 } from "lucide-react";
 
 import {
@@ -30,7 +33,10 @@ import {
   deleteAmbulance,
   deleteHospital,
   EmergencyRequest,
+  EmergencyMatchingResult,
+  EmergencyRequestCreatePayload,
   getAmbulances,
+  getEmergencyMatching,
   getHealth,
   getHospitals,
   getOverview,
@@ -70,6 +76,8 @@ const initialEmergencyForm = {
   emergency_type: "Medical emergency",
   priority: "high",
   notes: "",
+  latitude: "",
+  longitude: "",
 };
 
 const initialAmbulanceForm: AmbulanceCreatePayload = {
@@ -130,6 +138,12 @@ export default function Home() {
   const [hospitalFilter, setHospitalFilter] =
     useState<HospitalFilter>("all");
 
+  // Emergency matching state
+  const [matchingResult, setMatchingResult] =
+    useState<EmergencyMatchingResult | null>(null);
+  const [matchingRequestId, setMatchingRequestId] = useState("");
+  const [matchingLoadingId, setMatchingLoadingId] = useState("");
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -184,17 +198,91 @@ export default function Home() {
     clearMessages();
 
     try {
-      await createRequest(requestForm);
-      setSuccess("Test request saved to the database.");
+      const hasLatitude = requestForm.latitude.trim() !== "";
+      const hasLongitude = requestForm.longitude.trim() !== "";
+
+      if (hasLatitude !== hasLongitude) {
+        throw new Error(
+          "Enter both pickup coordinates, or leave both empty."
+        );
+      }
+
+      const latitude = hasLatitude ? Number(requestForm.latitude) : undefined;
+      const longitude = hasLongitude
+        ? Number(requestForm.longitude)
+        : undefined;
+
+      if (
+        hasLatitude &&
+        (!Number.isFinite(latitude) ||
+          latitude! < -90 ||
+          latitude! > 90)
+      ) {
+        throw new Error("Latitude must be between -90 and 90.");
+      }
+
+      if (
+        hasLongitude &&
+        (!Number.isFinite(longitude) ||
+          longitude! < -180 ||
+          longitude! > 180)
+      ) {
+        throw new Error("Longitude must be between -180 and 180.");
+      }
+
+      const payload: EmergencyRequestCreatePayload = {
+        caller_name: requestForm.caller_name.trim(),
+        contact_number: requestForm.contact_number.trim(),
+        pickup_address: requestForm.pickup_address.trim(),
+        emergency_type: requestForm.emergency_type,
+        priority: requestForm.priority,
+        notes: requestForm.notes.trim(),
+        ...(hasLatitude && hasLongitude
+          ? { latitude, longitude }
+          : {}),
+      };
+
+      const createdRequest = await createRequest(payload);
+
+      setSuccess(
+        "Test request saved successfully. You can now find matching candidates."
+      );
       setRequestForm(initialEmergencyForm);
       setShowRequestForm(false);
       await loadData();
+
+      // Automatically load matching for the newly created request.
+      if (createdRequest?.id) {
+        await findMatches(createdRequest.id);
+      }
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not save the test request."
       );
     } finally {
       setSavingRequest(false);
+    }
+  }
+
+  async function findMatches(requestId: string) {
+    setMatchingLoadingId(requestId);
+    setMatchingRequestId(requestId);
+    setMatchingResult(null);
+    clearMessages();
+
+    try {
+      const result = await getEmergencyMatching(requestId);
+      setMatchingResult(result);
+      setSuccess("Distance-based matching results loaded successfully.");
+    } catch (e) {
+      setMatchingResult(null);
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not retrieve matching candidates."
+      );
+    } finally {
+      setMatchingLoadingId("");
     }
   }
 
@@ -583,6 +671,13 @@ export default function Home() {
     return `status status-${status.toLowerCase()}`;
   }
 
+  function formatDistance(distance: number | null | undefined) {
+    if (distance === null || distance === undefined) {
+      return "Distance unavailable";
+    }
+    return `${distance.toFixed(2)} km`;
+  }
+
   return (
     <main className="shell">
       <aside className="sidebar">
@@ -771,7 +866,7 @@ export default function Home() {
                 <div className="panel-heading">
                   <div>
                     <h2>Quick actions</h2>
-                    <p>Test the Phase 1 API</p>
+                    <p>Test the coordination API</p>
                   </div>
                   <div className="action-icon">
                     <ArrowUpRight size={18} />
@@ -820,8 +915,8 @@ export default function Home() {
                   <div>
                     <strong>Request workflow</strong>
                     <span>
-                      New requests are saved with a pending status. No
-                      ambulance is automatically dispatched.
+                      Requests are saved with pending status. Matching is
+                      simulated and does not dispatch an ambulance.
                     </span>
                   </div>
                 </div>
@@ -875,6 +970,7 @@ export default function Home() {
                         <th>PRIORITY</th>
                         <th>STATUS</th>
                         <th>TIME</th>
+                        <th>MATCHING</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -902,6 +998,25 @@ export default function Home() {
                               }
                             )}
                           </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={matchingLoadingId === item.id}
+                              onClick={() => void findMatches(item.id)}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              <Target size={14} />
+                              {matchingLoadingId === item.id
+                                ? "Finding…"
+                                : "Find matches"}
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -909,6 +1024,209 @@ export default function Home() {
                 </div>
               )}
             </section>
+
+            {/* MATCHING RESULTS */}
+            {matchingResult && (
+              <section className="panel requests-panel" id="matching-results">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Emergency matching results</h2>
+                    <p>
+                      Request ID: {matchingRequestId}
+                    </p>
+                  </div>
+                  <span className="tag">Simulation</span>
+                </div>
+
+                <div className="notice" style={{ marginBottom: "18px" }}>
+                  <ShieldAlert size={18} />
+                  <div>
+                    <strong>Simulation-only recommendations</strong>
+                    <span>
+                      Distances are straight-line estimates using the Haversine
+                      formula. They are not road distances or ETAs. No dispatch
+                      takes place.
+                    </span>
+                  </div>
+                </div>
+
+                <div className="fleet-summary">
+                  <article className="fleet-summary-card">
+                    <span>Priority</span>
+                    <strong style={{ textTransform: "capitalize" }}>
+                      {matchingResult.matching_summary.priority}
+                    </strong>
+                    <small>Request priority</small>
+                  </article>
+                  <article className="fleet-summary-card available">
+                    <span>Available ambulances</span>
+                    <strong>
+                      {matchingResult.matching_summary.available_demo_ambulances}
+                    </strong>
+                    <small>
+                      {matchingResult.matching_summary.ambulance_candidates_found
+                        ? "Candidates found"
+                        : "No candidates found"}
+                    </small>
+                  </article>
+                  <article className="fleet-summary-card">
+                    <span>Active hospitals</span>
+                    <strong>
+                      {matchingResult.matching_summary.active_demo_hospitals}
+                    </strong>
+                    <small>
+                      {matchingResult.matching_summary.hospital_candidates_found
+                        ? "Candidates found"
+                        : "No candidates found"}
+                    </small>
+                  </article>
+                  <article className="fleet-summary-card">
+                    <span>Distance method</span>
+                    <strong style={{ fontSize: "15px" }}>
+                      Haversine
+                    </strong>
+                    <small>Straight-line distance</small>
+                  </article>
+                </div>
+
+                <div className="panel-heading" style={{ marginTop: "24px" }}>
+                  <div>
+                    <h2>
+                      <Ambulance
+                        size={19}
+                        style={{ display: "inline", marginRight: "8px" }}
+                      />
+                      Recommended ambulances
+                    </h2>
+                    <p>Ranked by calculated distance from the pickup point.</p>
+                  </div>
+                </div>
+
+                {matchingResult.ambulance_candidates.length === 0 ? (
+                  <div className="empty-state">
+                    No available demonstration ambulances were found.
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>RANK</th>
+                          <th>AMBULANCE</th>
+                          <th>TYPE</th>
+                          <th>LOCATION</th>
+                          <th>STATUS</th>
+                          <th>DISTANCE</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {matchingResult.ambulance_candidates.map(
+                          (item, index) => (
+                            <tr key={item.id}>
+                              <td>
+                                <strong>#{index + 1}</strong>
+                              </td>
+                              <td>
+                                <strong>{item.vehicle_code}</strong>
+                                <small>{item.operator_name}</small>
+                              </td>
+                              <td>{item.vehicle_type}</td>
+                              <td>{item.last_known_address || "Not provided"}</td>
+                              <td>
+                                <span className={getStatusClass(item.status)}>
+                                  {formatStatus(item.status)}
+                                </span>
+                              </td>
+                              <td>
+                                <strong>
+                                  {formatDistance(item.distance_km)}
+                                </strong>
+                              </td>
+                            </tr>
+                          )
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="panel-heading" style={{ marginTop: "28px" }}>
+                  <div>
+                    <h2>
+                      <HospitalIcon
+                        size={19}
+                        style={{ display: "inline", marginRight: "8px" }}
+                      />
+                      Recommended hospitals
+                    </h2>
+                    <p>Active demonstration hospitals ranked by distance.</p>
+                  </div>
+                </div>
+
+                {matchingResult.hospital_candidates.length === 0 ? (
+                  <div className="empty-state">
+                    No active demonstration hospitals were found.
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>RANK</th>
+                          <th>HOSPITAL</th>
+                          <th>ADDRESS</th>
+                          <th>RECORDED CAPACITY</th>
+                          <th>DISTANCE</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {matchingResult.hospital_candidates.map(
+                          (item, index) => (
+                            <tr key={item.id}>
+                              <td>
+                                <strong>#{index + 1}</strong>
+                              </td>
+                              <td>
+                                <strong>{item.name}</strong>
+                              </td>
+                              <td>{item.address}</td>
+                              <td>{item.emergency_capacity}</td>
+                              <td>
+                                <strong>
+                                  {formatDistance(item.distance_km)}
+                                </strong>
+                              </td>
+                            </tr>
+                          )
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="fleet-safety-note" style={{ marginTop: "18px" }}>
+                  <ShieldAlert size={18} />
+                  <span>
+                    {matchingResult.matching_information.message}
+                    {" "}Live traffic, live hospital capacity and automatic
+                    dispatch are not available.
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="secondary-button"
+                  style={{ marginTop: "16px" }}
+                  onClick={() => {
+                    setMatchingResult(null);
+                    setMatchingRequestId("");
+                  }}
+                >
+                  <X size={15} />
+                  Close matching results
+                </button>
+              </section>
+            )}
           </>
         )}
 
@@ -1560,6 +1878,51 @@ export default function Home() {
                 />
               </label>
 
+              <div className="form-section-label">
+                Optional pickup coordinates
+              </div>
+
+              <label>
+                Pickup latitude
+                <input
+                  type="number"
+                  step="any"
+                  min={-90}
+                  max={90}
+                  value={requestForm.latitude}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      latitude: event.target.value,
+                    })
+                  }
+                  placeholder="18.5204"
+                />
+              </label>
+
+              <label>
+                Pickup longitude
+                <input
+                  type="number"
+                  step="any"
+                  min={-180}
+                  max={180}
+                  value={requestForm.longitude}
+                  onChange={(event) =>
+                    setRequestForm({
+                      ...requestForm,
+                      longitude: event.target.value,
+                    })
+                  }
+                  placeholder="73.8567"
+                />
+              </label>
+
+              <small>
+                Enter both coordinates to enable distance-based matching.
+                Leave both empty if you only want to save a test request.
+              </small>
+
               <label>
                 Emergency type
                 <select
@@ -1625,7 +1988,7 @@ export default function Home() {
                   Cancel
                 </button>
                 <button className="primary-button" disabled={savingRequest}>
-                  {savingRequest ? "Saving…" : "Save test request"}
+                  {savingRequest ? "Saving…" : "Save and find matches"}
                 </button>
               </div>
             </form>
