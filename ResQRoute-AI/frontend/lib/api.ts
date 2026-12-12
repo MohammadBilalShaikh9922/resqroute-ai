@@ -76,6 +76,10 @@ export type HospitalCreatePayload = {
   longitude?: number | null;
 };
 
+export type HospitalUpdatePayload = Partial<HospitalCreatePayload> & {
+  is_active?: boolean;
+};
+
 // --------------------------------------------------
 // 2. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
@@ -95,7 +99,6 @@ async function request<T>(
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-
     throw new Error(
       body.detail || `API request failed (${response.status})`
     );
@@ -130,9 +133,7 @@ export const getOverview = () =>
 export const getAmbulances = () =>
   request<Ambulance[]>("/api/v1/ambulances");
 
-export const createAmbulance = (
-  payload: AmbulanceCreatePayload
-) =>
+export const createAmbulance = (payload: AmbulanceCreatePayload) =>
   request<Ambulance>("/api/v1/ambulances", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -153,10 +154,6 @@ export const updateAmbulanceStatus = (
     }
   );
 
-// --------------------------------------------------
-// 4.1. REMOVE AMBULANCE
-// --------------------------------------------------
-
 export const deleteAmbulance = (ambulanceId: string) =>
   request<{
     message: string;
@@ -173,15 +170,13 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 5. HOSPITAL MANAGEMENT
+// 5. COMPLETE HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
   request<Hospital[]>("/api/v1/hospitals");
 
-export const createHospital = (
-  payload: HospitalCreatePayload
-) =>
+export const createHospital = (payload: HospitalCreatePayload) =>
   request<{
     message: string;
     hospital: Hospital;
@@ -189,6 +184,36 @@ export const createHospital = (
     method: "POST",
     body: JSON.stringify(payload),
   });
+
+export const updateHospital = (
+  hospitalId: string,
+  payload: HospitalUpdatePayload
+) =>
+  request<{
+    message: string;
+    hospital: Hospital;
+  }>(
+    `/api/v1/hospitals/${encodeURIComponent(hospitalId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+
+export const deleteHospital = (hospitalId: string) =>
+  request<{
+    message: string;
+    hospital: {
+      id: string;
+      name: string;
+      address: string;
+    };
+  }>(
+    `/api/v1/hospitals/${encodeURIComponent(hospitalId)}`,
+    {
+      method: "DELETE",
+    }
+  );
 
 // --------------------------------------------------
 // 6. EMERGENCY REQUEST MANAGEMENT
@@ -209,4 +234,3 @@ export const createRequest = (payload: {
     method: "POST",
     body: JSON.stringify(payload),
   });
-
