@@ -23,6 +23,7 @@ import {
 
 import {
   createAmbulance,
+  createHospital,
   createRequest,
   deleteAmbulance,
   EmergencyRequest,
@@ -32,6 +33,7 @@ import {
   getOverview,
   getRequests,
   Hospital,
+  HospitalCreatePayload,
   Metrics,
   Ambulance as AmbulanceType,
   AmbulanceCreatePayload,
@@ -72,6 +74,15 @@ const initialAmbulanceForm: AmbulanceCreatePayload = {
   last_known_address: "",
 };
 
+const initialHospitalForm: HospitalCreatePayload = {
+  name: "",
+  address: "",
+  phone: "",
+  emergency_capacity: 0,
+  latitude: null,
+  longitude: null,
+};
+
 export default function Home() {
   const [metrics, setMetrics] = useState<Metrics>(emptyMetrics);
   const [requests, setRequests] = useState<EmergencyRequest[]>([]);
@@ -87,15 +98,20 @@ export default function Home() {
 
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [showAmbulanceForm, setShowAmbulanceForm] = useState(false);
+  const [showHospitalForm, setShowHospitalForm] = useState(false);
 
   const [savingRequest, setSavingRequest] = useState(false);
   const [savingAmbulance, setSavingAmbulance] = useState(false);
+  const [savingHospital, setSavingHospital] = useState(false);
+
   const [updatingAmbulanceId, setUpdatingAmbulanceId] = useState("");
   const [deletingAmbulanceId, setDeletingAmbulanceId] = useState("");
 
   const [requestForm, setRequestForm] = useState(initialEmergencyForm);
   const [ambulanceForm, setAmbulanceForm] =
     useState<AmbulanceCreatePayload>(initialAmbulanceForm);
+  const [hospitalForm, setHospitalForm] =
+    useState<HospitalCreatePayload>(initialHospitalForm);
 
   const [ambulanceSearch, setAmbulanceSearch] = useState("");
   const [ambulanceFilter, setAmbulanceFilter] = useState("all");
@@ -204,6 +220,69 @@ export default function Home() {
     }
   }
 
+  async function submitHospital(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setSavingHospital(true);
+    clearMessages();
+
+    try {
+      const hasLatitude =
+        hospitalForm.latitude !== null &&
+        hospitalForm.latitude !== undefined &&
+        String(hospitalForm.latitude).trim() !== "";
+
+      const hasLongitude =
+        hospitalForm.longitude !== null &&
+        hospitalForm.longitude !== undefined &&
+        String(hospitalForm.longitude).trim() !== "";
+
+      if (hasLatitude !== hasLongitude) {
+        throw new Error(
+          "Please provide both latitude and longitude, or leave both empty."
+        );
+      }
+
+      const payload: HospitalCreatePayload = {
+        name: hospitalForm.name.trim(),
+        address: hospitalForm.address.trim(),
+        phone: hospitalForm.phone?.trim() || undefined,
+        emergency_capacity: Number(hospitalForm.emergency_capacity),
+        latitude: hasLatitude ? Number(hospitalForm.latitude) : null,
+        longitude: hasLongitude ? Number(hospitalForm.longitude) : null,
+      };
+
+      if (!payload.name || payload.name.length < 2) {
+        throw new Error("Please enter a valid hospital name.");
+      }
+
+      if (!payload.address || payload.address.length < 5) {
+        throw new Error("Please enter a valid hospital address.");
+      }
+
+      if (
+        !Number.isInteger(payload.emergency_capacity) ||
+        payload.emergency_capacity < 0
+      ) {
+        throw new Error("Emergency bed capacity must be a valid non-negative number.");
+      }
+
+      await createHospital(payload);
+
+      setSuccess("Demo hospital registered successfully.");
+      setHospitalForm(initialHospitalForm);
+      setShowHospitalForm(false);
+
+      await loadData();
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not register the hospital."
+      );
+    } finally {
+      setSavingHospital(false);
+    }
+  }
+
   async function changeAmbulanceStatus(
     ambulanceId: string,
     newStatus: AmbulanceStatus
@@ -241,9 +320,7 @@ export default function Home() {
 
     try {
       await deleteAmbulance(ambulanceId);
-
       setSuccess(`${vehicleCode} was removed from the demo fleet.`);
-
       await loadData();
     } catch (e) {
       setError(
@@ -342,18 +419,6 @@ export default function Home() {
 
   function getStatusClass(status: string) {
     return `status status-${status.toLowerCase()}`;
-  }
-
-  function getValue(record: Record<string, unknown>, keys: string[]): string {
-    for (const key of keys) {
-      const value = record[key];
-
-      if (value !== undefined && value !== null && value !== "") {
-        return String(value);
-      }
-    }
-
-    return "Not available";
   }
 
   return (
@@ -589,6 +654,19 @@ export default function Home() {
                 >
                   <Ambulance size={17} />
                   Register demo ambulance
+                </button>
+
+                <button
+                  className="secondary-button fleet-quick-button"
+                  onClick={() => {
+                    clearMessages();
+                    setActiveSection("hospitals");
+                    setShowHospitalForm(true);
+                  }}
+                  type="button"
+                >
+                  <Building2 size={17} />
+                  Add demo hospital
                 </button>
 
                 <div className="action-info">
@@ -848,7 +926,6 @@ export default function Home() {
                             </td>
 
                             <td>{item.operator_name}</td>
-
                             <td>{item.vehicle_type}</td>
 
                             <td>
@@ -947,82 +1024,146 @@ export default function Home() {
 
         {/* HOSPITALS SECTION */}
         {activeSection === "hospitals" && (
-          <section className="panel requests-panel">
-            <div className="panel-heading">
+          <>
+            <div className="section-heading">
               <div>
-                <h2>Registered hospitals</h2>
-                <p>Hospital network records retrieved from the backend</p>
+                <h2>Hospital management</h2>
+                <p>Register and view demonstration hospital records.</p>
               </div>
 
               <button
-                className="text-button"
-                onClick={() => void loadData()}
+                className="primary-button fleet-add-button"
                 type="button"
+                onClick={() => {
+                  clearMessages();
+                  setShowHospitalForm(true);
+                }}
               >
-                Refresh <RefreshCw size={14} />
+                <Plus size={17} />
+                Add hospital
               </button>
             </div>
 
-            {loading ? (
-              <div className="empty-state">Loading hospital records…</div>
-            ) : hospitals.length === 0 ? (
-              <div className="empty-state">
-                <Building2 size={24} />
-                <strong>No hospital records found</strong>
-                <span>Check the hospital API endpoint.</span>
+            <div className="fleet-summary">
+              <article className="fleet-summary-card">
+                <span>Total hospitals</span>
+                <strong>{loading ? "—" : hospitals.length}</strong>
+                <small>Returned by hospital API</small>
+              </article>
+
+              <article className="fleet-summary-card available">
+                <span>Active hospitals</span>
+                <strong>
+                  {loading
+                    ? "—"
+                    : hospitals.filter((item) => item.is_active).length}
+                </strong>
+                <small>Currently active records</small>
+              </article>
+
+              <article className="fleet-summary-card">
+                <span>Emergency capacity</span>
+                <strong>
+                  {loading
+                    ? "—"
+                    : hospitals.reduce(
+                        (total, item) => total + item.emergency_capacity,
+                        0
+                      )}
+                </strong>
+                <small>Combined recorded capacity</small>
+              </article>
+            </div>
+
+            <section className="panel requests-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Registered hospitals</h2>
+                  <p>Hospital network records retrieved from Neon PostgreSQL</p>
+                </div>
+
+                <button
+                  className="text-button"
+                  onClick={() => void loadData()}
+                  type="button"
+                >
+                  Refresh <RefreshCw size={14} />
+                </button>
               </div>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>HOSPITAL</th>
-                      <th>ADDRESS</th>
-                      <th>CAPACITY</th>
-                      <th>STATUS</th>
-                    </tr>
-                  </thead>
 
-                  <tbody>
-                    {hospitals.map((item, index) => {
-                      const record = item as unknown as Record<
-                        string,
-                        unknown
-                      >;
+              {loading ? (
+                <div className="empty-state">Loading hospital records…</div>
+              ) : hospitals.length === 0 ? (
+                <div className="empty-state">
+                  <Building2 size={24} />
+                  <strong>No hospital records found</strong>
+                  <span>Add a fictional hospital to test the registration API.</span>
 
-                      return (
-                        <tr key={getValue(record, ["id", "name"]) + index}>
+                  <button
+                    className="primary-button fleet-empty-button"
+                    type="button"
+                    onClick={() => setShowHospitalForm(true)}
+                  >
+                    <Plus size={16} />
+                    Add hospital
+                  </button>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>HOSPITAL</th>
+                        <th>ADDRESS</th>
+                        <th>PHONE</th>
+                        <th>EMERGENCY CAPACITY</th>
+                        <th>STATUS</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {hospitals.map((item) => (
+                        <tr key={item.id}>
                           <td>
-                            <strong>
-                              {getValue(record, ["name", "hospital_name"])}
-                            </strong>
+                            <strong>{item.name}</strong>
+                            <small>
+                              {item.is_demo ? "Demo hospital" : "Hospital record"}
+                            </small>
                           </td>
 
-                          <td>
-                            {getValue(record, ["address", "location"])}
-                          </td>
+                          <td>{item.address}</td>
+
+                          <td>{item.phone || "Not provided"}</td>
+
+                          <td>{item.emergency_capacity}</td>
 
                           <td>
-                            {getValue(record, [
-                              "capacity",
-                              "bed_capacity",
-                              "total_beds",
-                            ])}
-                          </td>
-
-                          <td>
-                            <span className="status">
-                              {getValue(record, ["status", "is_active"])}
+                            <span
+                              className={
+                                item.is_active
+                                  ? "status status-available"
+                                  : "status status-offline"
+                              }
+                            >
+                              {item.is_active ? "Active" : "Inactive"}
                             </span>
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <div className="fleet-safety-note">
+              <ShieldAlert size={18} />
+              <span>
+                Hospital records are demonstration data. Emergency capacity
+                values are entered for testing and are not verified live bed availability.
+              </span>
+            </div>
+          </>
         )}
 
         {/* LIVE MAP SECTION */}
@@ -1365,6 +1506,177 @@ export default function Home() {
                   disabled={savingAmbulance}
                 >
                   {savingAmbulance ? "Registering…" : "Register ambulance"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {/* REGISTER HOSPITAL MODAL */}
+      {showHospitalForm && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowHospitalForm(false);
+            }
+          }}
+        >
+          <section className="modal">
+            <div className="modal-heading">
+              <div>
+                <h2>Add demo hospital</h2>
+                <p>Register a fictional hospital in the network.</p>
+              </div>
+
+              <button
+                className="icon-button"
+                onClick={() => setShowHospitalForm(false)}
+                aria-label="Close"
+                type="button"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={submitHospital} className="request-form">
+              <label>
+                Hospital name
+                <input
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={hospitalForm.name}
+                  onChange={(event) =>
+                    setHospitalForm({
+                      ...hospitalForm,
+                      name: event.target.value,
+                    })
+                  }
+                  placeholder="Demo Emergency Hospital"
+                />
+              </label>
+
+              <label>
+                Hospital address
+                <input
+                  required
+                  minLength={5}
+                  maxLength={300}
+                  value={hospitalForm.address}
+                  onChange={(event) =>
+                    setHospitalForm({
+                      ...hospitalForm,
+                      address: event.target.value,
+                    })
+                  }
+                  placeholder="Shivajinagar, Pune"
+                />
+              </label>
+
+              <label>
+                Phone number (optional)
+                <input
+                  type="tel"
+                  maxLength={30}
+                  value={hospitalForm.phone || ""}
+                  onChange={(event) =>
+                    setHospitalForm({
+                      ...hospitalForm,
+                      phone: event.target.value,
+                    })
+                  }
+                  placeholder="02000000000"
+                />
+              </label>
+
+              <label>
+                Emergency bed capacity
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  step={1}
+                  value={hospitalForm.emergency_capacity}
+                  onChange={(event) =>
+                    setHospitalForm({
+                      ...hospitalForm,
+                      emergency_capacity:
+                        event.target.value === ""
+                          ? 0
+                          : Number(event.target.value),
+                    })
+                  }
+                />
+              </label>
+
+              <div className="form-section-label">
+                Optional location coordinates
+              </div>
+
+              <label>
+                Latitude
+                <input
+                  type="number"
+                  step="any"
+                  min={-90}
+                  max={90}
+                  value={hospitalForm.latitude ?? ""}
+                  onChange={(event) =>
+                    setHospitalForm({
+                      ...hospitalForm,
+                      latitude:
+                        event.target.value === ""
+                          ? null
+                          : Number(event.target.value),
+                    })
+                  }
+                  placeholder="18.5308"
+                />
+              </label>
+
+              <label>
+                Longitude
+                <input
+                  type="number"
+                  step="any"
+                  min={-180}
+                  max={180}
+                  value={hospitalForm.longitude ?? ""}
+                  onChange={(event) =>
+                    setHospitalForm({
+                      ...hospitalForm,
+                      longitude:
+                        event.target.value === ""
+                          ? null
+                          : Number(event.target.value),
+                    })
+                  }
+                  placeholder="73.8475"
+                />
+              </label>
+
+              <div className="form-warning">
+                <ShieldAlert size={16} />
+                Use fictional demonstration details only. Bed capacity is
+                sample data, not live hospital availability.
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setShowHospitalForm(false)}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  className="primary-button"
+                  disabled={savingHospital}
+                >
+                  {savingHospital ? "Registering…" : "Add hospital"}
                 </button>
               </div>
             </form>
