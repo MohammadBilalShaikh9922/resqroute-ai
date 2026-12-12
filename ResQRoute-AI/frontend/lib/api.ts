@@ -64,6 +64,16 @@ export type Hospital = {
   latitude: number | null;
   longitude: number | null;
   is_active: boolean;
+  is_demo?: boolean;
+};
+
+export type HospitalCreatePayload = {
+  name: string;
+  address: string;
+  phone?: string;
+  emergency_capacity: number;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 // --------------------------------------------------
@@ -169,6 +179,17 @@ export const deleteAmbulance = (ambulanceId: string) =>
 export const getHospitals = () =>
   request<Hospital[]>("/api/v1/hospitals");
 
+export const createHospital = (
+  payload: HospitalCreatePayload
+) =>
+  request<{
+    message: string;
+    hospital: Hospital;
+  }>("/api/v1/hospitals", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
 // --------------------------------------------------
 // 6. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
@@ -188,3 +209,4 @@ export const createRequest = (payload: {
     method: "POST",
     body: JSON.stringify(payload),
   });
+
