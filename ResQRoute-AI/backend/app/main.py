@@ -31,7 +31,7 @@ app.add_middleware(
     allow_origins=["*"] if origins == ["*"] else origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    aallow_headers=[
+    allow_headers=[
         "Content-Type",
         "Authorization",
         "X-Tracking-Admin-Secret",
