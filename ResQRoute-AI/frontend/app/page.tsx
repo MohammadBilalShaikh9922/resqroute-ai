@@ -18,13 +18,11 @@ import {
   RefreshCw,
   ShieldAlert,
   Siren,
-  Trash2,
   X,
 } from "lucide-react";
 
 import {
   createRequest,
-  deleteRequest,
   EmergencyRequest,
   getHealth,
   getOverview,
@@ -77,10 +75,6 @@ export default function Home() {
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState("");
 
-  const [deletingRequestId, setDeletingRequestId] = useState<string | null>(
-    null
-  );
-
   const [form, setForm] = useState({
     caller_name: "",
     contact_number: "",
@@ -110,7 +104,6 @@ export default function Home() {
       setMetrics(overview.metrics);
       setRequests(latest);
 
-      // Load ambulance and hospital records independently.
       const [ambulanceResult, hospitalResult] = await Promise.allSettled([
         fetch(`${API_BASE}/api/v1/ambulances`, {
           cache: "no-store",
@@ -172,48 +165,6 @@ export default function Home() {
       );
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleDeleteRequest(item: EmergencyRequest) {
-    if (item.is_demo !== true) {
-      setError(
-        "This request is not identified as demonstration data and cannot be deleted from the dashboard."
-      );
-      setSuccess("");
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Delete this demonstration request?\n\n` +
-        `Caller: ${item.caller_name}\n` +
-        `Type: ${item.emergency_type}\n` +
-        `Pickup: ${item.pickup_address}\n\n` +
-        `This action cannot be undone.`
-    );
-
-    if (!confirmed) return;
-
-    setDeletingRequestId(item.id);
-    setError("");
-    setSuccess("");
-
-    try {
-      const result = await deleteRequest(item.id);
-
-      setSuccess(
-        result.message || "Demonstration request deleted successfully."
-      );
-
-      await loadData();
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Could not delete the demonstration request."
-      );
-    } finally {
-      setDeletingRequestId(null);
     }
   }
 
@@ -453,36 +404,14 @@ export default function Home() {
                     <p>Pune, Maharashtra, India</p>
                   </div>
 
-                  <span className="tag">Illustrative</span>
+                  <span className="tag">Interactive map</span>
                 </div>
 
-                <div className="map-placeholder">
-                  <div className="map-grid" />
-                  <div className="road road-one" />
-                  <div className="road road-two" />
-                  <div className="road road-three" />
-
-                  <div className="map-label label-a">Shivajinagar</div>
-                  <div className="map-label label-b">Kothrud</div>
-                  <div className="map-label label-c">Hadapsar</div>
-
-                  <div className="map-pin pin-a">
-                    <Ambulance size={16} />
-                  </div>
-
-                  <div className="map-pin pin-b">
-                    <Building2 size={16} />
-                  </div>
-
-                  <div className="map-pin pin-c">
-                    <Ambulance size={16} />
-                  </div>
-
-                  <div className="map-caption">
-                    <MapPin size={14} />
-                    Schematic only · Not GPS tracking
-                  </div>
-                </div>
+                <PuneMap
+                  ambulances={ambulances}
+                  hospitals={hospitals}
+                  compact
+                />
 
                 <div className="map-legend">
                   <span>
@@ -582,7 +511,6 @@ export default function Home() {
                         <th>PRIORITY</th>
                         <th>STATUS</th>
                         <th>TIME</th>
-                        <th>ACTION</th>
                       </tr>
                     </thead>
 
@@ -613,35 +541,6 @@ export default function Home() {
                                 dateStyle: "medium",
                                 timeStyle: "short",
                               }
-                            )}
-                          </td>
-
-                          <td>
-                            {item.is_demo === true ? (
-                              <button
-                                type="button"
-                                className="text-button"
-                                disabled={deletingRequestId !== null}
-                                onClick={() => void handleDeleteRequest(item)}
-                                aria-label={`Delete demonstration request from ${item.caller_name}`}
-                                title="Delete demonstration request"
-                              >
-                                {deletingRequestId === item.id ? (
-                                  <>
-                                    <RefreshCw size={14} />
-                                    Deleting…
-                                  </>
-                                ) : (
-                                  <>
-                                    <Trash2 size={14} />
-                                    Delete
-                                  </>
-                                )}
-                              </button>
-                            ) : (
-                              <span title="Only demonstration requests can be deleted">
-                                —
-                              </span>
                             )}
                           </td>
                         </tr>
