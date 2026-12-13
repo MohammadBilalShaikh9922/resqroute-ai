@@ -14,6 +14,7 @@ import {
   UserX,
   UserCheck,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import {
   adminCreateDriver,
@@ -23,6 +24,8 @@ import {
 } from "../../../lib/api";
 
 export default function AdminDriverRegistrationPage() {
+  const router = useRouter();
+
   const [adminPassword, setAdminPassword] = useState("");
   const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
@@ -36,6 +39,14 @@ export default function AdminDriverRegistrationPage() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/driver");
+    }
+  };
 
   const handleLoadDrivers = async () => {
     setError("");
@@ -146,10 +157,14 @@ export default function AdminDriverRegistrationPage() {
   return (
     <main style={styles.page}>
       <div style={styles.container}>
-        <a href="/driver" style={styles.backLink}>
+        <button
+          type="button"
+          onClick={handleBack}
+          style={styles.backLink}
+        >
           <ArrowLeft size={16} />
-          Back to Driver Dashboard
-        </a>
+          Back to Previous Page
+        </button>
 
         <header style={styles.header}>
           <div style={styles.headerIcon}>
@@ -422,6 +437,11 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "13px",
     fontWeight: 700,
     marginBottom: "24px",
+    padding: 0,
+    border: "none",
+    background: "transparent",
+    cursor: "pointer",
+    fontFamily: "inherit",
   },
   header: {
     display: "flex",
