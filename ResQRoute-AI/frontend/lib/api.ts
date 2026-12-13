@@ -755,6 +755,48 @@ export const updateDriverAssignmentStatus = (
 
 
  // --------------------------------------------------
+// 18A. DRIVER LIVE GPS API
+// --------------------------------------------------
+
+export type DriverGPSLocationPayload = {
+  latitude: number;
+  longitude: number;
+};
+
+export type DriverGPSLocationResponse = {
+  success: boolean;
+  mode: string;
+  message: string;
+  assignment_id: string;
+  ambulance: {
+    ambulance_id: string;
+    vehicle_code: string;
+    latitude: number;
+    longitude: number;
+    updated_at: string;
+  };
+  location: {
+    location_id: string;
+    latitude: number;
+    longitude: number;
+    recorded_at: string;
+  };
+  real_world_dispatch: false;
+};
+
+export const updateDriverGPSLocation = (
+  payload: DriverGPSLocationPayload
+) =>
+  request<DriverGPSLocationResponse>(
+    "/api/v1/driver/gps/location",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    true
+  );
+
+ // --------------------------------------------------
 // 19. ADMIN DRIVER MANAGEMENT API
 // --------------------------------------------------
 
