@@ -109,14 +109,12 @@ export type ScoreBreakdown = {
   capacity?: number;
   specialty?: number;
   total?: number;
-
   distance_score?: number;
   suitability_score?: number;
   availability_score?: number;
   capacity_score?: number;
   specialty_score?: number;
   total_score?: number;
-
   [key: string]: number | undefined;
 };
 
@@ -124,13 +122,11 @@ export type MatchingAmbulance = Ambulance & {
   rank?: number;
   distance_km: number | null;
   distance_status: string;
-
   distance_score?: number;
   suitability_score?: number;
   availability_score?: number;
   capacity_score?: number;
   total_score?: number;
-
   score_breakdown?: ScoreBreakdown;
   recommendation?: string;
   reasons?: string[];
@@ -140,17 +136,14 @@ export type MatchingHospital = Hospital & {
   rank?: number;
   distance_km: number | null;
   distance_status: string;
-
   distance_score?: number;
   suitability_score?: number;
   specialty_score?: number;
   capacity_score?: number;
   total_score?: number;
-
   score_breakdown?: ScoreBreakdown;
   recommendation?: string;
   reasons?: string[];
-
   matched_specialties?: HospitalSpecialty[];
 };
 
@@ -171,9 +164,7 @@ export type EmergencyMatchingResult = {
   mode: string;
   algorithm?: string;
   algorithm_version?: string;
-
   request: EmergencyRequest;
-
   matching_summary: {
     priority: string;
     available_demo_ambulances: number;
@@ -182,10 +173,8 @@ export type EmergencyMatchingResult = {
     hospital_candidates_found: boolean;
     [key: string]: unknown;
   };
-
   ambulance_candidates: MatchingAmbulance[];
   hospital_candidates: MatchingHospital[];
-
   matching_information: {
     distance_matching_available: boolean;
     live_traffic_available: boolean;
@@ -194,7 +183,6 @@ export type EmergencyMatchingResult = {
     message: string;
     [key: string]: unknown;
   };
-
   scoring_policy?: {
     algorithm?: string;
     algorithm_version?: string;
@@ -204,7 +192,6 @@ export type EmergencyMatchingResult = {
     description?: string;
     [key: string]: unknown;
   };
-
   [key: string]: unknown;
 };
 
@@ -264,6 +251,31 @@ export type DriverAcceptResponse = {
   };
   dispatch_triggered: false;
   real_world_action: false;
+};
+
+// Active simulated assignment displayed on Driver Dashboard.
+export type DriverAssignment = {
+  assignment_id: string;
+  request_id: string;
+  ambulance_id: string;
+  assignment_status: string;
+  assigned_at: string;
+  caller_name: string;
+  pickup_address: string;
+  emergency_type: string;
+  priority: string;
+  request_status: string;
+  vehicle_code: string;
+  operator_name: string;
+  vehicle_type: string;
+  ambulance_status: AmbulanceStatus;
+};
+
+export type DriverAssignmentsResponse = {
+  mode: "simulation" | string;
+  assignments: DriverAssignment[];
+  dispatch_triggered: false;
+  message: string;
 };
 
 // --------------------------------------------------
@@ -518,6 +530,9 @@ export const getEmergencyMatching = (requestId: string) =>
 
 export const getDriverRequests = () =>
   request<DriverRequestsResponse>("/api/v1/driver/requests");
+
+export const getDriverAssignments = () =>
+  request<DriverAssignmentsResponse>("/api/v1/driver/assignments");
 
 export const acceptDriverRequest = (
   requestId: string,
