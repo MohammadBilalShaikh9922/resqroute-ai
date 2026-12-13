@@ -1,8 +1,18 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { divIcon, type LatLngExpression } from "leaflet";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  divIcon,
+  type LatLngExpression,
+} from "leaflet";
+
 import {
   MapContainer,
   Marker,
@@ -10,6 +20,7 @@ import {
   TileLayer,
   Polyline,
   useMap,
+  useMapEvents,
 } from "react-leaflet";
 
 type MapRecord = {
@@ -26,10 +37,19 @@ type MapRecord = {
   [key: string]: unknown;
 };
 
+type PickupLocation = {
+  latitude: number;
+  longitude: number;
+};
+
 type PuneMapProps = {
   ambulances: MapRecord[];
   hospitals: MapRecord[];
   compact?: boolean;
+
+  // Optional pickup-location features.
+  selectedLocation?: PickupLocation | null;
+  onLocationSelect?: (location: PickupLocation) => void;
 };
 
 type MappedRecord = {
@@ -46,7 +66,9 @@ type RouteResult = {
 
 const PUNE_CENTER: LatLngExpression = [18.5204, 73.8567];
 
-function getCoordinates(record: MapRecord): [number, number] | null {
+function getCoordinates(
+  record: MapRecord
+): [number, number] | null {
   const latitude = Number(record.latitude);
   const longitude = Number(record.longitude);
 
@@ -68,33 +90,100 @@ function getCoordinates(record: MapRecord): [number, number] | null {
   return [latitude, longitude];
 }
 
-function createMarkerIcon(type: "ambulance" | "hospital") {
+function createMarkerIcon(
+  type: "ambulance" | "hospital" | "pickup"
+) {
   const isAmbulance = type === "ambulance";
+  const isHospital = type === "hospital";
+
+  const background = isAmbulance
+    ? "#dc2626"
+    : isHospital
+      ? "#15803d"
+      : "#2563eb";
+
+  const label = isAmbulance
+    ? "A"
+    : isHospital
+      ? "H"
+      : "P";
 
   return divIcon({
     className: "resqroute-map-marker",
+
     html: `
       <div style="
-        width: 34px;
-        height: 34px;
+        width: 36px;
+        height: 36px;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: ${isAmbulance ? "#dc2626" : "#15803d"};
+        background: ${background};
         color: white;
         border: 3px solid white;
         box-shadow: 0 2px 8px rgba(0,0,0,0.3);
         font-size: 13px;
         font-weight: 800;
       ">
-        ${isAmbulance ? "A" : "H"}
+        ${label}
       </div>
     `,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    popupAnchor: [0, -17],
+
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    popupAnchor: [0, -18],
   });
+}
+
+function MapClickHandler({
+  onLocationSelect,
+}: {
+  onLocationSelect?: (location: PickupLocation) => void;
+}) {
+  useMapEvents({
+    click(event) {
+      if (!onLocationSelect) return;
+
+      onLocationSelect({
+        latitude: event.latlng.lat,
+        longitude: event.latlng.lng,
+      });
+    },
+  });
+
+  return null;
+}
+
+function CenterOnSelectedLocation({
+  location,
+}: {
+  location?: PickupLocation | null;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!location) return;
+
+    if (
+      !Number.isFinite(location.latitude) ||
+      !Number.isFinite(location.longitude)
+    ) {
+      return;
+    }
+
+    map.setView(
+      [location.latitude, location.longitude],
+      Math.max(map.getZoom(), 14),
+      { animate: true }
+    );
+  }, [
+    location?.latitude,
+    location?.longitude,
+    map,
+  ]);
+
+  return null;
 }
 
 function FitRouteBounds({
@@ -131,12 +220,23 @@ export default function PuneMap({
   ambulances,
   hospitals,
   compact = false,
+  selectedLocation = null,
+  onLocationSelect,
 }: PuneMapProps) {
-  const [selectedAmbulance, setSelectedAmbulance] = useState("");
-  const [selectedHospital, setSelectedHospital] = useState("");
-  const [route, setRoute] = useState<RouteResult | null>(null);
-  const [routeLoading, setRouteLoading] = useState(false);
-  const [routeError, setRouteError] = useState("");
+  const [selectedAmbulance, setSelectedAmbulance] =
+    useState("");
+
+  const [selectedHospital, setSelectedHospital] =
+    useState("");
+
+  const [route, setRoute] =
+    useState<RouteResult | null>(null);
+
+  const [routeLoading, setRouteLoading] =
+    useState(false);
+
+  const [routeError, setRouteError] =
+    useState("");
 
   const ambulanceIcon = useMemo(
     () => createMarkerIcon("ambulance"),
@@ -145,6 +245,11 @@ export default function PuneMap({
 
   const hospitalIcon = useMemo(
     () => createMarkerIcon("hospital"),
+    []
+  );
+
+  const pickupIcon = useMemo(
+    () => createMarkerIcon("pickup"),
     []
   );
 
@@ -184,7 +289,9 @@ export default function PuneMap({
         (item) => item.key === selectedAmbulance
       )
     ) {
-      setSelectedAmbulance(mappedAmbulances[0]?.key ?? "");
+      setSelectedAmbulance(
+        mappedAmbulances[0]?.key ?? ""
+      );
     }
   }, [mappedAmbulances, selectedAmbulance]);
 
@@ -194,7 +301,9 @@ export default function PuneMap({
         (item) => item.key === selectedHospital
       )
     ) {
-      setSelectedHospital(mappedHospitals[0]?.key ?? "");
+      setSelectedHospital(
+        mappedHospitals[0]?.key ?? ""
+      );
     }
   }, [mappedHospitals, selectedHospital]);
 
@@ -219,8 +328,11 @@ export default function PuneMap({
     setRoute(null);
 
     try {
-      const [ambulanceLat, ambulanceLon] = ambulance.position;
-      const [hospitalLat, hospitalLon] = hospital.position;
+      const [ambulanceLat, ambulanceLon] =
+        ambulance.position;
+
+      const [hospitalLat, hospitalLon] =
+        hospital.position;
 
       const url =
         `https://router.project-osrm.org/route/v1/driving/` +
@@ -230,7 +342,9 @@ export default function PuneMap({
       const response = await fetch(url);
 
       if (!response.ok) {
-        throw new Error("The routing service could not calculate this route.");
+        throw new Error(
+          "The routing service could not calculate this route."
+        );
       }
 
       const data = await response.json();
@@ -288,6 +402,20 @@ export default function PuneMap({
     setRouteError("");
   }
 
+  const pickupPosition: [number, number] | null =
+    selectedLocation &&
+    Number.isFinite(selectedLocation.latitude) &&
+    Number.isFinite(selectedLocation.longitude) &&
+    selectedLocation.latitude >= -90 &&
+    selectedLocation.latitude <= 90 &&
+    selectedLocation.longitude >= -180 &&
+    selectedLocation.longitude <= 180
+      ? [
+          selectedLocation.latitude,
+          selectedLocation.longitude,
+        ]
+      : null;
+
   return (
     <div className="resqroute-map-wrapper">
       <div
@@ -300,7 +428,12 @@ export default function PuneMap({
         }}
       >
         <div style={{ marginBottom: "12px" }}>
-          <strong style={{ color: "#0f172a", fontSize: "15px" }}>
+          <strong
+            style={{
+              color: "#0f172a",
+              fontSize: "15px",
+            }}
+          >
             Road route planner
           </strong>
 
@@ -311,14 +444,16 @@ export default function PuneMap({
               marginTop: "4px",
             }}
           >
-            Select a demo ambulance and a hospital to calculate a baseline road route.
+            Select a demo ambulance and a hospital to
+            calculate a baseline road route.
           </p>
         </div>
 
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(190px, 1fr))",
             gap: "12px",
           }}
         >
@@ -350,10 +485,15 @@ export default function PuneMap({
               }}
             >
               {mappedAmbulances.length === 0 ? (
-                <option value="">No valid ambulance coordinates</option>
+                <option value="">
+                  No valid ambulance coordinates
+                </option>
               ) : (
                 mappedAmbulances.map((item) => (
-                  <option key={item.key} value={item.key}>
+                  <option
+                    key={item.key}
+                    value={item.key}
+                  >
                     {getAmbulanceLabel(item.item)}
                   </option>
                 ))
@@ -389,10 +529,15 @@ export default function PuneMap({
               }}
             >
               {mappedHospitals.length === 0 ? (
-                <option value="">No valid hospital coordinates</option>
+                <option value="">
+                  No valid hospital coordinates
+                </option>
               ) : (
                 mappedHospitals.map((item) => (
-                  <option key={item.key} value={item.key}>
+                  <option
+                    key={item.key}
+                    value={item.key}
+                  >
                     {getHospitalLabel(item.item)}
                   </option>
                 ))
@@ -425,7 +570,9 @@ export default function PuneMap({
             cursor: "pointer",
           }}
         >
-          {routeLoading ? "Calculating route…" : "Calculate Route"}
+          {routeLoading
+            ? "Calculating route…"
+            : "Calculate Route"}
         </button>
 
         {routeError && (
@@ -455,8 +602,12 @@ export default function PuneMap({
             }}
           >
             <div>
-              <strong>{route.distanceKm.toFixed(2)} km</strong>
-              <div style={{ fontSize: "11px" }}>Road distance</div>
+              <strong>
+                {route.distanceKm.toFixed(2)} km
+              </strong>
+              <div style={{ fontSize: "11px" }}>
+                Road distance
+              </div>
             </div>
 
             <div>
@@ -471,6 +622,36 @@ export default function PuneMap({
         )}
       </div>
 
+      {onLocationSelect && (
+        <div
+          style={{
+            padding: "12px 14px",
+            marginBottom: "14px",
+            border: "1px solid #bfdbfe",
+            borderRadius: "10px",
+            background: "#eff6ff",
+            color: "#1e40af",
+            fontSize: "13px",
+          }}
+        >
+          <strong>Manual pickup selection</strong>
+
+          <p style={{ marginTop: "4px" }}>
+            Click anywhere on the map to select a pickup
+            location. The blue P marker shows your
+            selected point.
+          </p>
+
+          {pickupPosition && (
+            <p style={{ marginTop: "6px" }}>
+              Selected coordinates:{" "}
+              {pickupPosition[0].toFixed(6)},{" "}
+              {pickupPosition[1].toFixed(6)}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="resqroute-map-legend">
         <span>
           <i className="resqroute-legend-ambulance" />
@@ -481,6 +662,20 @@ export default function PuneMap({
           <i className="resqroute-legend-hospital" />
           Hospital
         </span>
+
+        {onLocationSelect && (
+          <span>
+            <strong
+              style={{
+                color: "#2563eb",
+                marginRight: "5px",
+              }}
+            >
+              P
+            </strong>
+            Pickup location
+          </span>
+        )}
 
         <span className="resqroute-map-count">
           {mappedAmbulances.length} ambulance coordinates ·{" "}
@@ -516,50 +711,85 @@ export default function PuneMap({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          {mappedAmbulances.map(({ item, position, key }) => (
-            <Marker
-              key={key}
-              position={position}
-              icon={ambulanceIcon}
-            >
-              <Popup>
-                <strong>{getAmbulanceLabel(item)}</strong>
-                <br />
-                Type: {item.vehicle_type || "Not available"}
-                <br />
-                Status: {item.status || "Not available"}
-                <br />
-                Location: {item.address || "Recorded coordinates"}
-                <br />
-                <small>Stored demo coordinates — not live GPS.</small>
-              </Popup>
-            </Marker>
-          ))}
+          <MapClickHandler
+            onLocationSelect={onLocationSelect}
+          />
 
-          {mappedHospitals.map(({ item, position, key }) => (
+          <CenterOnSelectedLocation
+            location={selectedLocation}
+          />
+
+          {mappedAmbulances.map(
+            ({ item, position, key }) => (
+              <Marker
+                key={key}
+                position={position}
+                icon={ambulanceIcon}
+              >
+                <Popup>
+                  <strong>
+                    {getAmbulanceLabel(item)}
+                  </strong>
+                  <br />
+                  Type: {item.vehicle_type || "Not available"}
+                  <br />
+                  Status: {item.status || "Not available"}
+                  <br />
+                  Location: {item.address || "Recorded coordinates"}
+                  <br />
+                  <small>
+                    Stored demo coordinates — not live GPS.
+                  </small>
+                </Popup>
+              </Marker>
+            )
+          )}
+
+          {mappedHospitals.map(
+            ({ item, position, key }) => (
+              <Marker
+                key={key}
+                position={position}
+                icon={hospitalIcon}
+              >
+                <Popup>
+                  <strong>
+                    {getHospitalLabel(item)}
+                  </strong>
+                  <br />
+                  Address: {item.address || "Not available"}
+                  <br />
+                  Status:{" "}
+                  {item.is_active === undefined
+                    ? "Not available"
+                    : item.is_active
+                      ? "Active record"
+                      : "Inactive record"}
+                  <br />
+                  <small>
+                    Recorded hospital coordinates — not live
+                    capacity data.
+                  </small>
+                </Popup>
+              </Marker>
+            )
+          )}
+
+          {pickupPosition && (
             <Marker
-              key={key}
-              position={position}
-              icon={hospitalIcon}
+              position={pickupPosition}
+              icon={pickupIcon}
+              zIndexOffset={1000}
             >
               <Popup>
-                <strong>{getHospitalLabel(item)}</strong>
+                <strong>Selected pickup location</strong>
                 <br />
-                Address: {item.address || "Not available"}
+                Latitude: {pickupPosition[0].toFixed(6)}
                 <br />
-                Status:{" "}
-                {item.is_active === undefined
-                  ? "Not available"
-                  : item.is_active
-                    ? "Active record"
-                    : "Inactive record"}
-                <br />
-                <small>
-                  Recorded hospital coordinates — not live capacity data.
-                </small>
+                Longitude: {pickupPosition[1].toFixed(6)}
               </Popup>
             </Marker>
-          ))}
+          )}
 
           {route && (
             <>
@@ -572,24 +802,29 @@ export default function PuneMap({
                 }}
               />
 
-              <FitRouteBounds coordinates={route.coordinates} />
+              <FitRouteBounds
+                coordinates={route.coordinates}
+              />
             </>
           )}
         </MapContainer>
       </div>
 
       <div className="resqroute-map-disclaimer">
-        <strong>Prototype map:</strong> Markers use coordinates stored in
-        the database. Routes are calculated using OSRM and OpenStreetMap
-        road data. Estimated duration is a baseline estimate, not live
-        traffic information. This map does not show live GPS movement,
-        real-time traffic, emergency dispatch, or live hospital availability.
+        <strong>Prototype map:</strong> Markers use
+        coordinates stored in the database. Routes are
+        calculated using OSRM and OpenStreetMap road data.
+        Estimated duration is a baseline estimate, not live
+        traffic information. This map does not show live GPS
+        movement, real-time traffic, emergency dispatch, or
+        live hospital availability.
       </div>
 
       {mappedAmbulances.length === 0 &&
         mappedHospitals.length === 0 && (
           <p className="resqroute-map-empty">
-            No valid ambulance or hospital coordinates were returned by the API.
+            No valid ambulance or hospital coordinates were
+            returned by the API.
           </p>
         )}
     </div>
