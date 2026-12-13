@@ -1,12 +1,12 @@
 
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 
 import {
   Activity,
-  Ambulance,
+  Ambulance as AmbulanceIcon,
   ArrowUpRight,
   Bell,
   Building2,
@@ -18,18 +18,28 @@ import {
   RefreshCw,
   ShieldAlert,
   Siren,
-  X,
   Pencil,
   Trash2,
+  X,
 } from "lucide-react";
 
 import {
+  createAmbulance,
+  updateAmbulance,
+  deleteAmbulance,
+  getAmbulances,
+  createHospital,
+  updateHospital,
+  deleteHospital,
+  getHospitals,
   createRequest,
-  EmergencyRequest,
+  updateRequest,
+  deleteRequest,
   getHealth,
   getOverview,
   getRequests,
-  Metrics,
+  type EmergencyRequest,
+  type Metrics,
 } from "../lib/api";
 
 const PuneMap = dynamic(() => import("../components/PuneMap"), {
@@ -41,10 +51,6 @@ const PuneMap = dynamic(() => import("../components/PuneMap"), {
   ),
 });
 
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
-).replace(/\/$/, "");
-
 const emptyMetrics: Metrics = {
   total_ambulances: 0,
   available_ambulances: 0,
@@ -52,38 +58,20 @@ const emptyMetrics: Metrics = {
   active_requests: 0,
 };
 
-type AmbulanceRecord = {
-  id: string;
-  vehicle_code: string;
-  operator_name: string;
-  vehicle_type: string;
-  status: string;
-  last_known_address: string;
-  latitude: number;
-  longitude: number;
-  is_demo?: boolean;
+type AmbulanceRecord = Awaited<ReturnType<typeof getAmbulances>>[number];
+type HospitalRecord = Awaited<ReturnType<typeof getHospitals>>[number];
+
+type Section = "overview" | "ambulances" | "hospitals" | "requests" | "map";
+type EditorKind = "ambulance" | "hospital" | "request";
+
+type EditorState = {
+  kind: EditorKind;
+  id?: string;
 };
 
-type HospitalRecord = {
-  id: string;
-  name: string;
-  address: string;
-  phone?: string | null;
-  emergency_capacity: number;
-  latitude: number;
-  longitude: number;
-  is_active: boolean;
-  is_demo?: boolean;
-  specialties: string[];
-};
+type FormValues = Record<string, string | boolean>;
 
-type Section = "overview" | "ambulances" | "hospitals" | "map";
-
-type ModalKind = "request" | "ambulance" | "hospital" | null;
-
-type FormValues = Record<string, string>;
-
-const initialRequestForm: FormValues = {
+const emptyRequestForm: FormValues = {
   caller_name: "",
   contact_number: "",
   pickup_address: "",
@@ -94,90 +82,46 @@ const initialRequestForm: FormValues = {
   longitude: "",
 };
 
-const initialAmbulanceForm: FormValues = {
+const emptyAmbulanceForm: FormValues = {
   vehicle_code: "",
   operator_name: "",
   vehicle_type: "BLS",
   status: "available",
   last_known_address: "",
-  latitude: "18.5204",
-  longitude: "73.8567",
+  latitude: "",
+  longitude: "",
 };
 
-const initialHospitalForm: FormValues = {
+const emptyHospitalForm: FormValues = {
   name: "",
   address: "",
   phone: "",
   emergency_capacity: "0",
-  latitude: "18.5204",
-  longitude: "73.8567",
-  is_active: "true",
+  latitude: "",
+  longitude: "",
+  is_active: true,
   specialties: "general",
 };
 
-async function apiRequest<T>(
-  path: string,
-  method: "POST" | "PATCH" | "DELETE",
-  body?: unknown
-): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-    },
-    cache: "no-store",
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
+).replace(/\/$/, "");
 
-  const result = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const detail =
-      result?.detail ||
-      result?.message ||
-      `Request failed with status ${response.status}.`;
-
-    throw new Error(
-      typeof detail === "string" ? detail : JSON.stringify(detail)
-    );
-  }
-
-  return result as T;
+function asNumber(value: string | boolean | undefined): number | null {
+  if (value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
-function numberValue(value: string): number {
-  const parsed = Number(value);
-
-  if (!Number.isFinite(parsed)) {
-    throw new Error("Please enter valid numeric coordinates or capacity.");
-  }
-
-  return parsed;
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Not available";
-  }
-
-  return date.toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-function displayValue(value: unknown) {
+function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === "") {
     return "Not available";
   }
-
-  if (typeof value === "boolean") {
-    return value ? "Active" : "Inactive";
-  }
-
   return String(value);
+}
+
+function isDemoRecord(record: { is_demo?: boolean }): boolean {
+  return record.is_demo !== false;
 }
 
 export default function Home() {
@@ -190,31 +134,36 @@ export default function Home() {
 
   const [apiStatus, setApiStatus] = useState("Checking");
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const [modalKind, setModalKind] = useState<ModalKind>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [formValues, setFormValues] = useState<FormValues>({});
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [form, setForm] = useState<FormValues>({});
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: EditorKind;
+    id: string;
+    label: string;
+  } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const [health, overview, latest, ambulanceResponse, hospitalResponse] =
-        await Promise.all([
-          getHealth(),
-          getOverview(),
-          getRequests(),
-          fetch(`${API_BASE}/api/v1/ambulances`, {
-            cache: "no-store",
-          }),
-          fetch(`${API_BASE}/api/v1/hospitals`, {
-            cache: "no-store",
-          }),
-        ]);
+      const [
+        health,
+        overview,
+        latestRequests,
+        ambulanceRecords,
+        hospitalRecords,
+      ] = await Promise.all([
+        getHealth(),
+        getOverview(),
+        getRequests(),
+        getAmbulances(),
+        getHospitals(),
+      ]);
 
       setApiStatus(
         health.status === "ok" && health.database === "connected"
@@ -223,25 +172,13 @@ export default function Home() {
       );
 
       setMetrics(overview.metrics);
-      setRequests(latest);
-
-      if (!ambulanceResponse.ok) {
-        throw new Error("Could not load ambulance records.");
-      }
-
-      if (!hospitalResponse.ok) {
-        throw new Error("Could not load hospital records.");
-      }
-
-      const ambulanceData = await ambulanceResponse.json();
-      const hospitalData = await hospitalResponse.json();
-
-      setAmbulances(Array.isArray(ambulanceData) ? ambulanceData : []);
-      setHospitals(Array.isArray(hospitalData) ? hospitalData : []);
+      setRequests(latestRequests);
+      setAmbulances(ambulanceRecords);
+      setHospitals(hospitalRecords);
     } catch (e) {
       setApiStatus("Offline");
       setError(
-        e instanceof Error ? e.message : "Could not connect to the API."
+        e instanceof Error ? e.message : "Could not load dashboard data."
       );
     } finally {
       setLoading(false);
@@ -252,232 +189,230 @@ export default function Home() {
     void loadData();
   }, [loadData]);
 
-  function openModal(
-    kind: Exclude<ModalKind, null>,
-    record?: AmbulanceRecord | HospitalRecord | EmergencyRequest
-  ) {
+  function openCreate(kind: EditorKind) {
+    const defaults =
+      kind === "ambulance"
+        ? emptyAmbulanceForm
+        : kind === "hospital"
+          ? emptyHospitalForm
+          : emptyRequestForm;
+
+    setForm({ ...defaults });
+    setEditor({ kind });
     setError("");
     setSuccess("");
-    setEditingId(record?.id ?? null);
-    setModalKind(kind);
+  }
 
-    if (!record) {
-      if (kind === "request") {
-        setFormValues({ ...initialRequestForm });
-      } else if (kind === "ambulance") {
-        setFormValues({ ...initialAmbulanceForm });
-      } else {
-        setFormValues({ ...initialHospitalForm });
-      }
-
+  function openEdit(kind: EditorKind, record: Record<string, any>) {
+    if (!isDemoRecord(record)) {
+      setError("Only demonstration records can be edited.");
       return;
     }
 
+    let values: FormValues;
+
     if (kind === "ambulance") {
-      const item = record as AmbulanceRecord;
-
-      setFormValues({
-        vehicle_code: item.vehicle_code || "",
-        operator_name: item.operator_name || "",
-        vehicle_type: item.vehicle_type || "BLS",
-        status: item.status || "available",
-        last_known_address: item.last_known_address || "",
-        latitude: String(item.latitude ?? ""),
-        longitude: String(item.longitude ?? ""),
-      });
+      values = {
+        vehicle_code: record.vehicle_code ?? "",
+        operator_name: record.operator_name ?? "",
+        vehicle_type: record.vehicle_type ?? "BLS",
+        status: record.status ?? "available",
+        last_known_address: record.last_known_address ?? "",
+        latitude: record.latitude ?? "",
+        longitude: record.longitude ?? "",
+      };
+    } else if (kind === "hospital") {
+      values = {
+        name: record.name ?? "",
+        address: record.address ?? "",
+        phone: record.phone ?? "",
+        emergency_capacity: String(record.emergency_capacity ?? 0),
+        latitude: record.latitude ?? "",
+        longitude: record.longitude ?? "",
+        is_active: record.is_active !== false,
+        specialties: Array.isArray(record.specialties)
+          ? record.specialties.join(",")
+          : "general",
+      };
+    } else {
+      values = {
+        caller_name: record.caller_name ?? "",
+        contact_number: record.contact_number ?? "",
+        pickup_address: record.pickup_address ?? "",
+        emergency_type: record.emergency_type ?? "Medical emergency",
+        priority: record.priority ?? "high",
+        notes: record.notes ?? "",
+        latitude: record.latitude ?? "",
+        longitude: record.longitude ?? "",
+      };
     }
 
-    if (kind === "hospital") {
-      const item = record as HospitalRecord;
-
-      setFormValues({
-        name: item.name || "",
-        address: item.address || "",
-        phone: item.phone || "",
-        emergency_capacity: String(item.emergency_capacity ?? 0),
-        latitude: String(item.latitude ?? ""),
-        longitude: String(item.longitude ?? ""),
-        is_active: String(item.is_active),
-        specialties: Array.isArray(item.specialties)
-          ? item.specialties.join(", ")
-          : "",
-      });
-    }
-
-    if (kind === "request") {
-      const item = record as EmergencyRequest;
-
-      setFormValues({
-        caller_name: item.caller_name || "",
-        contact_number: item.contact_number || "",
-        pickup_address: item.pickup_address || "",
-        emergency_type: item.emergency_type || "Medical emergency",
-        priority: item.priority || "high",
-        notes: item.notes || "",
-        latitude: String(item.latitude ?? ""),
-        longitude: String(item.longitude ?? ""),
-      });
-    }
+    setForm(values);
+    setEditor({ kind, id: String(record.id) });
+    setError("");
+    setSuccess("");
   }
 
-  function closeModal() {
+  function closeEditor() {
     if (saving) return;
-
-    setModalKind(null);
-    setEditingId(null);
-    setFormValues({});
+    setEditor(null);
+    setForm({});
   }
 
-  function updateField(field: string, value: string) {
-    setFormValues((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
+  function updateField(field: string, value: string | boolean) {
+    setForm((current) => ({ ...current, [field]: value }));
   }
 
-  async function submitForm(event: FormEvent<HTMLFormElement>) {
+  async function saveEditor(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    if (!modalKind) return;
+    if (!editor) return;
 
     setSaving(true);
     setError("");
     setSuccess("");
 
     try {
-      if (modalKind === "ambulance") {
+      if (editor.kind === "ambulance") {
         const payload = {
-          vehicle_code: formValues.vehicle_code.trim(),
-          operator_name: formValues.operator_name.trim(),
-          vehicle_type: formValues.vehicle_type,
-          status: formValues.status,
-          last_known_address: formValues.last_known_address.trim(),
-          latitude: numberValue(formValues.latitude),
-          longitude: numberValue(formValues.longitude),
+          vehicle_code: String(form.vehicle_code ?? "").trim(),
+          operator_name: String(form.operator_name ?? "").trim(),
+          vehicle_type: String(form.vehicle_type ?? "BLS"),
+          status: String(form.status ?? "available"),
+          last_known_address: String(form.last_known_address ?? "").trim(),
+          latitude: asNumber(form.latitude as string),
+          longitude: asNumber(form.longitude as string),
         };
 
-        if (editingId) {
-          await apiRequest(
-            `/api/v1/ambulances/${editingId}`,
-            "PATCH",
-            payload
+        if (editor.id) {
+          await updateAmbulance(
+            editor.id,
+            payload as Parameters<typeof updateAmbulance>[1]
           );
-          setSuccess("Demo ambulance updated successfully.");
+          setSuccess("Demonstration ambulance updated successfully.");
         } else {
-          await apiRequest("/api/v1/ambulances", "POST", payload);
-          setSuccess("Demo ambulance created successfully.");
+          await createAmbulance(
+            payload as Parameters<typeof createAmbulance>[0]
+          );
+          setSuccess("Demonstration ambulance created successfully.");
         }
       }
 
-      if (modalKind === "hospital") {
-        const specialties = formValues.specialties
+      if (editor.kind === "hospital") {
+        const specialties = String(form.specialties ?? "general")
           .split(",")
           .map((item) => item.trim())
           .filter(Boolean);
 
         const payload = {
-          name: formValues.name.trim(),
-          address: formValues.address.trim(),
-          phone: formValues.phone.trim() || null,
-          emergency_capacity: numberValue(formValues.emergency_capacity),
-          latitude: numberValue(formValues.latitude),
-          longitude: numberValue(formValues.longitude),
-          is_active: formValues.is_active === "true",
+          name: String(form.name ?? "").trim(),
+          address: String(form.address ?? "").trim(),
+          phone: String(form.phone ?? "").trim() || null,
+          emergency_capacity: Number(form.emergency_capacity ?? 0),
+          latitude: asNumber(form.latitude as string),
+          longitude: asNumber(form.longitude as string),
+          is_active: Boolean(form.is_active),
           specialties,
         };
 
-        if (editingId) {
-          await apiRequest(
-            `/api/v1/hospitals/${editingId}`,
-            "PATCH",
-            payload
+        if (editor.id) {
+          await updateHospital(
+            editor.id,
+            payload as Parameters<typeof updateHospital>[1]
           );
-          setSuccess("Demo hospital updated successfully.");
+          setSuccess("Demonstration hospital updated successfully.");
         } else {
-          await apiRequest("/api/v1/hospitals", "POST", payload);
-          setSuccess("Demo hospital created successfully.");
+          await createHospital(
+            payload as Parameters<typeof createHospital>[0]
+          );
+          setSuccess("Demonstration hospital created successfully.");
         }
       }
 
-      if (modalKind === "request") {
+      if (editor.kind === "request") {
         const payload = {
-          caller_name: formValues.caller_name.trim(),
-          contact_number: formValues.contact_number.trim(),
-          pickup_address: formValues.pickup_address.trim(),
-          emergency_type: formValues.emergency_type,
-          priority: formValues.priority,
-          notes: formValues.notes.trim(),
-          ...(formValues.latitude.trim()
-            ? { latitude: numberValue(formValues.latitude) }
-            : {}),
-          ...(formValues.longitude.trim()
-            ? { longitude: numberValue(formValues.longitude) }
-            : {}),
+          caller_name: String(form.caller_name ?? "").trim(),
+          contact_number: String(form.contact_number ?? "").trim(),
+          pickup_address: String(form.pickup_address ?? "").trim(),
+          emergency_type: String(form.emergency_type ?? "Medical emergency"),
+          priority: String(form.priority ?? "high"),
+          notes: String(form.notes ?? "").trim(),
+          latitude: asNumber(form.latitude as string),
+          longitude: asNumber(form.longitude as string),
         };
 
-        if (editingId) {
-          await apiRequest(
-            `/api/v1/emergency-requests/${editingId}`,
-            "PATCH",
-            payload
+        if (editor.id) {
+          await updateRequest(
+            editor.id,
+            payload as Parameters<typeof updateRequest>[1]
           );
-          setSuccess("Demo emergency request updated successfully.");
+          setSuccess("Demonstration request updated successfully.");
         } else {
-          await createRequest(payload);
-          setSuccess("Demo emergency request created successfully.");
+          await createRequest(
+            payload as Parameters<typeof createRequest>[0]
+          );
+          setSuccess("Demonstration request created successfully.");
         }
       }
 
-      setModalKind(null);
-      setEditingId(null);
+      setEditor(null);
+      setForm({});
       await loadData();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "The operation could not be completed."
+        e instanceof Error ? e.message : "Could not save this record."
       );
     } finally {
       setSaving(false);
     }
   }
 
-  async function deleteRecord(
-    kind: "ambulance" | "hospital" | "request",
-    id: string,
-    name: string
-  ) {
-    const confirmed = window.confirm(
-      `Delete "${name}" from the demonstration database?\n\nThis action cannot be undone.`
-    );
+  async function confirmDelete() {
+    if (!deleteTarget) return;
 
-    if (!confirmed) return;
-
+    setSaving(true);
     setError("");
     setSuccess("");
 
     try {
-      const path =
-        kind === "ambulance"
-          ? `/api/v1/ambulances/${id}`
-          : kind === "hospital"
-            ? `/api/v1/hospitals/${id}`
-            : `/api/v1/emergency-requests/${id}`;
+      if (deleteTarget.kind === "ambulance") {
+        await deleteAmbulance(deleteTarget.id);
+        setSuccess("Demonstration ambulance deleted successfully.");
+      } else if (deleteTarget.kind === "hospital") {
+        await deleteHospital(deleteTarget.id);
+        setSuccess("Demonstration hospital deleted successfully.");
+      } else {
+        await deleteRequest(deleteTarget.id);
+        setSuccess("Demonstration request deleted successfully.");
+      }
 
-      await apiRequest(path, "DELETE");
-
-      setSuccess(
-        `Demo ${
-          kind === "request"
-            ? "emergency request"
-            : kind
-        } deleted successfully.`
-      );
-
+      setDeleteTarget(null);
       await loadData();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not delete this record."
       );
+    } finally {
+      setSaving(false);
     }
+  }
+
+  function requestDelete(
+    kind: EditorKind,
+    record: Record<string, any>,
+    label: string
+  ) {
+    if (!isDemoRecord(record)) {
+      setError("Only demonstration records can be deleted.");
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setDeleteTarget({
+      kind,
+      id: String(record.id),
+      label,
+    });
   }
 
   const cards = [
@@ -485,7 +420,7 @@ export default function Home() {
       label: "Total ambulances",
       value: metrics.total_ambulances,
       detail: "Registered in database",
-      icon: Ambulance,
+      icon: AmbulanceIcon,
       tone: "blue",
     },
     {
@@ -513,17 +448,20 @@ export default function Home() {
 
   const navigation = [
     { id: "overview" as Section, label: "Overview", icon: Activity },
-    { id: "ambulances" as Section, label: "Ambulance fleet", icon: Ambulance },
+    { id: "ambulances" as Section, label: "Ambulance fleet", icon: AmbulanceIcon },
     { id: "hospitals" as Section, label: "Hospitals", icon: Building2 },
-    { id: "map" as Section, label: "Live map", icon: MapPin },
+    { id: "requests" as Section, label: "Test requests", icon: Siren },
+    { id: "map" as Section, label: "Map prototype", icon: MapPin },
   ];
 
-  function getSectionTitle() {
+  function sectionTitle() {
     switch (activeSection) {
       case "ambulances":
         return "Ambulance fleet";
       case "hospitals":
         return "Hospital network";
+      case "requests":
+        return "Emergency requests";
       case "map":
         return "Pune service map";
       default:
@@ -531,249 +469,53 @@ export default function Home() {
     }
   }
 
-  function renderField(
-    label: string,
-    name: string,
-    options?: {
-      required?: boolean;
-      type?: string;
-      placeholder?: string;
-      maxLength?: number;
-      full?: boolean;
-      choices?: { value: string; label: string }[];
-      help?: string;
-    }
+  function changeSection(section: Section) {
+    setActiveSection(section);
+    setError("");
+    setSuccess("");
+  }
+
+  function recordActions(
+    kind: EditorKind,
+    record: Record<string, any>,
+    label: string
   ) {
-    const fieldOptions = options || {};
+    if (!isDemoRecord(record)) {
+      return <span className="status">Read only</span>;
+    }
 
     return (
-      <label
-        key={name}
-        style={fieldOptions.full ? { gridColumn: "1 / -1" } : undefined}
-      >
-        {label}
+      <div className="record-actions">
+        <button
+          type="button"
+          className="icon-button"
+          title={`Edit ${label}`}
+          aria-label={`Edit ${label}`}
+          onClick={() => openEdit(kind, record)}
+        >
+          <Pencil size={15} />
+        </button>
 
-        {fieldOptions.choices ? (
-          <select
-            required={fieldOptions.required}
-            value={formValues[name] ?? ""}
-            onChange={(event) => updateField(name, event.target.value)}
-          >
-            {fieldOptions.choices.map((choice) => (
-              <option key={choice.value} value={choice.value}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            required={fieldOptions.required}
-            type={fieldOptions.type || "text"}
-            value={formValues[name] ?? ""}
-            maxLength={fieldOptions.maxLength}
-            placeholder={fieldOptions.placeholder}
-            onChange={(event) => updateField(name, event.target.value)}
-          />
-        )}
-
-        {fieldOptions.help && <small>{fieldOptions.help}</small>}
-      </label>
+        <button
+          type="button"
+          className="icon-button danger-icon"
+          title={`Delete ${label}`}
+          aria-label={`Delete ${label}`}
+          onClick={() => requestDelete(kind, record, label)}
+        >
+          <Trash2 size={15} />
+        </button>
+      </div>
     );
   }
-
-  function renderModalFields() {
-    if (modalKind === "ambulance") {
-      return (
-        <>
-          {renderField("Vehicle code", "vehicle_code", {
-            required: true,
-            placeholder: "PUN-DEMO-04",
-          })}
-
-          {renderField("Operator name", "operator_name", {
-            required: true,
-            placeholder: "Fictional operator",
-          })}
-
-          {renderField("Vehicle type", "vehicle_type", {
-            required: true,
-            choices: [
-              { value: "BLS", label: "BLS" },
-              { value: "ALS", label: "ALS" },
-            ],
-          })}
-
-          {renderField("Status", "status", {
-            required: true,
-            choices: [
-              { value: "available", label: "Available" },
-              { value: "busy", label: "Busy" },
-              { value: "offline", label: "Offline" },
-              { value: "maintenance", label: "Maintenance" },
-            ],
-          })}
-
-          {renderField("Last known address", "last_known_address", {
-            required: true,
-            full: true,
-            placeholder: "Demo location, Pune",
-          })}
-
-          {renderField("Latitude", "latitude", {
-            required: true,
-            type: "number",
-            placeholder: "18.5204",
-          })}
-
-          {renderField("Longitude", "longitude", {
-            required: true,
-            type: "number",
-            placeholder: "73.8567",
-          })}
-        </>
-      );
-    }
-
-    if (modalKind === "hospital") {
-      return (
-        <>
-          {renderField("Hospital name", "name", {
-            required: true,
-            placeholder: "Demo Hospital",
-            full: true,
-          })}
-
-          {renderField("Address", "address", {
-            required: true,
-            placeholder: "Demo address, Pune",
-            full: true,
-          })}
-
-          {renderField("Phone (optional)", "phone", {
-            placeholder: "0000000000",
-          })}
-
-          {renderField("Emergency capacity (sample)", "emergency_capacity", {
-            required: true,
-            type: "number",
-            placeholder: "0",
-            help: "This is a stored sample value, not live bed availability.",
-          })}
-
-          {renderField("Latitude", "latitude", {
-            required: true,
-            type: "number",
-          })}
-
-          {renderField("Longitude", "longitude", {
-            required: true,
-            type: "number",
-          })}
-
-          {renderField("Record status", "is_active", {
-            required: true,
-            choices: [
-              { value: "true", label: "Active" },
-              { value: "false", label: "Inactive" },
-            ],
-          })}
-
-          {renderField("Specialties", "specialties", {
-            required: true,
-            full: true,
-            placeholder: "general, primary_care",
-            help:
-              "Enter supported values separated by commas. Examples: general, trauma, cardiology, emergency_medicine, neurology, pediatrics, maternity, primary_care.",
-          })}
-        </>
-      );
-    }
-
-    if (modalKind === "request") {
-      return (
-        <>
-          {renderField("Caller name (fictional)", "caller_name", {
-            required: true,
-            placeholder: "Demo User",
-          })}
-
-          {renderField("Contact number (fictional)", "contact_number", {
-            required: true,
-            placeholder: "0000000000",
-          })}
-
-          {renderField("Pickup address", "pickup_address", {
-            required: true,
-            full: true,
-            placeholder: "Demo address, Pune",
-          })}
-
-          {renderField("Emergency type", "emergency_type", {
-            required: true,
-            choices: [
-              { value: "Medical emergency", label: "Medical emergency" },
-              { value: "Road accident", label: "Road accident" },
-              { value: "Cardiac emergency", label: "Cardiac emergency" },
-              { value: "Other", label: "Other" },
-            ],
-          })}
-
-          {renderField("Priority", "priority", {
-            required: true,
-            choices: [
-              { value: "critical", label: "Critical" },
-              { value: "high", label: "High" },
-              { value: "medium", label: "Medium" },
-              { value: "low", label: "Low" },
-            ],
-          })}
-
-          {renderField("Latitude (optional)", "latitude", {
-            type: "number",
-            placeholder: "18.5204",
-          })}
-
-          {renderField("Longitude (optional)", "longitude", {
-            type: "number",
-            placeholder: "73.8567",
-          })}
-
-          <label style={{ gridColumn: "1 / -1" }}>
-            Notes (optional)
-            <textarea
-              maxLength={500}
-              value={formValues.notes ?? ""}
-              onChange={(event) =>
-                updateField("notes", event.target.value)
-              }
-              placeholder="Fictional test notes"
-            />
-          </label>
-        </>
-      );
-    }
-
-    return null;
-  }
-
-  const modalTitle = modalKind
-    ? `${editingId ? "Edit" : "Create"} ${
-        modalKind === "request"
-          ? "test emergency request"
-          : modalKind === "ambulance"
-            ? "demo ambulance"
-            : "demo hospital"
-      }`
-    : "";
 
   return (
     <main className="shell">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">
-            <Ambulance size={23} />
+            <AmbulanceIcon size={23} />
           </div>
-
           <div>
             <strong>
               ResQRoute <span>AI</span>
@@ -786,19 +528,12 @@ export default function Home() {
 
         {navigation.map((item) => {
           const Icon = item.icon;
-
           return (
             <button
               key={item.id}
               type="button"
-              className={`nav-item ${
-                activeSection === item.id ? "active" : ""
-              }`}
-              onClick={() => {
-                setActiveSection(item.id);
-                setError("");
-                setSuccess("");
-              }}
+              className={`nav-item ${activeSection === item.id ? "active" : ""}`}
+              onClick={() => changeSection(item.id)}
             >
               <Icon size={18} />
               {item.label}
@@ -822,7 +557,7 @@ export default function Home() {
             <div className="eyebrow">
               OPERATIONS / {activeSection.toUpperCase()}
             </div>
-            <h1>{getSectionTitle()}</h1>
+            <h1>{sectionTitle()}</h1>
             <p>
               Monitor the prototype coordination network for Pune,
               Maharashtra.
@@ -830,26 +565,19 @@ export default function Home() {
           </div>
 
           <div className="top-actions">
-            <div
-              className={`connection ${
-                apiStatus === "Connected" ? "online" : ""
-              }`}
-            >
+            <div className={`connection ${apiStatus === "Connected" ? "online" : ""}`}>
               <span />
               API {apiStatus}
             </div>
 
             <button
+              type="button"
               className="icon-button"
               onClick={() => void loadData()}
-              aria-label="Refresh"
+              aria-label="Refresh dashboard"
               disabled={loading}
             >
               <RefreshCw size={17} />
-            </button>
-
-            <button className="icon-button" aria-label="Notifications">
-              <Bell size={17} />
             </button>
           </div>
         </header>
@@ -891,7 +619,6 @@ export default function Home() {
             <div className="metric-grid">
               {cards.map((card) => {
                 const Icon = card.icon;
-
                 return (
                   <article className="metric-card" key={card.label}>
                     <div className={`metric-icon ${card.tone}`}>
@@ -914,7 +641,7 @@ export default function Home() {
                     <h2>Service area preview</h2>
                     <p>Pune, Maharashtra, India</p>
                   </div>
-                  <span className="tag">Interactive map</span>
+                  <span className="tag">Map prototype</span>
                 </div>
 
                 <PuneMap
@@ -937,7 +664,7 @@ export default function Home() {
                 <div className="panel-heading">
                   <div>
                     <h2>Quick actions</h2>
-                    <p>Manage demonstration records</p>
+                    <p>Manage fictional demonstration records</p>
                   </div>
                   <div className="action-icon">
                     <ArrowUpRight size={18} />
@@ -945,31 +672,12 @@ export default function Home() {
                 </div>
 
                 <button
+                  type="button"
                   className="primary-button"
-                  onClick={() => openModal("request")}
+                  onClick={() => openCreate("request")}
                 >
                   <Plus size={18} />
                   Create test emergency request
-                </button>
-
-                <button
-                  className="secondary-button fleet-quick-button"
-                  onClick={() => {
-                    setActiveSection("ambulances");
-                    openModal("ambulance");
-                  }}
-                >
-                  <Plus size={16} /> Add demo ambulance
-                </button>
-
-                <button
-                  className="secondary-button fleet-quick-button"
-                  onClick={() => {
-                    setActiveSection("hospitals");
-                    openModal("hospital");
-                  }}
-                >
-                  <Plus size={16} /> Add demo hospital
                 </button>
 
                 <div className="action-info">
@@ -977,8 +685,8 @@ export default function Home() {
                   <div>
                     <strong>Request workflow</strong>
                     <span>
-                      Requests are stored as records. No ambulance is
-                      automatically dispatched or assigned.
+                      Requests are stored for demonstration. No ambulance is
+                      automatically dispatched.
                     </span>
                   </div>
                 </div>
@@ -990,7 +698,7 @@ export default function Home() {
                     <span>
                       {apiStatus === "Connected"
                         ? "FastAPI and Neon database are responding."
-                        : "Check the Render service and DATABASE_URL setting."}
+                        : "Check the backend service and database connection."}
                     </span>
                   </div>
                 </div>
@@ -1004,10 +712,11 @@ export default function Home() {
                   <p>Latest records stored in Neon PostgreSQL</p>
                 </div>
                 <button
+                  type="button"
                   className="text-button"
-                  onClick={() => void loadData()}
+                  onClick={() => changeSection("requests")}
                 >
-                  Refresh list <RefreshCw size={14} />
+                  Manage requests <ArrowUpRight size={14} />
                 </button>
               </div>
 
@@ -1032,11 +741,10 @@ export default function Home() {
                         <th>PRIORITY</th>
                         <th>STATUS</th>
                         <th>TIME</th>
-                        <th>ACTIONS</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {requests.map((item) => (
+                      {requests.slice(0, 8).map((item) => (
                         <tr key={item.id}>
                           <td>
                             <strong>{item.caller_name}</strong>
@@ -1051,38 +759,11 @@ export default function Home() {
                           <td>
                             <span className="status">{item.status}</span>
                           </td>
-                          <td>{formatDate(item.created_at)}</td>
                           <td>
-                            <div className="record-actions">
-                              {item.is_demo !== false && (
-                                <>
-                                  <button
-                                    className="icon-button"
-                                    title="Edit request"
-                                    aria-label="Edit request"
-                                    onClick={() =>
-                                      openModal("request", item)
-                                    }
-                                  >
-                                    <Pencil size={14} />
-                                  </button>
-                                  <button
-                                    className="icon-button danger-button"
-                                    title="Delete request"
-                                    aria-label="Delete request"
-                                    onClick={() =>
-                                      void deleteRecord(
-                                        "request",
-                                        item.id,
-                                        item.caller_name
-                                      )
-                                    }
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                </>
-                              )}
-                            </div>
+                            {new Date(item.created_at).toLocaleString("en-IN", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
                           </td>
                         </tr>
                       ))}
@@ -1096,271 +777,221 @@ export default function Home() {
 
         {/* AMBULANCES */}
         {activeSection === "ambulances" && (
-          <>
-            <div className="section-heading">
+          <section className="panel requests-panel">
+            <div className="panel-heading fleet-panel-heading">
               <div>
-                <h2>Ambulance fleet management</h2>
+                <h2>Registered ambulances</h2>
                 <p>
-                  Create, edit and delete demonstration ambulance records.
+                  {ambulances.length} records · Only demonstration records can
+                  be changed
                 </p>
               </div>
-
               <button
+                type="button"
                 className="primary-button fleet-add-button"
-                onClick={() => openModal("ambulance")}
+                onClick={() => openCreate("ambulance")}
               >
-                <Plus size={17} /> Add ambulance
+                <Plus size={16} /> Add ambulance
               </button>
             </div>
 
-            <div className="fleet-safety-note">
-              <ShieldAlert size={17} />
-              <span>
-                These are database records for a prototype. Status and
-                location values are not verified live vehicle information.
-              </span>
-            </div>
-
-            <section className="panel requests-panel">
-              <div className="panel-heading">
-                <div>
-                  <h2>Registered ambulances</h2>
-                  <p>{ambulances.length} records in the database</p>
-                </div>
-                <button
-                  className="text-button"
-                  onClick={() => void loadData()}
-                >
-                  Refresh <RefreshCw size={14} />
-                </button>
+            {loading ? (
+              <div className="empty-state">Loading ambulance records…</div>
+            ) : ambulances.length === 0 ? (
+              <div className="empty-state">
+                <AmbulanceIcon size={24} />
+                <strong>No ambulance records found</strong>
+                <span>Add a fictional ambulance record to begin.</span>
               </div>
-
-              {loading ? (
-                <div className="empty-state">Loading ambulance records…</div>
-              ) : ambulances.length === 0 ? (
-                <div className="empty-state">
-                  <Ambulance size={24} />
-                  <strong>No ambulance records found</strong>
-                  <span>Add a fictional demo ambulance to get started.</span>
-                </div>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>AMBULANCE</th>
-                        <th>OPERATOR</th>
-                        <th>TYPE</th>
-                        <th>LOCATION</th>
-                        <th>STATUS</th>
-                        <th>ACTIONS</th>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>AMBULANCE</th>
+                      <th>OPERATOR</th>
+                      <th>TYPE</th>
+                      <th>LOCATION</th>
+                      <th>STATUS</th>
+                      <th>ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ambulances.map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          <strong>{item.vehicle_code}</strong>
+                          <small>{item.is_demo === false ? "Non-demo record" : "Demo record"}</small>
+                        </td>
+                        <td>{displayValue(item.operator_name)}</td>
+                        <td>{displayValue(item.vehicle_type)}</td>
+                        <td>{displayValue(item.last_known_address)}</td>
+                        <td>
+                          <span className={`status status-${item.status}`}>
+                            {item.status}
+                          </span>
+                        </td>
+                        <td>
+                          {recordActions(
+                            "ambulance",
+                            item,
+                            item.vehicle_code
+                          )}
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {ambulances.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <strong>{displayValue(item.vehicle_code)}</strong>
-                            <small>
-                              {item.is_demo ? "Demo record" : "Non-demo record"}
-                            </small>
-                          </td>
-                          <td>{displayValue(item.operator_name)}</td>
-                          <td>{displayValue(item.vehicle_type)}</td>
-                          <td>{displayValue(item.last_known_address)}</td>
-                          <td>
-                            <span
-                              className={`status status-${item.status}`}
-                            >
-                              {displayValue(item.status)}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="record-actions">
-                              {item.is_demo === true ? (
-                                <>
-                                  <button
-                                    className="icon-button"
-                                    title="Edit ambulance"
-                                    aria-label="Edit ambulance"
-                                    onClick={() =>
-                                      openModal("ambulance", item)
-                                    }
-                                  >
-                                    <Pencil size={14} />
-                                  </button>
-                                  <button
-                                    className="icon-button danger-button"
-                                    title="Delete ambulance"
-                                    aria-label="Delete ambulance"
-                                    onClick={() =>
-                                      void deleteRecord(
-                                        "ambulance",
-                                        item.id,
-                                        item.vehicle_code
-                                      )
-                                    }
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                </>
-                              ) : (
-                                <small>Read only</small>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="fleet-table-footer">
-                Only records explicitly marked as demo can be edited or
-                deleted from this dashboard.
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </section>
-          </>
+            )}
+          </section>
         )}
 
         {/* HOSPITALS */}
         {activeSection === "hospitals" && (
-          <>
-            <div className="section-heading">
+          <section className="panel requests-panel">
+            <div className="panel-heading fleet-panel-heading">
               <div>
-                <h2>Hospital network management</h2>
+                <h2>Registered hospitals</h2>
                 <p>
-                  Create, edit and delete demonstration hospital records.
+                  {hospitals.length} records · Stored capacity is demonstration
+                  data, not live availability
                 </p>
               </div>
-
               <button
+                type="button"
                 className="primary-button fleet-add-button"
-                onClick={() => openModal("hospital")}
+                onClick={() => openCreate("hospital")}
               >
-                <Plus size={17} /> Add hospital
+                <Plus size={16} /> Add hospital
               </button>
             </div>
 
-            <div className="fleet-safety-note">
-              <ShieldAlert size={17} />
-              <span>
-                Hospital capacity and specialties are stored sample data.
-                They do not indicate verified emergency or live bed
-                availability.
-              </span>
+            {loading ? (
+              <div className="empty-state">Loading hospital records…</div>
+            ) : hospitals.length === 0 ? (
+              <div className="empty-state">
+                <Building2 size={24} />
+                <strong>No hospital records found</strong>
+                <span>Add a fictional hospital record to begin.</span>
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>HOSPITAL</th>
+                      <th>ADDRESS</th>
+                      <th>CAPACITY</th>
+                      <th>STATUS</th>
+                      <th>ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hospitals.map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          <strong>{item.name}</strong>
+                          <small>{item.is_demo === false ? "Non-demo record" : "Demo record"}</small>
+                        </td>
+                        <td>{displayValue(item.address)}</td>
+                        <td>{displayValue(item.emergency_capacity)}</td>
+                        <td>
+                          <span className="status">
+                            {item.is_active ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td>
+                          {recordActions("hospital", item, item.name)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* EMERGENCY REQUESTS */}
+        {activeSection === "requests" && (
+          <section className="panel requests-panel">
+            <div className="panel-heading fleet-panel-heading">
+              <div>
+                <h2>Demonstration emergency requests</h2>
+                <p>
+                  Editing request details does not change status or create an
+                  ambulance assignment
+                </p>
+              </div>
+              <button
+                type="button"
+                className="primary-button fleet-add-button"
+                onClick={() => openCreate("request")}
+              >
+                <Plus size={16} /> Add test request
+              </button>
             </div>
 
-            <section className="panel requests-panel">
-              <div className="panel-heading">
-                <div>
-                  <h2>Registered hospitals</h2>
-                  <p>{hospitals.length} records in the database</p>
-                </div>
-                <button
-                  className="text-button"
-                  onClick={() => void loadData()}
-                >
-                  Refresh <RefreshCw size={14} />
-                </button>
+            {loading ? (
+              <div className="empty-state">Loading request records…</div>
+            ) : requests.length === 0 ? (
+              <div className="empty-state">
+                <Siren size={24} />
+                <strong>No requests found</strong>
+                <span>Create a fictional test request to begin.</span>
               </div>
-
-              {loading ? (
-                <div className="empty-state">Loading hospital records…</div>
-              ) : hospitals.length === 0 ? (
-                <div className="empty-state">
-                  <Building2 size={24} />
-                  <strong>No hospital records found</strong>
-                  <span>Add a demo hospital to get started.</span>
-                </div>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>HOSPITAL</th>
-                        <th>ADDRESS</th>
-                        <th>CAPACITY</th>
-                        <th>SPECIALTIES</th>
-                        <th>STATUS</th>
-                        <th>ACTIONS</th>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>REQUEST</th>
+                      <th>CONTACT</th>
+                      <th>TYPE</th>
+                      <th>PRIORITY</th>
+                      <th>STATUS</th>
+                      <th>CREATED</th>
+                      <th>ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {requests.map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          <strong>{item.caller_name}</strong>
+                          <small>{item.pickup_address}</small>
+                        </td>
+                        <td>{item.contact_number}</td>
+                        <td>{item.emergency_type}</td>
+                        <td>
+                          <span className={`priority ${item.priority}`}>
+                            {item.priority}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="status">{item.status}</span>
+                        </td>
+                        <td>
+                          {new Date(item.created_at).toLocaleString("en-IN", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </td>
+                        <td>
+                          {recordActions(
+                            "request",
+                            item as unknown as Record<string, any>,
+                            item.caller_name
+                          )}
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {hospitals.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <strong>{displayValue(item.name)}</strong>
-                            <small>
-                              {item.is_demo ? "Demo record" : "Non-demo record"}
-                            </small>
-                          </td>
-                          <td>{displayValue(item.address)}</td>
-                          <td>{displayValue(item.emergency_capacity)}</td>
-                          <td>
-                            {Array.isArray(item.specialties)
-                              ? item.specialties.join(", ")
-                              : "Not available"}
-                          </td>
-                          <td>
-                            <span
-                              className={`status ${
-                                item.is_active
-                                  ? "status-available"
-                                  : "status-offline"
-                              }`}
-                            >
-                              {item.is_active ? "Active" : "Inactive"}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="record-actions">
-                              {item.is_demo === true ? (
-                                <>
-                                  <button
-                                    className="icon-button"
-                                    title="Edit hospital"
-                                    aria-label="Edit hospital"
-                                    onClick={() =>
-                                      openModal("hospital", item)
-                                    }
-                                  >
-                                    <Pencil size={14} />
-                                  </button>
-                                  <button
-                                    className="icon-button danger-button"
-                                    title="Delete hospital"
-                                    aria-label="Delete hospital"
-                                    onClick={() =>
-                                      void deleteRecord(
-                                        "hospital",
-                                        item.id,
-                                        item.name
-                                      )
-                                    }
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                </>
-                              ) : (
-                                <small>Read only</small>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="fleet-table-footer">
-                Only records explicitly marked as demo can be edited or
-                deleted from this dashboard.
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </section>
-          </>
+            )}
+          </section>
         )}
 
         {/* MAP */}
@@ -1380,8 +1011,8 @@ export default function Home() {
             <PuneMap ambulances={ambulances} hospitals={hospitals} />
 
             <div className="alert">
-              This map displays stored demo coordinates only. It is not
-              connected to live driver GPS, live traffic, road routing,
+              This map displays stored demonstration coordinates only. It is
+              not connected to live driver GPS, live traffic, road routing,
               emergency dispatch, or real-time hospital capacity.
             </div>
           </section>
@@ -1394,69 +1025,392 @@ export default function Home() {
       </section>
 
       {/* CREATE / EDIT MODAL */}
-      {modalKind && (
+      {editor && (
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeModal();
+            if (event.target === event.currentTarget) closeEditor();
           }}
         >
           <section className="modal">
             <div className="modal-heading">
               <div>
-                <h2>{modalTitle}</h2>
-                <p>
-                  {editingId
-                    ? "Update this demonstration database record."
-                    : "Use fictional demonstration information only."}
-                </p>
+                <h2>
+                  {editor.id ? "Edit" : "Add"}{" "}
+                  {editor.kind === "ambulance"
+                    ? "ambulance"
+                    : editor.kind === "hospital"
+                      ? "hospital"
+                      : "test request"}
+                </h2>
+                <p>Use fictional demonstration information only.</p>
               </div>
-
               <button
+                type="button"
                 className="icon-button"
-                onClick={closeModal}
-                aria-label="Close"
+                onClick={closeEditor}
+                aria-label="Close dialog"
                 disabled={saving}
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={submitForm} className="request-form">
-              {renderModalFields()}
+            <form onSubmit={saveEditor} className="request-form">
+              {editor.kind === "ambulance" && (
+                <>
+                  <label>
+                    Vehicle code
+                    <input
+                      required
+                      maxLength={40}
+                      value={String(form.vehicle_code ?? "")}
+                      onChange={(e) => updateField("vehicle_code", e.target.value)}
+                      placeholder="PUN-DEMO-04"
+                    />
+                  </label>
+
+                  <label>
+                    Operator name
+                    <input
+                      required
+                      maxLength={100}
+                      value={String(form.operator_name ?? "")}
+                      onChange={(e) => updateField("operator_name", e.target.value)}
+                      placeholder="Demo Operator"
+                    />
+                  </label>
+
+                  <label>
+                    Vehicle type
+                    <select
+                      value={String(form.vehicle_type ?? "BLS")}
+                      onChange={(e) => updateField("vehicle_type", e.target.value)}
+                    >
+                      <option value="BLS">BLS</option>
+                      <option value="ALS">ALS</option>
+                      <option value="Patient Transport">Patient Transport</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Status
+                    <select
+                      value={String(form.status ?? "available")}
+                      onChange={(e) => updateField("status", e.target.value)}
+                    >
+                      <option value="available">Available</option>
+                      <option value="busy">Busy</option>
+                      <option value="offline">Offline</option>
+                      <option value="maintenance">Maintenance</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Last known address
+                    <input
+                      required
+                      maxLength={300}
+                      value={String(form.last_known_address ?? "")}
+                      onChange={(e) => updateField("last_known_address", e.target.value)}
+                      placeholder="Demo location, Pune"
+                    />
+                  </label>
+
+                  <label>
+                    Latitude (optional)
+                    <input
+                      type="number"
+                      step="any"
+                      value={String(form.latitude ?? "")}
+                      onChange={(e) => updateField("latitude", e.target.value)}
+                      placeholder="18.5308"
+                    />
+                  </label>
+
+                  <label>
+                    Longitude (optional)
+                    <input
+                      type="number"
+                      step="any"
+                      value={String(form.longitude ?? "")}
+                      onChange={(e) => updateField("longitude", e.target.value)}
+                      placeholder="73.8475"
+                    />
+                  </label>
+                </>
+              )}
+
+              {editor.kind === "hospital" && (
+                <>
+                  <label>
+                    Hospital name
+                    <input
+                      required
+                      maxLength={200}
+                      value={String(form.name ?? "")}
+                      onChange={(e) => updateField("name", e.target.value)}
+                      placeholder="Demo Hospital"
+                    />
+                  </label>
+
+                  <label>
+                    Address
+                    <input
+                      required
+                      maxLength={300}
+                      value={String(form.address ?? "")}
+                      onChange={(e) => updateField("address", e.target.value)}
+                      placeholder="Demo address, Pune"
+                    />
+                  </label>
+
+                  <label>
+                    Phone (optional)
+                    <input
+                      maxLength={30}
+                      value={String(form.phone ?? "")}
+                      onChange={(e) => updateField("phone", e.target.value)}
+                      placeholder="0000000000"
+                    />
+                  </label>
+
+                  <label>
+                    Recorded emergency capacity
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      value={String(form.emergency_capacity ?? "0")}
+                      onChange={(e) => updateField("emergency_capacity", e.target.value)}
+                    />
+                    <small>This is a stored demonstration value, not live bed availability.</small>
+                  </label>
+
+                  <label>
+                    Latitude (optional)
+                    <input
+                      type="number"
+                      step="any"
+                      value={String(form.latitude ?? "")}
+                      onChange={(e) => updateField("latitude", e.target.value)}
+                      placeholder="18.5074"
+                    />
+                  </label>
+
+                  <label>
+                    Longitude (optional)
+                    <input
+                      type="number"
+                      step="any"
+                      value={String(form.longitude ?? "")}
+                      onChange={(e) => updateField("longitude", e.target.value)}
+                      placeholder="73.8077"
+                    />
+                  </label>
+
+                  <label>
+                    Specialties
+                    <input
+                      value={String(form.specialties ?? "general")}
+                      onChange={(e) => updateField("specialties", e.target.value)}
+                      placeholder="general, maternity"
+                    />
+                    <small>
+                      Use comma-separated values such as general, trauma,
+                      cardiology, maternity or primary_care.
+                    </small>
+                  </label>
+
+                  <label>
+                    Record status
+                    <select
+                      value={form.is_active ? "active" : "inactive"}
+                      onChange={(e) => updateField("is_active", e.target.value === "active")}
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </label>
+                </>
+              )}
+
+              {editor.kind === "request" && (
+                <>
+                  <label>
+                    Caller name
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      value={String(form.caller_name ?? "")}
+                      onChange={(e) => updateField("caller_name", e.target.value)}
+                      placeholder="Demo User"
+                    />
+                  </label>
+
+                  <label>
+                    Contact number
+                    <input
+                      required
+                      minLength={7}
+                      maxLength={20}
+                      value={String(form.contact_number ?? "")}
+                      onChange={(e) => updateField("contact_number", e.target.value)}
+                      placeholder="0000000000"
+                    />
+                  </label>
+
+                  <label>
+                    Pickup address
+                    <input
+                      required
+                      minLength={5}
+                      maxLength={300}
+                      value={String(form.pickup_address ?? "")}
+                      onChange={(e) => updateField("pickup_address", e.target.value)}
+                      placeholder="Demo address, Pune"
+                    />
+                  </label>
+
+                  <label>
+                    Emergency type
+                    <select
+                      value={String(form.emergency_type ?? "Medical emergency")}
+                      onChange={(e) => updateField("emergency_type", e.target.value)}
+                    >
+                      <option>Medical emergency</option>
+                      <option>Road accident</option>
+                      <option>Cardiac emergency</option>
+                      <option>Other</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Priority
+                    <select
+                      value={String(form.priority ?? "high")}
+                      onChange={(e) => updateField("priority", e.target.value)}
+                    >
+                      <option value="critical">Critical</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Notes (optional)
+                    <textarea
+                      maxLength={500}
+                      value={String(form.notes ?? "")}
+                      onChange={(e) => updateField("notes", e.target.value)}
+                      placeholder="Fictional test notes"
+                    />
+                  </label>
+
+                  <label>
+                    Latitude (optional)
+                    <input
+                      type="number"
+                      step="any"
+                      value={String(form.latitude ?? "")}
+                      onChange={(e) => updateField("latitude", e.target.value)}
+                    />
+                  </label>
+
+                  <label>
+                    Longitude (optional)
+                    <input
+                      type="number"
+                      step="any"
+                      value={String(form.longitude ?? "")}
+                      onChange={(e) => updateField("longitude", e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
 
               <div className="form-warning">
                 <ShieldAlert size={16} />
-                Do not enter real patient information, personal contact
-                details, or actual emergency information.
+                Fictional data only. Saving a request does not dispatch an
+                ambulance or create an assignment.
               </div>
-
-              {modalKind === "request" && editingId && (
-                <div className="form-warning">
-                  Request status, dispatch and ambulance assignment cannot
-                  be changed through this form.
-                </div>
-              )}
 
               <div className="modal-actions">
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={closeModal}
+                  onClick={closeEditor}
                   disabled={saving}
                 >
                   Cancel
                 </button>
-
                 <button className="primary-button" disabled={saving}>
-                  {saving
-                    ? "Saving…"
-                    : editingId
-                      ? "Save changes"
-                      : "Create demo record"}
+                  {saving ? "Saving…" : editor.id ? "Save changes" : "Create record"}
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {/* DELETE CONFIRMATION */}
+      {deleteTarget && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving) {
+              setDeleteTarget(null);
+            }
+          }}
+        >
+          <section className="modal">
+            <div className="modal-heading">
+              <div>
+                <h2>Confirm deletion</h2>
+                <p>This action cannot be undone.</p>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setDeleteTarget(null)}
+                aria-label="Close confirmation"
+                disabled={saving}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: 12, lineHeight: 1.7, color: "#687489" }}>
+              Are you sure you want to delete the demonstration record{" "}
+              <strong>{deleteTarget.label}</strong>? Only this selected record
+              will be deleted.
+            </p>
+
+            <div className="form-warning">
+              <ShieldAlert size={16} />
+              This does not dispatch an ambulance or modify any assignment.
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary-button delete-button"
+                onClick={() => void confirmDelete()}
+                disabled={saving}
+              >
+                {saving ? "Deleting…" : "Yes, delete record"}
+              </button>
+            </div>
           </section>
         </div>
       )}
