@@ -279,7 +279,32 @@ export type DriverAssignmentsResponse = {
 };
 
 // --------------------------------------------------
-// 5. COMMON API RESPONSE TYPES
+// 5. ASSIGNMENT LIFECYCLE TYPES
+// --------------------------------------------------
+
+export type DriverAssignmentStatus =
+  | "en_route"
+  | "arrived"
+  | "completed";
+
+export type DriverAssignmentStatusResponse = {
+  success: boolean;
+  mode: "simulation" | string;
+  message: string;
+  assignment: {
+    assignment_id: string;
+    status: string;
+    assigned_at: string;
+  };
+  previous_status: string;
+  new_status: string;
+  ambulance_released: boolean;
+  dispatch_triggered: false;
+  real_world_action: false;
+};
+
+// --------------------------------------------------
+// 6. COMMON API RESPONSE TYPES
 // --------------------------------------------------
 
 export type AmbulanceMutationResponse = {
@@ -300,7 +325,7 @@ export type EmergencyRequestMutationResponse = {
 };
 
 // --------------------------------------------------
-// 6. COMMON API REQUEST FUNCTION
+// 7. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -339,7 +364,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 7. HEALTH AND DASHBOARD
+// 8. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -358,7 +383,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 8. AMBULANCE MANAGEMENT
+// 9. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -415,7 +440,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 9. HOSPITAL MANAGEMENT
+// 10. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -457,7 +482,7 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 10. EMERGENCY REQUEST MANAGEMENT
+// 11. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export type EmergencyRequestCreatePayload = {
@@ -516,7 +541,7 @@ export const deleteRequest = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 11. SMART AMBULANCE AND HOSPITAL MATCHING
+// 12. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
@@ -525,7 +550,7 @@ export const getEmergencyMatching = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 12. DRIVER DASHBOARD API
+// 13. DRIVER DASHBOARD API
 // --------------------------------------------------
 
 export const getDriverRequests = () =>
@@ -545,5 +570,21 @@ export const acceptDriverRequest = (
       body: JSON.stringify({
         ambulance_id: ambulanceId,
       }),
+    }
+  );
+
+// --------------------------------------------------
+// 14. DRIVER ASSIGNMENT STATUS UPDATE
+// --------------------------------------------------
+
+export const updateDriverAssignmentStatus = (
+  assignmentId: string,
+  status: DriverAssignmentStatus
+) =>
+  request<DriverAssignmentStatusResponse>(
+    `/api/v1/driver/assignments/${encodeURIComponent(assignmentId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
     }
   );
