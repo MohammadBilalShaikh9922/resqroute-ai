@@ -11,13 +11,16 @@ import {
   RefreshCw,
   ShieldAlert,
   Truck,
+  Activity,
 } from "lucide-react";
 
 import {
   acceptDriverRequest,
   getDriverRequests,
+  getDriverAssignments,
   type DriverAvailableAmbulance,
   type DriverEmergencyRequest,
+  type DriverAssignment,
 } from "../../lib/api";
 
 type AcceptanceResult = {
@@ -35,12 +38,10 @@ const priorityColor: Record<string, string> = {
 
 export default function DriverDashboardPage() {
   const [requests, setRequests] = useState<DriverEmergencyRequest[]>([]);
-  const [ambulances, setAmbulances] = useState<
-    DriverAvailableAmbulance[]
-  >([]);
-  const [selectedAmbulances, setSelectedAmbulances] = useState<
-    Record<string, string>
-  >({});
+  const [ambulances, setAmbulances] = useState<DriverAvailableAmbulance[]>([]);
+  const [assignments, setAssignments] = useState<DriverAssignment[]>([]);
+
+  const [selectedAmbulances, setSelectedAmbulances] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
@@ -57,25 +58,29 @@ export default function DriverDashboardPage() {
     setError("");
 
     try {
-      const result = await getDriverRequests();
+      const [requestResult, assignmentResult] = await Promise.all([
+        getDriverRequests(),
+        getDriverAssignments(),
+      ]);
 
-      setRequests(result.requests);
-      setAmbulances(result.available_ambulances);
+      setRequests(requestResult.requests);
+      setAmbulances(requestResult.available_ambulances);
+      setAssignments(assignmentResult.assignments);
 
       setSelectedAmbulances((previous) => {
         const next: Record<string, string> = {};
 
-        result.requests.forEach((request) => {
+        requestResult.requests.forEach((request) => {
           const previousSelection = previous[request.id];
 
-          const stillAvailable = result.available_ambulances.some(
+          const stillAvailable = requestResult.available_ambulances.some(
             (ambulance) => ambulance.id === previousSelection
           );
 
           if (stillAvailable && previousSelection) {
             next[request.id] = previousSelection;
-          } else if (result.available_ambulances.length > 0) {
-            next[request.id] = result.available_ambulances[0].id;
+          } else if (requestResult.available_ambulances.length > 0) {
+            next[request.id] = requestResult.available_ambulances[0].id;
           }
         });
 
@@ -119,10 +124,7 @@ export default function DriverDashboardPage() {
     setSuccess(null);
 
     try {
-      const result = await acceptDriverRequest(
-        request.id,
-        ambulanceId
-      );
+      const result = await acceptDriverRequest(request.id, ambulanceId);
 
       setSuccess({
         requestId: request.id,
@@ -157,6 +159,15 @@ export default function DriverDashboardPage() {
     });
   };
 
+  const getPriorityStyle = (priority: string) => {
+    const normalized = priority?.toLowerCase() || "low";
+
+    return {
+      ...styles.priority,
+      backgroundColor: priorityColor[normalized] || "#64748b",
+    };
+  };
+
   return (
     <main style={styles.page}>
       <header style={styles.header}>
@@ -169,8 +180,8 @@ export default function DriverDashboardPage() {
           <h1 style={styles.title}>Driver Dashboard</h1>
 
           <p style={styles.subtitle}>
-            Review pending demonstration requests and accept them
-            using an available demo ambulance.
+            Review pending demonstration requests and monitor accepted
+            simulated assignments.
           </p>
         </div>
 
@@ -193,10 +204,10 @@ export default function DriverDashboardPage() {
         <div>
           <strong>Simulation mode only</strong>
           <p>
-            All requests and vehicles shown here are demonstration
-            records. Accepting a request creates a simulated database
-            assignment only. It does not contact emergency services
-            or initiate a real dispatch.
+            All requests and vehicles shown here are demonstration records.
+            Accepting a request creates a simulated database assignment only.
+            No emergency services are contacted and no real vehicle is dispatched
+            or tracked.
           </p>
         </div>
       </div>
@@ -238,25 +249,115 @@ export default function DriverDashboardPage() {
             <Ambulance size={20} />
           </div>
           <div>
-            <strong style={styles.statNumber}>
-              {ambulances.length}
-            </strong>
-            <span style={styles.statLabel}>
-              Available demo ambulances
-            </span>
+            <strong style={styles.statNumber}>{ambulances.length}</strong>
+            <span style={styles.statLabel}>Available demo ambulances</span>
+          </div>
+        </div>
+
+        <div style={styles.statCard}>
+          <div style={styles.statIcon}>
+            <Activity size={20} />
+          </div>
+          <div>
+            <strong style={styles.statNumber}>{assignments.length}</strong>
+            <span style={styles.statLabel}>Active simulated assignments</span>
           </div>
         </div>
       </section>
 
+      {/* ACTIVE ASSIGNMENTS */}
       <section style={styles.section}>
         <div style={styles.sectionHeading}>
           <div>
-            <h2 style={styles.sectionTitle}>
-              Pending Emergency Requests
-            </h2>
+            <h2 style={styles.sectionTitle}>Active Assignments</h2>
             <p style={styles.sectionDescription}>
-              Select an available vehicle to accept a demonstration
-              request.
+              Accepted demonstration requests and their assigned demo ambulances.
+            </p>
+          </div>
+          <span style={styles.countBadge}>
+            {assignments.length} Active
+          </span>
+        </div>
+
+        {loading ? (
+          <div style={styles.empty}>
+            <RefreshCw size={23} />
+            <p>Loading active assignments...</p>
+          </div>
+        ) : assignments.length === 0 ? (
+          <div style={styles.empty}>
+            <Truck size={30} />
+            <strong>No active assignments</strong>
+            <p>
+              Accepted demonstration requests will appear here.
+            </p>
+          </div>
+        ) : (
+          <div style={styles.assignmentGrid}>
+            {assignments.map((assignment) => (
+              <article
+                key={assignment.assignment_id}
+                style={styles.assignmentCard}
+              >
+                <div style={styles.cardTop}>
+                  <span style={getPriorityStyle(assignment.priority)}>
+                    {assignment.priority.toUpperCase()}
+                  </span>
+
+                  <span style={styles.assignedBadge}>
+                    <CheckCircle2 size={13} />
+                    {assignment.assignment_status.replace("_", " ").toUpperCase()}
+                  </span>
+                </div>
+
+                <h3 style={styles.emergencyTitle}>
+                  {assignment.emergency_type}
+                </h3>
+
+                <div style={styles.detail}>
+                  <MapPin size={16} />
+                  <span>{assignment.pickup_address}</span>
+                </div>
+
+                <div style={styles.detail}>
+                  <Clock3 size={16} />
+                  <span>{formatDate(assignment.assigned_at)}</span>
+                </div>
+
+                <div style={styles.vehiclePanel}>
+                  <div style={styles.vehicleHeading}>
+                    <Ambulance size={18} />
+                    Assigned demonstration ambulance
+                  </div>
+
+                  <strong style={styles.vehicleCode}>
+                    {assignment.vehicle_code}
+                  </strong>
+
+                  <div style={styles.vehicleInfo}>
+                    <span>Type: {assignment.vehicle_type}</span>
+                    <span>Operator: {assignment.operator_name}</span>
+                    <span>Vehicle status: {assignment.ambulance_status}</span>
+                  </div>
+                </div>
+
+                <div style={styles.assignmentMeta}>
+                  <span>Request: {assignment.request_id.slice(0, 8)}</span>
+                  <span>Assignment: {assignment.assignment_id.slice(0, 8)}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* PENDING REQUESTS */}
+      <section style={styles.section}>
+        <div style={styles.sectionHeading}>
+          <div>
+            <h2 style={styles.sectionTitle}>Pending Emergency Requests</h2>
+            <p style={styles.sectionDescription}>
+              Select an available vehicle to accept a demonstration request.
             </p>
           </div>
         </div>
@@ -264,7 +365,7 @@ export default function DriverDashboardPage() {
         {loading ? (
           <div style={styles.empty}>
             <RefreshCw size={23} />
-            <p>Loading driver dashboard...</p>
+            <p>Loading pending requests...</p>
           </div>
         ) : requests.length === 0 ? (
           <div style={styles.empty}>
@@ -277,24 +378,14 @@ export default function DriverDashboardPage() {
         ) : (
           <div style={styles.requestGrid}>
             {requests.map((request) => {
-              const selectedAmbulance =
-                selectedAmbulances[request.id] || "";
-
-              const priority =
-                request.priority?.toLowerCase() || "low";
-
+              const selectedAmbulance = selectedAmbulances[request.id] || "";
+              const priority = request.priority?.toLowerCase() || "low";
               const busy = acceptingId === request.id;
 
               return (
                 <article key={request.id} style={styles.requestCard}>
                   <div style={styles.cardTop}>
-                    <span
-                      style={{
-                        ...styles.priority,
-                        backgroundColor:
-                          priorityColor[priority] || "#64748b",
-                      }}
-                    >
+                    <span style={getPriorityStyle(priority)}>
                       {priority.toUpperCase()}
                     </span>
 
@@ -320,9 +411,7 @@ export default function DriverDashboardPage() {
 
                   <div style={styles.requestMeta}>
                     <span>Demonstration request</span>
-                    <span>
-                      ID: {request.id.slice(0, 8)}
-                    </span>
+                    <span>ID: {request.id.slice(0, 8)}</span>
                   </div>
 
                   <label
@@ -344,17 +433,11 @@ export default function DriverDashboardPage() {
                     }
                     style={styles.select}
                   >
-                    <option value="">
-                      Select an ambulance
-                    </option>
+                    <option value="">Select an ambulance</option>
 
                     {ambulances.map((ambulance) => (
-                      <option
-                        key={ambulance.id}
-                        value={ambulance.id}
-                      >
-                        {ambulance.vehicle_code} —{" "}
-                        {ambulance.vehicle_type}
+                      <option key={ambulance.id} value={ambulance.id}>
+                        {ambulance.vehicle_code} — {ambulance.vehicle_type}
                       </option>
                     ))}
                   </select>
@@ -394,8 +477,8 @@ export default function DriverDashboardPage() {
 
                   {ambulances.length === 0 && (
                     <p style={styles.warningText}>
-                      No available demo ambulances. Refresh after
-                      checking the fleet records.
+                      No available demo ambulances. Refresh after checking
+                      the fleet records.
                     </p>
                   )}
                 </article>
@@ -510,6 +593,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid #e2e8f0",
     borderRadius: "12px",
     padding: "20px",
+    minWidth: 0,
   },
   statIcon: {
     display: "grid",
@@ -519,6 +603,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "10px",
     background: "#eff6ff",
     color: "#2563eb",
+    flexShrink: 0,
   },
   statNumber: {
     display: "block",
@@ -536,8 +621,15 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid #e2e8f0",
     borderRadius: "14px",
     padding: "22px",
+    marginBottom: "25px",
+    minWidth: 0,
   },
   sectionHeading: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "12px",
     marginBottom: "20px",
   },
   sectionTitle: {
@@ -549,6 +641,26 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#64748b",
     fontSize: "13px",
     lineHeight: 1.5,
+  },
+  countBadge: {
+    background: "#eff6ff",
+    color: "#1d4ed8",
+    borderRadius: "20px",
+    padding: "7px 11px",
+    fontSize: "11px",
+    fontWeight: 800,
+  },
+  assignmentGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))",
+    gap: "17px",
+  },
+  assignmentCard: {
+    border: "1px solid #dbeafe",
+    borderRadius: "12px",
+    padding: "18px",
+    minWidth: 0,
+    background: "#fbfdff",
   },
   requestGrid: {
     display: "grid",
@@ -565,6 +677,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "10px",
     marginBottom: "15px",
   },
@@ -583,6 +696,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "12px",
     fontWeight: 700,
   },
+  assignedBadge: {
+    display: "flex",
+    alignItems: "center",
+    gap: "5px",
+    color: "#166534",
+    fontSize: "11px",
+    fontWeight: 800,
+  },
   emergencyTitle: {
     fontSize: "18px",
     margin: "0 0 15px",
@@ -596,6 +717,49 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "13px",
     lineHeight: 1.5,
     marginBottom: "11px",
+    overflowWrap: "anywhere",
+  },
+  vehiclePanel: {
+    background: "#eff6ff",
+    border: "1px solid #dbeafe",
+    borderRadius: "9px",
+    padding: "13px",
+    marginTop: "16px",
+    minWidth: 0,
+  },
+  vehicleHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "7px",
+    color: "#1d4ed8",
+    fontSize: "11px",
+    fontWeight: 700,
+    marginBottom: "9px",
+  },
+  vehicleCode: {
+    display: "block",
+    fontSize: "19px",
+    color: "#172033",
+    overflowWrap: "anywhere",
+  },
+  vehicleInfo: {
+    display: "grid",
+    gap: "6px",
+    color: "#475569",
+    fontSize: "12px",
+    marginTop: "9px",
+    overflowWrap: "anywhere",
+  },
+  assignmentMeta: {
+    display: "flex",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: "8px",
+    borderTop: "1px solid #e2e8f0",
+    paddingTop: "12px",
+    marginTop: "14px",
+    color: "#94a3b8",
+    fontSize: "10px",
     overflowWrap: "anywhere",
   },
   requestMeta: {
