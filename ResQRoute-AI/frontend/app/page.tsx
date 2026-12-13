@@ -53,6 +53,18 @@ const PuneMap = dynamic(() => import("../components/PuneMap"), {
   ),
 });
 
+const AdminLiveTrackingMap = dynamic(
+  () => import("../components/AdminLiveTrackingMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="resqroute-map-empty">
+        Loading live tracking dashboard…
+      </div>
+    ),
+  }
+);
+
 const NearestFinder = dynamic(
   () => import("../components/NearestFinder"),
   {
@@ -1034,19 +1046,22 @@ export default function Home() {
               <div>
                 <h2>Pune service area</h2>
                 <p>
-                  Ambulance and hospital locations from stored database
-                  coordinates
+                  Demonstration ambulance locations and driver GPS updates
                 </p>
               </div>
               <span className="tag">Map prototype</span>
             </div>
 
-            <PuneMap ambulances={ambulances} hospitals={hospitals} />
+            <AdminLiveTrackingMap
+              ambulances={ambulances}
+              hospitals={hospitals}
+            />
 
             <div className="alert">
-              This map displays stored demonstration coordinates only. It is
-              not connected to live driver GPS, live traffic, road routing,
-              emergency dispatch, or real-time hospital capacity.
+              GPS positions represent driver-device updates received by the
+              backend. They are not independently verified ambulance positions.
+              Road routes and estimated durations do not include live traffic.
+              This prototype does not perform real emergency dispatch.
             </div>
           </section>
         )}
