@@ -23,6 +23,8 @@ import {
   X,
 } from "lucide-react";
 
+import DriverDashboard from "../components/DriverDashboard";
+
 import {
   createAmbulance,
   updateAmbulance,
@@ -79,7 +81,8 @@ type Section =
   | "hospitals"
   | "requests"
   | "nearest"
-  | "map";
+  | "map"
+  | "driver";
 
 type EditorKind = "ambulance" | "hospital" | "request";
 
@@ -472,6 +475,7 @@ export default function Home() {
     { id: "requests" as Section, label: "Test requests", icon: Siren },
     { id: "nearest" as Section, label: "Find nearest", icon: MapPin },
     { id: "map" as Section, label: "Map prototype", icon: MapPin },
+    { id: "driver" as Section, label: "Driver Dashboard", icon: AmbulanceIcon },
   ];
 
   function sectionTitle() {
@@ -486,6 +490,8 @@ export default function Home() {
         return "Find nearest ambulance & hospital";
       case "map":
         return "Pune service map";
+      case "driver":
+        return "Driver Dashboard";
       default:
         return "Emergency command centre";
     }
@@ -1043,6 +1049,11 @@ export default function Home() {
               emergency dispatch, or real-time hospital capacity.
             </div>
           </section>
+        )}
+
+        {/* DRIVER DASHBOARD */}
+        {activeSection === "driver" && (
+          <DriverDashboard />
         )}
 
         <footer>
