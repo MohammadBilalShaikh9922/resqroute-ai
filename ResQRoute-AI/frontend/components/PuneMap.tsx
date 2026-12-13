@@ -61,11 +61,17 @@ type PuneMapProps = {
   nearestHospitalId?: string | null;
 };
 
-type MappedRecord = {
+type MappedAmbulance = {
   item: MapRecord;
   position: [number, number];
   key: string;
   liveLocation: LiveLocation | undefined;
+};
+
+type MappedHospital = {
+  item: MapRecord;
+  position: [number, number];
+  key: string;
 };
 
 type RouteResult = {
@@ -130,55 +136,34 @@ function createMarkerIcon(
     | "nearest-hospital"
 ) {
   const styles = {
-    ambulance: {
-      background: "#dc2626",
-      label: "A",
-    },
-    "live-ambulance": {
-      background: "#0891b2",
-      label: "GPS",
-    },
-    hospital: {
-      background: "#15803d",
-      label: "H",
-    },
-    pickup: {
-      background: "#2563eb",
-      label: "P",
-    },
-    "nearest-ambulance": {
-      background: "#f59e0b",
-      label: "★",
-    },
-    "nearest-hospital": {
-      background: "#7c3aed",
-      label: "★",
-    },
+    ambulance: { background: "#dc2626", label: "A" },
+    "live-ambulance": { background: "#0891b2", label: "GPS" },
+    hospital: { background: "#15803d", label: "H" },
+    pickup: { background: "#2563eb", label: "P" },
+    "nearest-ambulance": { background: "#f59e0b", label: "★" },
+    "nearest-hospital": { background: "#7c3aed", label: "★" },
   };
 
   const marker = styles[type];
-
   const isGPS = type === "live-ambulance";
 
   return divIcon({
     className: "resqroute-map-marker",
     html: `
       <div style="
-        width: ${isGPS ? "46px" : "40px"};
-        height: ${isGPS ? "46px" : "40px"};
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: ${marker.background};
-        color: white;
-        border: 3px solid white;
-        box-shadow: 0 2px 12px rgba(0,0,0,0.35);
-        font-size: ${isGPS ? "11px" : "17px"};
-        font-weight: 900;
-      ">
-        ${marker.label}
-      </div>
+        width:${isGPS ? "46px" : "40px"};
+        height:${isGPS ? "46px" : "40px"};
+        border-radius:50%;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        background:${marker.background};
+        color:white;
+        border:3px solid white;
+        box-shadow:0 2px 12px rgba(0,0,0,0.35);
+        font-size:${isGPS ? "11px" : "17px"};
+        font-weight:900;
+      ">${marker.label}</div>
     `,
     iconSize: [isGPS ? 46 : 40, isGPS ? 46 : 40],
     iconAnchor: [isGPS ? 23 : 20, isGPS ? 23 : 20],
@@ -304,7 +289,7 @@ export default function PuneMap({
     []
   );
 
-  const mappedAmbulances = useMemo(() => {
+  const mappedAmbulances = useMemo<MappedAmbulance[]>(() => {
     return ambulances
       .map((item, index) => {
         const key = String(item.id ?? `ambulance-${index}`);
@@ -314,8 +299,6 @@ export default function PuneMap({
             String(location.ambulance_id) === String(item.id)
         );
 
-        // Prefer the driver's latest submitted GPS coordinates.
-        // Fall back to stored demo coordinates when no GPS exists.
         const position = liveLocation
           ? getCoordinates(liveLocation)
           : getCoordinates(item);
@@ -329,25 +312,23 @@ export default function PuneMap({
         };
       })
       .filter(
-        (entry): entry is MappedRecord =>
+        (entry): entry is MappedAmbulance =>
           entry.position !== null
       );
   }, [ambulances, liveLocations]);
 
-  const mappedHospitals = useMemo(
-    () =>
-      hospitals
-        .map((item, index) => ({
-          item,
-          position: getCoordinates(item),
-          key: String(item.id ?? `hospital-${index}`),
-        }))
-        .filter(
-          (entry): entry is MappedRecord =>
-            entry.position !== null
-        ),
-    [hospitals]
-  );
+  const mappedHospitals = useMemo<MappedHospital[]>(() => {
+    return hospitals
+      .map((item, index) => ({
+        item,
+        position: getCoordinates(item),
+        key: String(item.id ?? `hospital-${index}`),
+      }))
+      .filter(
+        (entry): entry is MappedHospital =>
+          entry.position !== null
+      );
+  }, [hospitals]);
 
   useEffect(() => {
     if (
@@ -477,41 +458,359 @@ export default function PuneMap({
   ).length;
 
   return (
-    <div className="resqroute-map-wrapper space-y-4">
+    <div className="resq-map-layout">
+      <style jsx>{`
+        .resq-map-layout {
+          display: flex;
+          flex-direction: column;
+          gap: 22px;
+          width: 100%;
+          min-width: 0;
+        }
 
-      {/* MAP STATUS */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 text-sm dark:border-gray-800 dark:bg-gray-950">
-        <span className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-cyan-500" />
-          <strong>{gpsCount}</strong>
-          <span className="text-gray-500">GPS positions</span>
+        .resq-card {
+          min-width: 0;
+          padding: 21px;
+          border: 1px solid #e5e7eb;
+          border-radius: 16px;
+          background: #ffffff;
+          box-shadow: 0 3px 10px rgba(15, 23, 42, 0.045);
+        }
+
+        .resq-card-title {
+          margin: 0;
+          color: #111827;
+          font-size: 16px;
+          font-weight: 750;
+        }
+
+        .resq-card-description {
+          margin: 6px 0 0;
+          color: #64748b;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .resq-status-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 13px;
+          padding: 15px 18px;
+        }
+
+        .resq-status-item {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          color: #64748b;
+          font-size: 12px;
+        }
+
+        .resq-status-dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          background: #0891b2;
+        }
+
+        .resq-separator {
+          color: #d1d5db;
+        }
+
+        .resq-form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 17px;
+          margin-top: 20px;
+        }
+
+        .resq-field {
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+          min-width: 0;
+          color: #374151;
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        .resq-select {
+          width: 100%;
+          min-width: 0;
+          min-height: 46px;
+          padding: 10px 12px;
+          border: 1px solid #d1d5db;
+          border-radius: 10px;
+          background: #ffffff;
+          color: #111827;
+          font-size: 13px;
+          outline: none;
+        }
+
+        .resq-select:focus {
+          border-color: #2563eb;
+          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+        }
+
+        .resq-calculate {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 44px;
+          margin-top: 19px;
+          padding: 11px 19px;
+          border: 0;
+          border-radius: 10px;
+          background: #2563eb;
+          color: #ffffff;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .resq-calculate:hover:not(:disabled) {
+          background: #1d4ed8;
+        }
+
+        .resq-calculate:disabled {
+          cursor: not-allowed;
+          opacity: 0.5;
+        }
+
+        .resq-error {
+          margin-top: 13px;
+          padding: 12px;
+          border: 1px solid #fecaca;
+          border-radius: 9px;
+          background: #fef2f2;
+          color: #b91c1c;
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        .resq-result-heading {
+          margin: 22px 0 12px;
+          color: #374151;
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        .resq-result-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 13px;
+        }
+
+        .resq-result-card {
+          min-width: 0;
+          padding: 17px;
+          border: 1px solid #dbeafe;
+          border-radius: 12px;
+          background: #eff6ff;
+        }
+
+        .resq-result-label {
+          margin: 0;
+          color: #64748b;
+          font-size: 11px;
+          font-weight: 600;
+        }
+
+        .resq-result-value {
+          margin: 10px 0 0;
+          color: #1e40af;
+          font-size: 23px;
+          font-weight: 800;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-result-note {
+          margin: 6px 0 0;
+          color: #64748b;
+          font-size: 10px;
+          line-height: 1.5;
+        }
+
+        .resq-pickup {
+          padding: 15px;
+          border: 1px solid #bfdbfe;
+          border-radius: 12px;
+          background: #eff6ff;
+          color: #1e40af;
+          font-size: 12px;
+        }
+
+        .resq-pickup p {
+          margin: 6px 0 0;
+          line-height: 1.7;
+        }
+
+        .resq-legend {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 12px 20px;
+          padding: 2px 4px;
+          color: #64748b;
+          font-size: 11px;
+        }
+
+        .resq-legend-item {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+        }
+
+        .resq-legend-dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+        }
+
+        .resq-map-card {
+          overflow: hidden;
+          padding: 0;
+        }
+
+        .resq-map-heading {
+          padding: 17px 20px;
+          border-bottom: 1px solid #e5e7eb;
+        }
+
+        .resq-map-frame {
+          width: 100%;
+          overflow: hidden;
+        }
+
+        .resq-map-note {
+          margin: 0;
+          color: #64748b;
+          font-size: 11px;
+          line-height: 1.8;
+        }
+
+        @media (max-width: 750px) {
+          .resq-map-layout {
+            gap: 16px;
+          }
+
+          .resq-card {
+            padding: 16px;
+          }
+
+          .resq-result-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .resq-result-card {
+            padding: 14px;
+          }
+
+          .resq-result-value {
+            font-size: 21px;
+          }
+        }
+
+        @media (max-width: 560px) {
+          .resq-form-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .resq-status-row {
+            gap: 9px;
+          }
+
+          .resq-separator {
+            display: none;
+          }
+
+          .resq-calculate {
+            width: 100%;
+          }
+        }
+
+        :global(.dark) .resq-card {
+          border-color: #374151;
+          background: #111827;
+        }
+
+        :global(.dark) .resq-card-title,
+        :global(.dark) .resq-field {
+          color: #f9fafb;
+        }
+
+        :global(.dark) .resq-card-description,
+        :global(.dark) .resq-status-item,
+        :global(.dark) .resq-map-note {
+          color: #9ca3af;
+        }
+
+        :global(.dark) .resq-select {
+          border-color: #4b5563;
+          background: #1f2937;
+          color: #f9fafb;
+        }
+
+        :global(.dark) .resq-map-heading {
+          border-color: #374151;
+        }
+
+        :global(.dark) .resq-result-card {
+          border-color: #1e40af;
+          background: #172554;
+        }
+
+        :global(.dark) .resq-result-value {
+          color: #bfdbfe;
+        }
+
+        :global(.dark) .resq-result-label,
+        :global(.dark) .resq-result-note {
+          color: #9ca3af;
+        }
+
+        :global(.dark) .resq-pickup {
+          border-color: #1e40af;
+          background: #172554;
+          color: #bfdbfe;
+        }
+
+        :global(.dark) .resq-legend {
+          color: #d1d5db;
+        }
+      `}</style>
+
+      {/* GPS STATUS CARD */}
+      <section className="resq-card resq-status-row">
+        <span className="resq-status-item">
+          <span className="resq-status-dot" />
+          <strong>{gpsCount}</strong> GPS positions
         </span>
 
-        <span className="text-gray-300">|</span>
+        <span className="resq-separator">|</span>
 
-        <span className="text-gray-500">
+        <span className="resq-status-item">
           {mappedAmbulances.length} ambulance coordinates
         </span>
 
-        <span className="text-gray-300">|</span>
+        <span className="resq-separator">|</span>
 
-        <span className="text-gray-500">
+        <span className="resq-status-item">
           {mappedHospitals.length} hospital coordinates
         </span>
-      </div>
+      </section>
 
-      {/* ROUTE PLANNER */}
-      <section className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
-        <div className="mb-3">
-          <h3 className="font-semibold">Road route planner</h3>
-          <p className="mt-1 text-xs text-gray-500">
-            A driver's latest submitted GPS position is preferred
-            as the route starting point when available.
-          </p>
-        </div>
+      {/* ROAD ROUTE PLANNER CARD */}
+      <section className="resq-card">
+        <h3 className="resq-card-title">Road route planner</h3>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1.5 text-xs font-semibold">
+        <p className="resq-card-description">
+          A driver's latest submitted GPS position is preferred as the
+          route starting point when available.
+        </p>
+
+        <div className="resq-form-grid">
+          <label className="resq-field">
             Select ambulance
 
             <select
@@ -520,7 +819,7 @@ export default function PuneMap({
                 handleAmbulanceChange(event.target.value)
               }
               disabled={mappedAmbulances.length === 0}
-              className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 dark:border-gray-700"
+              className="resq-select"
             >
               {mappedAmbulances.length === 0 ? (
                 <option value="">No valid ambulance coordinates</option>
@@ -528,14 +827,16 @@ export default function PuneMap({
                 mappedAmbulances.map((item) => (
                   <option key={item.key} value={item.key}>
                     {getAmbulanceLabel(item.item)}
-                    {item.liveLocation ? " · Driver GPS" : " · Stored position"}
+                    {item.liveLocation
+                      ? " · Driver GPS"
+                      : " · Stored position"}
                   </option>
                 ))
               )}
             </select>
           </label>
 
-          <label className="flex flex-col gap-1.5 text-xs font-semibold">
+          <label className="resq-field">
             Select hospital
 
             <select
@@ -544,7 +845,7 @@ export default function PuneMap({
                 handleHospitalChange(event.target.value)
               }
               disabled={mappedHospitals.length === 0}
-              className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 dark:border-gray-700"
+              className="resq-select"
             >
               {mappedHospitals.length === 0 ? (
                 <option value="">No valid hospital coordinates</option>
@@ -567,269 +868,304 @@ export default function PuneMap({
             mappedAmbulances.length === 0 ||
             mappedHospitals.length === 0
           }
-          className="mt-3 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="resq-calculate"
         >
           {routeLoading ? "Calculating route..." : "Calculate route"}
         </button>
 
         {routeError && (
-          <p role="alert" className="mt-3 text-sm text-red-600">
+          <div role="alert" className="resq-error">
             {routeError}
-          </p>
+          </div>
         )}
 
         {route && (
-          <div className="mt-3 flex flex-wrap gap-5 rounded-lg bg-blue-50 p-3 text-blue-900 dark:bg-blue-950 dark:text-blue-100">
-            <div>
-              <strong>{route.distanceKm.toFixed(2)} km</strong>
-              <p className="text-xs">Road distance</p>
-            </div>
+          <>
+            <h4 className="resq-result-heading">
+              Calculated route results
+            </h4>
 
-            <div>
-              <strong>{route.durationMinutes.toFixed(0)} min</strong>
-              <p className="text-xs">Baseline duration</p>
-            </div>
+            <div className="resq-result-grid">
+              <article className="resq-result-card">
+                <p className="resq-result-label">Road distance</p>
+                <p className="resq-result-value">
+                  {route.distanceKm.toFixed(2)} km
+                </p>
+                <p className="resq-result-note">
+                  OSRM road-network distance
+                </p>
+              </article>
 
-            <div>
-              <strong>
-                {route.originType === "driver GPS"
-                  ? "Driver GPS"
-                  : "Stored coordinates"}
-              </strong>
-              <p className="text-xs">Route starting point</p>
+              <article className="resq-result-card">
+                <p className="resq-result-label">Baseline duration</p>
+                <p className="resq-result-value">
+                  {route.durationMinutes.toFixed(0)} min
+                </p>
+                <p className="resq-result-note">
+                  Not a live traffic estimate
+                </p>
+              </article>
+
+              <article className="resq-result-card">
+                <p className="resq-result-label">Route starting point</p>
+                <p className="resq-result-value">
+                  {route.originType === "driver GPS"
+                    ? "Driver GPS"
+                    : "Stored coordinates"}
+                </p>
+                <p className="resq-result-note">
+                  {route.originType === "driver GPS"
+                    ? "Latest submitted driver-device position"
+                    : "Stored demo ambulance position"}
+                </p>
+              </article>
             </div>
-          </div>
+          </>
         )}
       </section>
 
-      {/* PICKUP SELECTION */}
+      {/* PICKUP SELECTION CARD */}
       {onLocationSelect && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">
+        <section className="resq-pickup">
           <strong>Requestor pickup selection</strong>
-          <p className="mt-1 text-xs">
+          <p>
             Click anywhere on the map to select a pickup location.
             The blue P marker represents the selected point.
           </p>
 
           {pickupPosition && (
-            <p className="mt-2 font-mono text-xs">
-              {pickupPosition[0].toFixed(6)},{" "}
+            <p>
+              Coordinates: {pickupPosition[0].toFixed(6)},{" "}
               {pickupPosition[1].toFixed(6)}
             </p>
           )}
-        </div>
+        </section>
       )}
 
       {/* MAP LEGEND */}
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600 dark:text-gray-300">
-        <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full bg-cyan-600" />
+      <div className="resq-legend">
+        <span className="resq-legend-item">
+          <span className="resq-legend-dot" style={{ background: "#0891b2" }} />
           Driver GPS position
         </span>
 
-        <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full bg-red-600" />
+        <span className="resq-legend-item">
+          <span className="resq-legend-dot" style={{ background: "#dc2626" }} />
           Stored ambulance position
         </span>
 
-        <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full bg-green-700" />
+        <span className="resq-legend-item">
+          <span className="resq-legend-dot" style={{ background: "#15803d" }} />
           Hospital
         </span>
 
         {onLocationSelect && (
-          <span className="flex items-center gap-1.5">
-            <strong className="text-blue-600">P</strong>
+          <span className="resq-legend-item">
+            <strong style={{ color: "#2563eb" }}>P</strong>
             Pickup location
           </span>
         )}
 
         {nearestAmbulanceId && (
-          <span className="font-semibold text-amber-600">
-            ★ Nearest ambulance
+          <span className="resq-legend-item">
+            <strong style={{ color: "#b45309" }}>★</strong>
+            Nearest ambulance
           </span>
         )}
 
         {nearestHospitalId && (
-          <span className="font-semibold text-purple-600">
-            ★ Nearest hospital
+          <span className="resq-legend-item">
+            <strong style={{ color: "#7c3aed" }}>★</strong>
+            Nearest hospital
           </span>
         )}
       </div>
 
-      {/* MAP */}
-      <div
-        className="resqroute-map-frame overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800"
-        style={{
-          height: compact ? "320px" : "480px",
-          minHeight: compact ? "320px" : "480px",
-        }}
-      >
-        <MapContainer
-          center={PUNE_CENTER}
-          zoom={12}
-          scrollWheelZoom
+      {/* MAP CARD */}
+      <section className="resq-card resq-map-card">
+        <div className="resq-map-heading">
+          <h3 className="resq-card-title">Pune ambulance map</h3>
+          <p className="resq-card-description">
+            Stored demo locations and latest submitted driver-device GPS positions.
+          </p>
+        </div>
+
+        <div
+          className="resq-map-frame"
           style={{
-            width: "100%",
-            height: "100%",
+            height: compact ? "320px" : "480px",
+            minHeight: compact ? "320px" : "480px",
           }}
         >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+          <MapContainer
+            center={PUNE_CENTER}
+            zoom={12}
+            scrollWheelZoom
+            style={{
+              width: "100%",
+              height: "100%",
+            }}
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
 
-          <MapClickHandler onLocationSelect={onLocationSelect} />
+            <MapClickHandler onLocationSelect={onLocationSelect} />
 
-          <CenterOnSelectedLocation location={selectedLocation} />
+            <CenterOnSelectedLocation location={selectedLocation} />
 
-          {/* AMBULANCES */}
-          {mappedAmbulances.map(({ item, position, key, liveLocation }) => {
-            const isNearest =
-              nearestAmbulanceId !== null &&
-              nearestAmbulanceId !== undefined &&
-              String(item.id) === String(nearestAmbulanceId);
+            {/* AMBULANCE MARKERS */}
+            {mappedAmbulances.map(
+              ({ item, position, key, liveLocation }) => {
+                const isNearest =
+                  nearestAmbulanceId !== null &&
+                  nearestAmbulanceId !== undefined &&
+                  String(item.id) === String(nearestAmbulanceId);
 
-            const isGPS = Boolean(liveLocation);
+                const isGPS = Boolean(liveLocation);
 
-            return (
+                return (
+                  <Marker
+                    key={key}
+                    position={position}
+                    icon={
+                      isNearest
+                        ? nearestAmbulanceIcon
+                        : isGPS
+                          ? liveAmbulanceIcon
+                          : ambulanceIcon
+                    }
+                    zIndexOffset={isNearest || isGPS ? 800 : 0}
+                  >
+                    <Popup>
+                      <strong>{getAmbulanceLabel(item)}</strong>
+
+                      {isNearest && (
+                        <>
+                          <br />
+                          <strong style={{ color: "#b45309" }}>
+                            ★ Nearest available ambulance
+                          </strong>
+                        </>
+                      )}
+
+                      <br />
+                      Type: {item.vehicle_type || "Not available"}
+                      <br />
+                      Status: {item.status || "Not available"}
+                      <br />
+                      Position: {isGPS ? "Driver GPS" : "Stored demo coordinates"}
+
+                      {liveLocation && (
+                        <>
+                          <br />
+                          GPS freshness: {getFreshness(liveLocation.recorded_at)}
+                          <br />
+                          Recorded: {new Date(liveLocation.recorded_at).toLocaleString()}
+                        </>
+                      )}
+
+                      <br />
+                      <small>
+                        {isGPS
+                          ? "Submitted from the driver's browser/device; not independently verified vehicle movement."
+                          : "No GPS record available. Showing stored demo coordinates."}
+                      </small>
+                    </Popup>
+                  </Marker>
+                );
+              }
+            )}
+
+            {/* HOSPITAL MARKERS */}
+            {mappedHospitals.map(({ item, position, key }) => {
+              const isNearest =
+                nearestHospitalId !== null &&
+                nearestHospitalId !== undefined &&
+                String(item.id) === String(nearestHospitalId);
+
+              return (
+                <Marker
+                  key={key}
+                  position={position}
+                  icon={isNearest ? nearestHospitalIcon : hospitalIcon}
+                  zIndexOffset={isNearest ? 800 : 0}
+                >
+                  <Popup>
+                    <strong>{getHospitalLabel(item)}</strong>
+
+                    {isNearest && (
+                      <>
+                        <br />
+                        <strong style={{ color: "#7c3aed" }}>
+                          ★ Nearest hospital record
+                        </strong>
+                      </>
+                    )}
+
+                    <br />
+                    Address: {item.address || "Not available"}
+                    <br />
+                    Status:{" "}
+                    {item.is_active === undefined
+                      ? "Not available"
+                      : item.is_active
+                        ? "Active record"
+                        : "Inactive record"}
+                    <br />
+                    <small>
+                      Recorded hospital coordinates — not live capacity data.
+                    </small>
+                  </Popup>
+                </Marker>
+              );
+            })}
+
+            {/* PICKUP MARKER */}
+            {pickupPosition && (
               <Marker
-                key={key}
-                position={position}
-                icon={
-                  isNearest
-                    ? nearestAmbulanceIcon
-                    : isGPS
-                      ? liveAmbulanceIcon
-                      : ambulanceIcon
-                }
-                zIndexOffset={isNearest || isGPS ? 800 : 0}
+                position={pickupPosition}
+                icon={pickupIcon}
+                zIndexOffset={1000}
               >
                 <Popup>
-                  <strong>{getAmbulanceLabel(item)}</strong>
-
-                  {isNearest && (
-                    <>
-                      <br />
-                      <strong style={{ color: "#b45309" }}>
-                        ★ Nearest available ambulance
-                      </strong>
-                    </>
-                  )}
-
+                  <strong>Selected pickup location</strong>
                   <br />
-                  Type: {item.vehicle_type || "Not available"}
+                  Latitude: {pickupPosition[0].toFixed(6)}
                   <br />
-                  Status: {item.status || "Not available"}
-                  <br />
-                  Position: {isGPS ? "Driver GPS" : "Stored demo coordinates"}
-
-                  {liveLocation && (
-                    <>
-                      <br />
-                      GPS freshness: {getFreshness(liveLocation.recorded_at)}
-                      <br />
-                      Recorded: {new Date(liveLocation.recorded_at).toLocaleString()}
-                    </>
-                  )}
-
-                  <br />
-                  <small>
-                    {isGPS
-                      ? "Submitted from the driver's browser/device; not independently verified vehicle movement."
-                      : "No GPS record available. Showing stored demo coordinates."}
-                  </small>
+                  Longitude: {pickupPosition[1].toFixed(6)}
                 </Popup>
               </Marker>
-            );
-          })}
+            )}
 
-          {/* HOSPITALS */}
-          {mappedHospitals.map(({ item, position, key }) => {
-            const isNearest =
-              nearestHospitalId !== null &&
-              nearestHospitalId !== undefined &&
-              String(item.id) === String(nearestHospitalId);
+            {/* ROUTE LINE */}
+            {route && (
+              <>
+                <Polyline
+                  positions={route.coordinates}
+                  pathOptions={{
+                    color: "#2563eb",
+                    weight: 5,
+                    opacity: 0.85,
+                  }}
+                />
 
-            return (
-              <Marker
-                key={key}
-                position={position}
-                icon={isNearest ? nearestHospitalIcon : hospitalIcon}
-                zIndexOffset={isNearest ? 800 : 0}
-              >
-                <Popup>
-                  <strong>{getHospitalLabel(item)}</strong>
-                  {isNearest && (
-                    <>
-                      <br />
-                      <strong style={{ color: "#7c3aed" }}>
-                        ★ Nearest hospital record
-                      </strong>
-                    </>
-                  )}
-                  <br />
-                  Address: {item.address || "Not available"}
-                  <br />
-                  Status:{" "}
-                  {item.is_active === undefined
-                    ? "Not available"
-                    : item.is_active
-                      ? "Active record"
-                      : "Inactive record"}
-                  <br />
-                  <small>
-                    Recorded hospital coordinates — not live capacity data.
-                  </small>
-                </Popup>
-              </Marker>
-            );
-          })}
+                <FitRouteBounds coordinates={route.coordinates} />
+              </>
+            )}
+          </MapContainer>
+        </div>
+      </section>
 
-          {/* REQUESTOR PICKUP */}
-          {pickupPosition && (
-            <Marker
-              position={pickupPosition}
-              icon={pickupIcon}
-              zIndexOffset={1000}
-            >
-              <Popup>
-                <strong>Selected pickup location</strong>
-                <br />
-                Latitude: {pickupPosition[0].toFixed(6)}
-                <br />
-                Longitude: {pickupPosition[1].toFixed(6)}
-              </Popup>
-            </Marker>
-          )}
-
-          {/* ROUTE */}
-          {route && (
-            <>
-              <Polyline
-                positions={route.coordinates}
-                pathOptions={{
-                  color: "#2563eb",
-                  weight: 5,
-                  opacity: 0.85,
-                }}
-              />
-
-              <FitRouteBounds coordinates={route.coordinates} />
-            </>
-          )}
-        </MapContainer>
-      </div>
-
-      <p className="text-xs leading-5 text-gray-500">
-        Research prototype only. Driver GPS markers use the latest
-        submitted browser/device coordinates when available. Old GPS
-        records remain identifiable by their timestamps and freshness
-        labels. Stored coordinates are used when no valid GPS record
-        exists. OSRM routes use OpenStreetMap road data and provide
-        baseline duration estimates, not live traffic or emergency
-        navigation. Hospital coordinates and capacity are not live
-        availability information.
+      <p className="resq-map-note">
+        Research prototype only. Driver GPS markers use the latest submitted
+        browser/device coordinates when available. Old GPS records remain
+        identifiable by their timestamps and freshness labels. Stored
+        coordinates are used when no valid GPS record exists. OSRM routes
+        use OpenStreetMap road data and provide baseline duration estimates,
+        not live traffic or emergency navigation. Hospital coordinates and
+        capacity are not live availability information.
       </p>
     </div>
   );
