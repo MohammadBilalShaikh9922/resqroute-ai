@@ -291,26 +291,21 @@ def get_live_ambulance_locations(
                 l.latitude,
                 l.longitude,
                 l.recorded_at,
-                c.last_used_at
+                NULL::timestamptz AS last_used_at
             FROM public.ambulances a
-            INNER JOIN public.ambulance_tracking_credentials c
-                ON c.ambulance_id = a.id
             INNER JOIN public.ambulance_locations l
                 ON l.ambulance_id = a.id
-            WHERE c.revoked_at IS NULL
+            WHERE a.is_demo = TRUE
             ORDER BY
                 a.id,
                 l.recorded_at DESC
         """)
 
-    except Exception:
-        logging.exception(
-            "GPS tracking locations database query failed."
-        )
+    except Exception as exc:
         raise HTTPException(
             status_code=503,
             detail="Could not retrieve ambulance GPS locations."
-        )
+        ) from exc
 
 
 # --------------------------------------------------
