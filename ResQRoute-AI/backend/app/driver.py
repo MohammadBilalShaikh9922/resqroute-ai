@@ -3,7 +3,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from psycopg2.extras import RealDictCursor
 
 from .db import get_connection
@@ -22,6 +22,11 @@ class AcceptRequestPayload(BaseModel):
 
 class AssignmentStatusPayload(BaseModel):
     status: Literal["en_route", "arrived", "completed"]
+
+
+class GPSLocationPayload(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
 
 
 @router.get("/requests")
@@ -175,8 +180,6 @@ def accept_demo_request(
         with get_connection() as connection:
             with connection.cursor(cursor_factory=RealDictCursor) as cursor:
 
-                # Lock the driver row to prevent concurrent acceptance
-                # of multiple active assignments by the same driver.
                 cursor.execute("""
                     SELECT id
                     FROM public.drivers
@@ -193,7 +196,6 @@ def accept_demo_request(
                         detail="Driver account is inactive or unavailable.",
                     )
 
-                # Check whether this driver already has active work.
                 cursor.execute("""
                     SELECT id::text AS assignment_id
                     FROM dispatch_assignments
@@ -339,6 +341,133 @@ def accept_demo_request(
                 "The simulated acceptance could not be completed. "
                 "The database transaction was rolled back."
             ),
+        )
+
+
+@router.post("/gps/location")
+def update_driver_gps_location(
+    payload: GPSLocationPayload,
+    driver: dict = Depends(get_current_driver),
+):
+    """
+    Save a GPS update for the ambulance assigned to the authenticated
+    driver. The client cannot choose an ambulance ID.
+
+    Only active demo assignments can submit GPS updates.
+    """
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+
+                # Find and lock the active assignment belonging to this driver.
+                cursor.execute("""
+                    SELECT
+                        da.id AS assignment_id,
+                        da.ambulance_id,
+                        da.status AS assignment_status,
+                        a.vehicle_code,
+                        a.is_demo AS ambulance_is_demo,
+                        er.is_demo AS request_is_demo
+
+                    FROM dispatch_assignments da
+
+                    INNER JOIN ambulances a
+                        ON a.id = da.ambulance_id
+
+                    INNER JOIN emergency_requests er
+                        ON er.id = da.emergency_request_id
+
+                    WHERE da.driver_id = %s
+                      AND da.status IN (
+                          'assigned',
+                          'en_route',
+                          'arrived'
+                      )
+                      AND a.is_demo = TRUE
+                      AND er.is_demo = TRUE
+
+                    ORDER BY da.assigned_at DESC
+                    LIMIT 1
+                    FOR UPDATE OF da, a
+                """, (driver["id"],))
+
+                assignment = cursor.fetchone()
+
+                if not assignment:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "GPS sharing requires an active simulated "
+                            "assignment belonging to this driver."
+                        ),
+                    )
+
+                ambulance_id = assignment["ambulance_id"]
+
+                # Save the location history.
+                cursor.execute("""
+                    INSERT INTO ambulance_locations (
+                        ambulance_id,
+                        latitude,
+                        longitude,
+                        recorded_at
+                    )
+                    VALUES (%s, %s, %s, NOW())
+                    RETURNING
+                        id::text AS location_id,
+                        latitude,
+                        longitude,
+                        recorded_at
+                """, (
+                    ambulance_id,
+                    payload.latitude,
+                    payload.longitude,
+                ))
+
+                location = dict(cursor.fetchone())
+
+                # Update the latest stored coordinates used by the
+                # existing ambulance dashboard/map.
+                cursor.execute("""
+                    UPDATE ambulances
+                    SET
+                        latitude = %s,
+                        longitude = %s,
+                        updated_at = NOW()
+                    WHERE id = %s
+                      AND is_demo = TRUE
+                    RETURNING
+                        id::text AS ambulance_id,
+                        vehicle_code,
+                        latitude,
+                        longitude,
+                        updated_at
+                """, (
+                    payload.latitude,
+                    payload.longitude,
+                    ambulance_id,
+                ))
+
+                updated_ambulance = dict(cursor.fetchone())
+
+                return {
+                    "success": True,
+                    "mode": "simulation",
+                    "message": "Driver GPS location received successfully.",
+                    "assignment_id": str(assignment["assignment_id"]),
+                    "ambulance": updated_ambulance,
+                    "location": location,
+                    "real_world_dispatch": False,
+                }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not save the driver GPS location.",
         )
 
 
