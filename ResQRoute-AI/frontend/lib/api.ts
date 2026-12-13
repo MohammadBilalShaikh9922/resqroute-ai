@@ -753,13 +753,19 @@ export const updateDriverAssignmentStatus = (
     true
   );
 
-// --------------------------------------------------
+
+ // --------------------------------------------------
 // 19. ADMIN DRIVER MANAGEMENT API
 // --------------------------------------------------
 
-export const getAdminDrivers = async (): Promise<AdminDriversResponse> => {
+export const getAdminDrivers = async (
+  adminPassword: string
+): Promise<AdminDriversResponse> => {
   const response = await fetch("/api/admin/drivers", {
     method: "GET",
+    headers: {
+      "x-admin-password": adminPassword,
+    },
     cache: "no-store",
   });
 
