@@ -354,7 +354,46 @@ export type EmergencyRequestMutationResponse = {
 };
 
 // --------------------------------------------------
-// 8. DRIVER SESSION HELPERS
+// 8. ADMIN DRIVER MANAGEMENT TYPES
+// --------------------------------------------------
+
+export type AdminDriver = {
+  id: string;
+  username: string;
+  full_name: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminDriversResponse = {
+  total: number;
+  drivers: AdminDriver[];
+};
+
+export type AdminCreateDriverResponse = {
+  message: string;
+  driver: {
+    id: string;
+    username: string;
+    full_name: string;
+    is_active: boolean;
+    created_at: string;
+  };
+};
+
+export type AdminDriverMutationResponse = {
+  message: string;
+  driver: {
+    id: string;
+    username: string;
+    full_name: string;
+    is_active: boolean;
+  };
+};
+
+// --------------------------------------------------
+// 9. DRIVER SESSION HELPERS
 // --------------------------------------------------
 
 export const getDriverToken = (): string | null => {
@@ -380,7 +419,7 @@ export const isDriverLoggedIn = (): boolean => {
 };
 
 // --------------------------------------------------
-// 9. COMMON API REQUEST FUNCTION
+// 10. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -437,7 +476,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 10. DRIVER AUTHENTICATION API
+// 11. DRIVER AUTHENTICATION API
 // --------------------------------------------------
 
 export const loginDriver = async (
@@ -480,7 +519,7 @@ export const logoutDriver = async (): Promise<DriverLogoutResponse> => {
 };
 
 // --------------------------------------------------
-// 11. HEALTH AND DASHBOARD
+// 12. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -499,7 +538,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 12. AMBULANCE MANAGEMENT
+// 13. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -556,7 +595,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 13. HOSPITAL MANAGEMENT
+// 14. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -598,7 +637,7 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 14. EMERGENCY REQUEST MANAGEMENT
+// 15. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export type EmergencyRequestCreatePayload = {
@@ -656,7 +695,7 @@ export const deleteRequest = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 15. SMART AMBULANCE AND HOSPITAL MATCHING
+// 16. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
@@ -665,7 +704,7 @@ export const getEmergencyMatching = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 16. DRIVER DASHBOARD API
+// 17. DRIVER DASHBOARD API
 // --------------------------------------------------
 
 export const getDriverRequests = () =>
@@ -698,7 +737,7 @@ export const acceptDriverRequest = (
   );
 
 // --------------------------------------------------
-// 17. DRIVER ASSIGNMENT STATUS UPDATE
+// 18. DRIVER ASSIGNMENT STATUS UPDATE
 // --------------------------------------------------
 
 export const updateDriverAssignmentStatus = (
@@ -714,16 +753,25 @@ export const updateDriverAssignmentStatus = (
     true
   );
 
+// --------------------------------------------------
+// 19. ADMIN DRIVER MANAGEMENT API
+// --------------------------------------------------
 
-export type AdminCreateDriverResponse = {
-  message: string;
-  driver: {
-    id: string;
-    username: string;
-    full_name: string;
-    is_active: boolean;
-    created_at: string;
-  };
+export const getAdminDrivers = async (): Promise<AdminDriversResponse> => {
+  const response = await fetch("/api/admin/drivers", {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result?.detail || "Could not load driver accounts."
+    );
+  }
+
+  return result as AdminDriversResponse;
 };
 
 export const adminCreateDriver = async (
@@ -753,4 +801,31 @@ export const adminCreateDriver = async (
   }
 
   return result as AdminCreateDriverResponse;
+};
+
+export const adminDisableDriver = async (
+  adminPassword: string,
+  driverId: string
+): Promise<AdminDriverMutationResponse> => {
+  const response = await fetch(
+    `/api/admin/drivers/${encodeURIComponent(driverId)}/disable`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      body: JSON.stringify({ adminPassword }),
+    }
+  );
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result?.detail || "Could not disable the driver account."
+    );
+  }
+
+  return result as AdminDriverMutationResponse;
 };
