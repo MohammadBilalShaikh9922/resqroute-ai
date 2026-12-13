@@ -12,15 +12,19 @@ import {
   ShieldAlert,
   Truck,
   Activity,
+  Navigation,
+  Flag,
 } from "lucide-react";
 
 import {
   acceptDriverRequest,
   getDriverRequests,
   getDriverAssignments,
+  updateDriverAssignmentStatus,
   type DriverAvailableAmbulance,
   type DriverEmergencyRequest,
   type DriverAssignment,
+  type DriverAssignmentStatus,
 } from "../../lib/api";
 
 type AcceptanceResult = {
@@ -36,6 +40,24 @@ const priorityColor: Record<string, string> = {
   low: "#16a34a",
 };
 
+const nextStatus: Record<
+  string,
+  { status: DriverAssignmentStatus; label: string }
+> = {
+  assigned: {
+    status: "en_route",
+    label: "Start Journey",
+  },
+  en_route: {
+    status: "arrived",
+    label: "Mark Arrived",
+  },
+  arrived: {
+    status: "completed",
+    label: "Complete Assignment",
+  },
+};
+
 export default function DriverDashboardPage() {
   const [requests, setRequests] = useState<DriverEmergencyRequest[]>([]);
   const [ambulances, setAmbulances] = useState<DriverAvailableAmbulance[]>([]);
@@ -45,7 +67,10 @@ export default function DriverDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [updatingAssignmentId, setUpdatingAssignmentId] = useState<string | null>(null);
+
   const [error, setError] = useState("");
+  const [statusSuccess, setStatusSuccess] = useState("");
   const [success, setSuccess] = useState<AcceptanceResult | null>(null);
 
   const loadDashboard = useCallback(async (showLoader = true) => {
@@ -122,6 +147,7 @@ export default function DriverDashboardPage() {
     setAcceptingId(request.id);
     setError("");
     setSuccess(null);
+    setStatusSuccess("");
 
     try {
       const result = await acceptDriverRequest(request.id, ambulanceId);
@@ -143,6 +169,43 @@ export default function DriverDashboardPage() {
       await loadDashboard(false);
     } finally {
       setAcceptingId(null);
+    }
+  };
+
+  const handleStatusUpdate = async (
+    assignment: DriverAssignment
+  ) => {
+    const transition = nextStatus[assignment.assignment_status];
+
+    if (!transition) {
+      setError("No valid next status is available for this assignment.");
+      return;
+    }
+
+    setUpdatingAssignmentId(assignment.assignment_id);
+    setError("");
+    setStatusSuccess("");
+    setSuccess(null);
+
+    try {
+      const result = await updateDriverAssignmentStatus(
+        assignment.assignment_id,
+        transition.status
+      );
+
+      setStatusSuccess(result.message);
+
+      await loadDashboard(false);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not update the simulated assignment."
+      );
+
+      await loadDashboard(false);
+    } finally {
+      setUpdatingAssignmentId(null);
     }
   };
 
@@ -168,6 +231,31 @@ export default function DriverDashboardPage() {
     };
   };
 
+  const getStatusAction = (status: string) => {
+    if (status === "assigned") {
+      return {
+        ...nextStatus.assigned,
+        icon: <Navigation size={16} />,
+      };
+    }
+
+    if (status === "en_route") {
+      return {
+        ...nextStatus.en_route,
+        icon: <MapPin size={16} />,
+      };
+    }
+
+    if (status === "arrived") {
+      return {
+        ...nextStatus.arrived,
+        icon: <Flag size={16} />,
+      };
+    }
+
+    return null;
+  };
+
   return (
     <main style={styles.page}>
       <header style={styles.header}>
@@ -188,7 +276,7 @@ export default function DriverDashboardPage() {
         <button
           type="button"
           onClick={() => void loadDashboard(false)}
-          disabled={refreshing || loading}
+          disabled={refreshing || loading || updatingAssignmentId !== null}
           style={styles.refreshButton}
         >
           <RefreshCw
@@ -205,9 +293,9 @@ export default function DriverDashboardPage() {
           <strong>Simulation mode only</strong>
           <p>
             All requests and vehicles shown here are demonstration records.
-            Accepting a request creates a simulated database assignment only.
-            No emergency services are contacted and no real vehicle is dispatched
-            or tracked.
+            Accepting requests and updating assignment statuses changes
+            demonstration database records only. No emergency services are
+            contacted and no real vehicle is dispatched or tracked.
           </p>
         </div>
       </div>
@@ -229,6 +317,17 @@ export default function DriverDashboardPage() {
               Selected vehicle: <strong>{success.vehicleCode}</strong>
             </p>
             <small>Request ID: {success.requestId}</small>
+          </div>
+        </div>
+      )}
+
+      {statusSuccess && (
+        <div role="status" style={styles.success}>
+          <CheckCircle2 size={19} />
+          <div>
+            <strong>Assignment status updated</strong>
+            <p>{statusSuccess}</p>
+            <small>Simulation only — no real-world action performed.</small>
           </div>
         </div>
       )}
@@ -271,9 +370,10 @@ export default function DriverDashboardPage() {
           <div>
             <h2 style={styles.sectionTitle}>Active Assignments</h2>
             <p style={styles.sectionDescription}>
-              Accepted demonstration requests and their assigned demo ambulances.
+              Manage the lifecycle of accepted demonstration requests.
             </p>
           </div>
+
           <span style={styles.countBadge}>
             {assignments.length} Active
           </span>
@@ -294,59 +394,98 @@ export default function DriverDashboardPage() {
           </div>
         ) : (
           <div style={styles.assignmentGrid}>
-            {assignments.map((assignment) => (
-              <article
-                key={assignment.assignment_id}
-                style={styles.assignmentCard}
-              >
-                <div style={styles.cardTop}>
-                  <span style={getPriorityStyle(assignment.priority)}>
-                    {assignment.priority.toUpperCase()}
-                  </span>
+            {assignments.map((assignment) => {
+              const action = getStatusAction(assignment.assignment_status);
+              const updating =
+                updatingAssignmentId === assignment.assignment_id;
 
-                  <span style={styles.assignedBadge}>
-                    <CheckCircle2 size={13} />
-                    {assignment.assignment_status.replace("_", " ").toUpperCase()}
-                  </span>
-                </div>
+              return (
+                <article
+                  key={assignment.assignment_id}
+                  style={styles.assignmentCard}
+                >
+                  <div style={styles.cardTop}>
+                    <span style={getPriorityStyle(assignment.priority)}>
+                      {assignment.priority.toUpperCase()}
+                    </span>
 
-                <h3 style={styles.emergencyTitle}>
-                  {assignment.emergency_type}
-                </h3>
-
-                <div style={styles.detail}>
-                  <MapPin size={16} />
-                  <span>{assignment.pickup_address}</span>
-                </div>
-
-                <div style={styles.detail}>
-                  <Clock3 size={16} />
-                  <span>{formatDate(assignment.assigned_at)}</span>
-                </div>
-
-                <div style={styles.vehiclePanel}>
-                  <div style={styles.vehicleHeading}>
-                    <Ambulance size={18} />
-                    Assigned demonstration ambulance
+                    <span style={styles.assignedBadge}>
+                      <CheckCircle2 size={13} />
+                      {assignment.assignment_status.replace("_", " ").toUpperCase()}
+                    </span>
                   </div>
 
-                  <strong style={styles.vehicleCode}>
-                    {assignment.vehicle_code}
-                  </strong>
+                  <h3 style={styles.emergencyTitle}>
+                    {assignment.emergency_type}
+                  </h3>
 
-                  <div style={styles.vehicleInfo}>
-                    <span>Type: {assignment.vehicle_type}</span>
-                    <span>Operator: {assignment.operator_name}</span>
-                    <span>Vehicle status: {assignment.ambulance_status}</span>
+                  <div style={styles.detail}>
+                    <MapPin size={16} />
+                    <span>{assignment.pickup_address}</span>
                   </div>
-                </div>
 
-                <div style={styles.assignmentMeta}>
-                  <span>Request: {assignment.request_id.slice(0, 8)}</span>
-                  <span>Assignment: {assignment.assignment_id.slice(0, 8)}</span>
-                </div>
-              </article>
-            ))}
+                  <div style={styles.detail}>
+                    <Clock3 size={16} />
+                    <span>{formatDate(assignment.assigned_at)}</span>
+                  </div>
+
+                  <div style={styles.vehiclePanel}>
+                    <div style={styles.vehicleHeading}>
+                      <Ambulance size={18} />
+                      Assigned demonstration ambulance
+                    </div>
+
+                    <strong style={styles.vehicleCode}>
+                      {assignment.vehicle_code}
+                    </strong>
+
+                    <div style={styles.vehicleInfo}>
+                      <span>Type: {assignment.vehicle_type}</span>
+                      <span>Operator: {assignment.operator_name}</span>
+                      <span>Vehicle status: {assignment.ambulance_status}</span>
+                    </div>
+                  </div>
+
+                  {action && (
+                    <button
+                      type="button"
+                      disabled={
+                        updating ||
+                        updatingAssignmentId !== null ||
+                        refreshing
+                      }
+                      onClick={() => void handleStatusUpdate(assignment)}
+                      style={{
+                        ...styles.statusButton,
+                        opacity:
+                          updating ||
+                          updatingAssignmentId !== null ||
+                          refreshing
+                            ? 0.6
+                            : 1,
+                      }}
+                    >
+                      {updating ? (
+                        <>
+                          <RefreshCw size={16} />
+                          Updating...
+                        </>
+                      ) : (
+                        <>
+                          {action.icon}
+                          {action.label}
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  <div style={styles.assignmentMeta}>
+                    <span>Request: {assignment.request_id.slice(0, 8)}</span>
+                    <span>Assignment: {assignment.assignment_id.slice(0, 8)}</span>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
@@ -448,7 +587,8 @@ export default function DriverDashboardPage() {
                       busy ||
                       !selectedAmbulance ||
                       ambulances.length === 0 ||
-                      acceptingId !== null
+                      acceptingId !== null ||
+                      updatingAssignmentId !== null
                     }
                     onClick={() => void handleAccept(request)}
                     style={{
@@ -457,7 +597,8 @@ export default function DriverDashboardPage() {
                         busy ||
                         !selectedAmbulance ||
                         ambulances.length === 0 ||
-                        acceptingId !== null
+                        acceptingId !== null ||
+                        updatingAssignmentId !== null
                           ? 0.55
                           : 1,
                     }}
@@ -749,6 +890,21 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "12px",
     marginTop: "9px",
     overflowWrap: "anywhere",
+  },
+  statusButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    border: "none",
+    borderRadius: "8px",
+    padding: "12px",
+    marginTop: "15px",
+    background: "#2563eb",
+    color: "#ffffff",
+    fontWeight: 700,
+    cursor: "pointer",
   },
   assignmentMeta: {
     display: "flex",
