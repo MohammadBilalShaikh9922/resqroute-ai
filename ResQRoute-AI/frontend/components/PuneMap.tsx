@@ -46,10 +46,10 @@ type PuneMapProps = {
   ambulances: MapRecord[];
   hospitals: MapRecord[];
   compact?: boolean;
-
-  // Optional pickup-location features.
   selectedLocation?: PickupLocation | null;
   onLocationSelect?: (location: PickupLocation) => void;
+  nearestAmbulanceId?: string | null;
+  nearestHospitalId?: string | null;
 };
 
 type MappedRecord = {
@@ -77,6 +77,8 @@ function getCoordinates(
     record.latitude === undefined ||
     record.longitude === null ||
     record.longitude === undefined ||
+    String(record.latitude).trim() === "" ||
+    String(record.longitude).trim() === "" ||
     !Number.isFinite(latitude) ||
     !Number.isFinite(longitude) ||
     latitude < -90 ||
@@ -91,48 +93,61 @@ function getCoordinates(
 }
 
 function createMarkerIcon(
-  type: "ambulance" | "hospital" | "pickup"
+  type:
+    | "ambulance"
+    | "hospital"
+    | "pickup"
+    | "nearest-ambulance"
+    | "nearest-hospital"
 ) {
-  const isAmbulance = type === "ambulance";
-  const isHospital = type === "hospital";
+  const styles = {
+    ambulance: {
+      background: "#dc2626",
+      label: "A",
+    },
+    hospital: {
+      background: "#15803d",
+      label: "H",
+    },
+    pickup: {
+      background: "#2563eb",
+      label: "P",
+    },
+    "nearest-ambulance": {
+      background: "#f59e0b",
+      label: "★",
+    },
+    "nearest-hospital": {
+      background: "#7c3aed",
+      label: "★",
+    },
+  };
 
-  const background = isAmbulance
-    ? "#dc2626"
-    : isHospital
-      ? "#15803d"
-      : "#2563eb";
-
-  const label = isAmbulance
-    ? "A"
-    : isHospital
-      ? "H"
-      : "P";
+  const marker = styles[type];
 
   return divIcon({
     className: "resqroute-map-marker",
-
     html: `
       <div style="
-        width: 36px;
-        height: 36px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: ${background};
+        background: ${marker.background};
         color: white;
         border: 3px solid white;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-        font-size: 13px;
-        font-weight: 800;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+        font-size: 17px;
+        font-weight: 900;
       ">
-        ${label}
+        ${marker.label}
       </div>
     `,
-
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
-    popupAnchor: [0, -18],
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+    popupAnchor: [0, -20],
   });
 }
 
@@ -222,6 +237,8 @@ export default function PuneMap({
   compact = false,
   selectedLocation = null,
   onLocationSelect,
+  nearestAmbulanceId = null,
+  nearestHospitalId = null,
 }: PuneMapProps) {
   const [selectedAmbulance, setSelectedAmbulance] =
     useState("");
@@ -250,6 +267,16 @@ export default function PuneMap({
 
   const pickupIcon = useMemo(
     () => createMarkerIcon("pickup"),
+    []
+  );
+
+  const nearestAmbulanceIcon = useMemo(
+    () => createMarkerIcon("nearest-ambulance"),
+    []
+  );
+
+  const nearestHospitalIcon = useMemo(
+    () => createMarkerIcon("nearest-hospital"),
     []
   );
 
@@ -663,6 +690,18 @@ export default function PuneMap({
           Hospital
         </span>
 
+        {nearestAmbulanceId && (
+          <span style={{ color: "#b45309", fontWeight: 700 }}>
+            ★ Nearest ambulance
+          </span>
+        )}
+
+        {nearestHospitalId && (
+          <span style={{ color: "#7c3aed", fontWeight: 700 }}>
+            ★ Nearest hospital
+          </span>
+        )}
+
         {onLocationSelect && (
           <span>
             <strong
@@ -720,59 +759,99 @@ export default function PuneMap({
           />
 
           {mappedAmbulances.map(
-            ({ item, position, key }) => (
-              <Marker
-                key={key}
-                position={position}
-                icon={ambulanceIcon}
-              >
-                <Popup>
-                  <strong>
-                    {getAmbulanceLabel(item)}
-                  </strong>
-                  <br />
-                  Type: {item.vehicle_type || "Not available"}
-                  <br />
-                  Status: {item.status || "Not available"}
-                  <br />
-                  Location: {item.address || "Recorded coordinates"}
-                  <br />
-                  <small>
-                    Stored demo coordinates — not live GPS.
-                  </small>
-                </Popup>
-              </Marker>
-            )
+            ({ item, position, key }) => {
+              const isNearest =
+                nearestAmbulanceId !== null &&
+                nearestAmbulanceId !== undefined &&
+                String(item.id) === String(nearestAmbulanceId);
+
+              return (
+                <Marker
+                  key={key}
+                  position={position}
+                  icon={
+                    isNearest
+                      ? nearestAmbulanceIcon
+                      : ambulanceIcon
+                  }
+                  zIndexOffset={isNearest ? 800 : 0}
+                >
+                  <Popup>
+                    <strong>
+                      {getAmbulanceLabel(item)}
+                    </strong>
+                    {isNearest && (
+                      <>
+                        <br />
+                        <strong style={{ color: "#b45309" }}>
+                          ★ Nearest available ambulance
+                        </strong>
+                      </>
+                    )}
+                    <br />
+                    Type: {item.vehicle_type || "Not available"}
+                    <br />
+                    Status: {item.status || "Not available"}
+                    <br />
+                    Location: {item.address || "Recorded coordinates"}
+                    <br />
+                    <small>
+                      Stored demo coordinates — not live GPS.
+                    </small>
+                  </Popup>
+                </Marker>
+              );
+            }
           )}
 
           {mappedHospitals.map(
-            ({ item, position, key }) => (
-              <Marker
-                key={key}
-                position={position}
-                icon={hospitalIcon}
-              >
-                <Popup>
-                  <strong>
-                    {getHospitalLabel(item)}
-                  </strong>
-                  <br />
-                  Address: {item.address || "Not available"}
-                  <br />
-                  Status:{" "}
-                  {item.is_active === undefined
-                    ? "Not available"
-                    : item.is_active
-                      ? "Active record"
-                      : "Inactive record"}
-                  <br />
-                  <small>
-                    Recorded hospital coordinates — not live
-                    capacity data.
-                  </small>
-                </Popup>
-              </Marker>
-            )
+            ({ item, position, key }) => {
+              const isNearest =
+                nearestHospitalId !== null &&
+                nearestHospitalId !== undefined &&
+                String(item.id) === String(nearestHospitalId);
+
+              return (
+                <Marker
+                  key={key}
+                  position={position}
+                  icon={
+                    isNearest
+                      ? nearestHospitalIcon
+                      : hospitalIcon
+                  }
+                  zIndexOffset={isNearest ? 800 : 0}
+                >
+                  <Popup>
+                    <strong>
+                      {getHospitalLabel(item)}
+                    </strong>
+                    {isNearest && (
+                      <>
+                        <br />
+                        <strong style={{ color: "#7c3aed" }}>
+                          ★ Nearest hospital record
+                        </strong>
+                      </>
+                    )}
+                    <br />
+                    Address: {item.address || "Not available"}
+                    <br />
+                    Status:{" "}
+                    {item.is_active === undefined
+                      ? "Not available"
+                      : item.is_active
+                        ? "Active record"
+                        : "Inactive record"}
+                    <br />
+                    <small>
+                      Recorded hospital coordinates — not live
+                      capacity data.
+                    </small>
+                  </Popup>
+                </Marker>
+              );
+            }
           )}
 
           {pickupPosition && (
