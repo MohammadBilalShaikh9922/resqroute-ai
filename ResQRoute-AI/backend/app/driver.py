@@ -1,4 +1,5 @@
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -18,9 +19,13 @@ class AcceptRequestPayload(BaseModel):
     ambulance_id: UUID
 
 
+class AssignmentStatusPayload(BaseModel):
+    status: Literal["en_route", "arrived", "completed"]
+
+
 @router.get("/requests")
 def get_driver_requests():
-    """List pending fictional emergency requests and available demo ambulances."""
+    """List pending fictional requests and available demo ambulances."""
 
     try:
         with get_connection() as connection:
@@ -89,7 +94,7 @@ def get_driver_requests():
 
 @router.get("/assignments")
 def get_driver_assignments():
-    """List active simulated assignments involving demo requests and vehicles."""
+    """List active simulated assignments."""
 
     try:
         with get_connection() as connection:
@@ -159,12 +164,7 @@ def accept_demo_request(
     request_id: UUID,
     payload: AcceptRequestPayload,
 ):
-    """
-    Atomically accepts a pending demo request using a selected demo ambulance.
-
-    This creates a simulated assignment only.
-    It does not contact emergency services or initiate a real journey.
-    """
+    """Accept a pending demo request using an available demo ambulance."""
 
     try:
         with get_connection() as connection:
@@ -252,9 +252,7 @@ def accept_demo_request(
                     SET status = 'assigned',
                         updated_at = NOW()
                     WHERE id = %s
-                    RETURNING
-                        id::text AS id,
-                        status
+                    RETURNING id::text AS id, status
                 """, (str(request_id),))
 
                 updated_request = dict(cursor.fetchone())
@@ -264,10 +262,7 @@ def accept_demo_request(
                     SET status = 'busy',
                         updated_at = NOW()
                     WHERE id = %s
-                    RETURNING
-                        id::text AS id,
-                        vehicle_code,
-                        status
+                    RETURNING id::text AS id, vehicle_code, status
                 """, (str(payload.ambulance_id),))
 
                 updated_ambulance = dict(cursor.fetchone())
@@ -291,6 +286,152 @@ def accept_demo_request(
             status_code=409,
             detail=(
                 "The simulated acceptance could not be completed. "
+                "The database transaction was rolled back."
+            ),
+        )
+
+
+@router.patch("/assignments/{assignment_id}/status")
+def update_assignment_status(
+    assignment_id: UUID,
+    payload: AssignmentStatusPayload,
+):
+    """
+    Advance a simulated assignment through its permitted lifecycle.
+
+    Completing an assignment marks its demo request completed and
+    releases its demo ambulance. No real-world action is performed.
+    """
+
+    allowed_transitions = {
+        "assigned": "en_route",
+        "en_route": "arrived",
+        "arrived": "completed",
+    }
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+
+                cursor.execute("""
+                    SELECT
+                        da.id,
+                        da.status AS assignment_status,
+                        da.emergency_request_id,
+                        da.ambulance_id,
+
+                        er.status AS request_status,
+                        er.is_demo AS request_is_demo,
+
+                        a.vehicle_code,
+                        a.status AS ambulance_status,
+                        a.is_demo AS ambulance_is_demo
+
+                    FROM dispatch_assignments da
+
+                    INNER JOIN emergency_requests er
+                        ON er.id = da.emergency_request_id
+
+                    INNER JOIN ambulances a
+                        ON a.id = da.ambulance_id
+
+                    WHERE da.id = %s
+                    FOR UPDATE OF da, er, a
+                """, (str(assignment_id),))
+
+                assignment = cursor.fetchone()
+
+                if not assignment:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Demonstration assignment not found.",
+                    )
+
+                if (
+                    not assignment["request_is_demo"]
+                    or not assignment["ambulance_is_demo"]
+                ):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Only demonstration assignments can be updated.",
+                    )
+
+                current_status = assignment["assignment_status"]
+                next_status = payload.status
+
+                expected_status = allowed_transitions.get(current_status)
+
+                if expected_status != next_status:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Invalid status transition. Current status is "
+                            f"'{current_status}'. The next permitted status "
+                            f"is '{expected_status}'."
+                        ),
+                    )
+
+                cursor.execute("""
+                    UPDATE dispatch_assignments
+                    SET status = %s
+                    WHERE id = %s
+                    RETURNING
+                        id::text AS assignment_id,
+                        status,
+                        assigned_at
+                """, (
+                    next_status,
+                    str(assignment_id),
+                ))
+
+                updated_assignment = dict(cursor.fetchone())
+
+                if next_status == "en_route":
+                    cursor.execute("""
+                        UPDATE emergency_requests
+                        SET status = 'en_route',
+                            updated_at = NOW()
+                        WHERE id = %s
+                    """, (str(assignment["emergency_request_id"]),))
+
+                elif next_status == "completed":
+                    cursor.execute("""
+                        UPDATE emergency_requests
+                        SET status = 'completed',
+                            updated_at = NOW()
+                        WHERE id = %s
+                    """, (str(assignment["emergency_request_id"]),))
+
+                    cursor.execute("""
+                        UPDATE ambulances
+                        SET status = 'available',
+                            updated_at = NOW()
+                        WHERE id = %s
+                    """, (str(assignment["ambulance_id"]),))
+
+                return {
+                    "success": True,
+                    "mode": "simulation",
+                    "message": (
+                        f"Simulated assignment status updated to "
+                        f"'{next_status}'."
+                    ),
+                    "assignment": updated_assignment,
+                    "previous_status": current_status,
+                    "new_status": next_status,
+                    "ambulance_released": next_status == "completed",
+                    "dispatch_triggered": False,
+                    "real_world_action": False,
+                }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The simulated assignment update could not be completed. "
                 "The database transaction was rolled back."
             ),
         )
