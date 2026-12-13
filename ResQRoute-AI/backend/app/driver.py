@@ -95,7 +95,7 @@ def get_driver_requests(driver: dict = Depends(get_current_driver)):
 
 @router.get("/assignments")
 def get_driver_assignments(driver: dict = Depends(get_current_driver)):
-    """List active simulated assignments."""
+    """List active simulated assignments belonging to this driver."""
 
     try:
         with get_connection() as connection:
@@ -103,6 +103,7 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                 cursor.execute("""
                     SELECT
                         da.id::text AS assignment_id,
+                        da.driver_id::text AS driver_id,
                         da.emergency_request_id::text AS request_id,
                         da.ambulance_id::text AS ambulance_id,
                         da.status AS assignment_status,
@@ -127,17 +128,18 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                     INNER JOIN ambulances a
                         ON a.id = da.ambulance_id
 
-                    WHERE da.status IN (
-                        'assigned',
-                        'en_route',
-                        'arrived'
-                    )
-                    AND er.is_demo = TRUE
-                    AND a.is_demo = TRUE
+                    WHERE da.driver_id = %s
+                      AND da.status IN (
+                          'assigned',
+                          'en_route',
+                          'arrived'
+                      )
+                      AND er.is_demo = TRUE
+                      AND a.is_demo = TRUE
 
                     ORDER BY da.assigned_at DESC
                     LIMIT 100
-                """)
+                """, (driver["id"],))
 
                 assignments = [
                     dict(row) for row in cursor.fetchall()
@@ -148,7 +150,8 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                     "assignments": assignments,
                     "dispatch_triggered": False,
                     "message": (
-                        "These are active simulated assignments. "
+                        "These are active simulated assignments "
+                        "belonging to the logged-in driver. "
                         "No real dispatch or vehicle movement is performed."
                     ),
                 }
@@ -171,6 +174,49 @@ def accept_demo_request(
     try:
         with get_connection() as connection:
             with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+
+                # Lock the driver row to prevent concurrent acceptance
+                # of multiple active assignments by the same driver.
+                cursor.execute("""
+                    SELECT id
+                    FROM public.drivers
+                    WHERE id = %s
+                      AND is_active = TRUE
+                    FOR UPDATE
+                """, (driver["id"],))
+
+                locked_driver = cursor.fetchone()
+
+                if not locked_driver:
+                    raise HTTPException(
+                        status_code=401,
+                        detail="Driver account is inactive or unavailable.",
+                    )
+
+                # Check whether this driver already has active work.
+                cursor.execute("""
+                    SELECT id::text AS assignment_id
+                    FROM dispatch_assignments
+                    WHERE driver_id = %s
+                      AND status IN (
+                          'assigned',
+                          'en_route',
+                          'arrived'
+                      )
+                    LIMIT 1
+                """, (driver["id"],))
+
+                existing_assignment = cursor.fetchone()
+
+                if existing_assignment:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "You already have an active demonstration "
+                            "assignment. Complete it before accepting "
+                            "another request."
+                        ),
+                    )
 
                 cursor.execute("""
                     SELECT
@@ -233,18 +279,21 @@ def accept_demo_request(
                     INSERT INTO dispatch_assignments (
                         emergency_request_id,
                         ambulance_id,
+                        driver_id,
                         status
                     )
-                    VALUES (%s, %s, 'assigned')
+                    VALUES (%s, %s, %s, 'assigned')
                     RETURNING
                         id::text AS id,
                         emergency_request_id::text AS emergency_request_id,
                         ambulance_id::text AS ambulance_id,
+                        driver_id::text AS driver_id,
                         status,
                         assigned_at
                 """, (
                     str(request_id),
                     str(payload.ambulance_id),
+                    driver["id"],
                 ))
 
                 assignment = dict(cursor.fetchone())
@@ -319,6 +368,7 @@ def update_assignment_status(
                 cursor.execute("""
                     SELECT
                         da.id,
+                        da.driver_id,
                         da.status AS assignment_status,
                         da.emergency_request_id,
                         da.ambulance_id,
@@ -339,15 +389,22 @@ def update_assignment_status(
                         ON a.id = da.ambulance_id
 
                     WHERE da.id = %s
+                      AND da.driver_id = %s
                     FOR UPDATE OF da, er, a
-                """, (str(assignment_id),))
+                """, (
+                    str(assignment_id),
+                    driver["id"],
+                ))
 
                 assignment = cursor.fetchone()
 
                 if not assignment:
                     raise HTTPException(
                         status_code=404,
-                        detail="Demonstration assignment not found.",
+                        detail=(
+                            "Assignment not found or it does not "
+                            "belong to this driver."
+                        ),
                     )
 
                 if (
