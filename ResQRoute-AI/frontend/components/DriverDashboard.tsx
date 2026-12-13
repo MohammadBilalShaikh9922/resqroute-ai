@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Ambulance,
   AlertTriangle,
@@ -17,6 +17,9 @@ import {
   LogOut,
   User,
   LockKeyhole,
+  LocateFixed,
+  Radio,
+  Square,
 } from "lucide-react";
 
 import {
@@ -24,6 +27,7 @@ import {
   getDriverRequests,
   getDriverAssignments,
   updateDriverAssignmentStatus,
+  updateDriverGPSLocation,
   loginDriver,
   getCurrentDriver,
   logoutDriver,
@@ -39,6 +43,11 @@ type AcceptanceResult = {
   requestId: string;
   message: string;
   vehicleCode: string;
+};
+
+type GPSPosition = {
+  latitude: number;
+  longitude: number;
 };
 
 const priorityColor: Record<string, string> = {
@@ -84,6 +93,34 @@ export default function DriverDashboard() {
   const [statusSuccess, setStatusSuccess] = useState("");
   const [success, setSuccess] = useState<AcceptanceResult | null>(null);
 
+  // GPS tracking state.
+  const [gpsTracking, setGpsTracking] = useState(false);
+  const [gpsStarting, setGpsStarting] = useState(false);
+  const [gpsError, setGpsError] = useState("");
+  const [gpsPosition, setGpsPosition] = useState<GPSPosition | null>(null);
+  const [gpsLastUpdated, setGpsLastUpdated] = useState("");
+
+  const gpsWatchId = useRef<number | null>(null);
+  const gpsSending = useRef(false);
+  const gpsLastSentAt = useRef(0);
+
+  const stopGPSTracking = useCallback(() => {
+    if (
+      gpsWatchId.current !== null &&
+      typeof navigator !== "undefined" &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(gpsWatchId.current);
+    }
+
+    gpsWatchId.current = null;
+    gpsSending.current = false;
+    gpsLastSentAt.current = 0;
+
+    setGpsTracking(false);
+    setGpsStarting(false);
+  }, []);
+
   const loadDashboard = useCallback(async (showLoader = true) => {
     if (showLoader) {
       setLoading(true);
@@ -123,6 +160,11 @@ export default function DriverDashboard() {
 
         return next;
       });
+
+      // Stop GPS if the driver no longer has an active assignment.
+      if (assignmentResult.assignments.length === 0) {
+        stopGPSTracking();
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -133,6 +175,19 @@ export default function DriverDashboard() {
       setLoading(false);
       setRefreshing(false);
     }
+  }, [stopGPSTracking]);
+
+  // Clear the browser GPS watcher when the component is removed.
+  useEffect(() => {
+    return () => {
+      if (
+        gpsWatchId.current !== null &&
+        typeof navigator !== "undefined" &&
+        navigator.geolocation
+      ) {
+        navigator.geolocation.clearWatch(gpsWatchId.current);
+      }
+    };
   }, []);
 
   // Validate an existing session before showing the dashboard.
@@ -158,7 +213,9 @@ export default function DriverDashboard() {
       } catch {
         if (!cancelled) {
           setDriver(null);
-          setAuthError("Your driver session is invalid or has expired. Please log in again.");
+          setAuthError(
+            "Your driver session is invalid or has expired. Please log in again."
+          );
           setLoading(false);
         }
       } finally {
@@ -210,6 +267,8 @@ export default function DriverDashboard() {
   };
 
   const handleLogout = async () => {
+    stopGPSTracking();
+
     setLogoutLoading(true);
     setError("");
     setSuccess(null);
@@ -226,9 +285,120 @@ export default function DriverDashboard() {
       setAmbulances([]);
       setAssignments([]);
       setSelectedAmbulances({});
+      setGpsPosition(null);
+      setGpsLastUpdated("");
+      setGpsError("");
       setLoading(false);
       setLogoutLoading(false);
       setAuthError("You have been logged out.");
+    }
+  };
+
+  // Start browser-based GPS tracking for the active simulated assignment.
+  const startGPSTracking = () => {
+    if (gpsWatchId.current !== null) {
+      return;
+    }
+
+    if (assignments.length === 0) {
+      setGpsError("Accept a demonstration request before starting GPS tracking.");
+      return;
+    }
+
+    if (
+      typeof window === "undefined" ||
+      !("geolocation" in navigator)
+    ) {
+      setGpsError(
+        "Geolocation is not supported by this browser. Try a supported browser."
+      );
+      return;
+    }
+
+    if (!window.isSecureContext) {
+      setGpsError(
+        "Location tracking requires a secure HTTPS connection."
+      );
+      return;
+    }
+
+    setGpsError("");
+    setGpsPosition(null);
+    setGpsLastUpdated("");
+    setGpsStarting(true);
+
+    try {
+      const watchId = navigator.geolocation.watchPosition(
+        async (position) => {
+          const latitude = position.coords.latitude;
+          const longitude = position.coords.longitude;
+
+          setGpsPosition({ latitude, longitude });
+
+          // Send at most one update every five seconds.
+          const now = Date.now();
+
+          if (
+            now - gpsLastSentAt.current < 5000 ||
+            gpsSending.current
+          ) {
+            return;
+          }
+
+          gpsSending.current = true;
+          gpsLastSentAt.current = now;
+
+          try {
+            await updateDriverGPSLocation({
+              latitude,
+              longitude,
+            });
+
+            setGpsLastUpdated(new Date().toLocaleTimeString("en-IN"));
+            setGpsError("");
+          } catch (err) {
+            setGpsError(
+              err instanceof Error
+                ? err.message
+                : "Could not send the GPS update to the server."
+            );
+          } finally {
+            gpsSending.current = false;
+          }
+        },
+        (positionError) => {
+          let message = "Unable to retrieve your device location.";
+
+          if (positionError.code === positionError.PERMISSION_DENIED) {
+            message =
+              "Location permission was denied. Allow location access in your browser settings and try again.";
+          } else if (
+            positionError.code === positionError.POSITION_UNAVAILABLE
+          ) {
+            message =
+              "Your device location is currently unavailable. Check your device location settings.";
+          } else if (positionError.code === positionError.TIMEOUT) {
+            message =
+              "The location request timed out. Please try again.";
+          }
+
+          setGpsError(message);
+          stopGPSTracking();
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 5000,
+          timeout: 15000,
+        }
+      );
+
+      gpsWatchId.current = watchId;
+      setGpsTracking(true);
+      setGpsStarting(false);
+    } catch {
+      setGpsStarting(false);
+      setGpsTracking(false);
+      setGpsError("Could not start browser location tracking.");
     }
   };
 
@@ -299,6 +469,7 @@ export default function DriverDashboard() {
       );
 
       setStatusSuccess(result.message);
+
       await loadDashboard(false);
     } catch (err) {
       setError(
@@ -702,6 +873,93 @@ export default function DriverDashboard() {
                         Vehicle status: {assignment.ambulance_status}
                       </span>
                     </div>
+                  </div>
+
+                  {/* DRIVER GPS TRACKING */}
+                  <div style={styles.gpsPanel}>
+                    <div style={styles.gpsHeading}>
+                      <LocateFixed size={18} />
+                      Device GPS Tracking
+                    </div>
+
+                    <p style={styles.gpsDescription}>
+                      Share this device's location with the demonstration
+                      backend while this dashboard remains active.
+                    </p>
+
+                    <div style={styles.gpsStatus}>
+                      <span
+                        style={{
+                          ...styles.gpsIndicator,
+                          background: gpsTracking ? "#16a34a" : "#94a3b8",
+                        }}
+                      />
+                      <strong>
+                        {gpsTracking ? "GPS tracking active" : "GPS tracking stopped"}
+                      </strong>
+                    </div>
+
+                    {gpsPosition && (
+                      <div style={styles.gpsCoordinates}>
+                        <span>
+                          Latitude: {gpsPosition.latitude.toFixed(6)}
+                        </span>
+                        <span>
+                          Longitude: {gpsPosition.longitude.toFixed(6)}
+                        </span>
+                      </div>
+                    )}
+
+                    {gpsLastUpdated && (
+                      <p style={styles.gpsTimestamp}>
+                        Last server update: {gpsLastUpdated}
+                      </p>
+                    )}
+
+                    {gpsError && (
+                      <div role="alert" style={styles.gpsError}>
+                        <AlertTriangle size={15} />
+                        <span>{gpsError}</span>
+                      </div>
+                    )}
+
+                    {!gpsTracking ? (
+                      <button
+                        type="button"
+                        onClick={startGPSTracking}
+                        disabled={gpsStarting || assignments.length === 0}
+                        style={{
+                          ...styles.gpsStartButton,
+                          opacity: gpsStarting || assignments.length === 0 ? 0.6 : 1,
+                        }}
+                      >
+                        {gpsStarting ? (
+                          <>
+                            <RefreshCw size={16} />
+                            Starting GPS...
+                          </>
+                        ) : (
+                          <>
+                            <Radio size={16} />
+                            Start GPS Tracking
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={stopGPSTracking}
+                        style={styles.gpsStopButton}
+                      >
+                        <Square size={15} />
+                        Stop GPS Tracking
+                      </button>
+                    )}
+
+                    <p style={styles.gpsDisclaimer}>
+                      Simulation only. Location accuracy depends on your
+                      device and browser. Background tracking is not guaranteed.
+                    </p>
                   </div>
 
                   {action && (
@@ -1282,6 +1540,106 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "12px",
     marginTop: "9px",
     overflowWrap: "anywhere",
+  },
+  gpsPanel: {
+    background: "#f8fafc",
+    border: "1px solid #cbd5e1",
+    borderRadius: "9px",
+    padding: "14px",
+    marginTop: "15px",
+    minWidth: 0,
+  },
+  gpsHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    color: "#1d4ed8",
+    fontSize: "13px",
+    fontWeight: 800,
+  },
+  gpsDescription: {
+    color: "#64748b",
+    fontSize: "11px",
+    lineHeight: 1.5,
+    margin: "9px 0",
+  },
+  gpsStatus: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    color: "#334155",
+    fontSize: "12px",
+    margin: "10px 0",
+  },
+  gpsIndicator: {
+    width: "9px",
+    height: "9px",
+    borderRadius: "50%",
+    flexShrink: 0,
+  },
+  gpsCoordinates: {
+    display: "grid",
+    gap: "5px",
+    color: "#334155",
+    fontSize: "11px",
+    overflowWrap: "anywhere",
+    marginTop: "10px",
+  },
+  gpsTimestamp: {
+    color: "#64748b",
+    fontSize: "10px",
+    marginTop: "8px",
+  },
+  gpsError: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "7px",
+    background: "#fef2f2",
+    border: "1px solid #fecaca",
+    color: "#b91c1c",
+    borderRadius: "7px",
+    padding: "9px",
+    fontSize: "11px",
+    lineHeight: 1.5,
+    marginTop: "10px",
+  },
+  gpsStartButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    border: "none",
+    borderRadius: "8px",
+    padding: "11px",
+    marginTop: "12px",
+    background: "#15803d",
+    color: "#ffffff",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontSize: "12px",
+  },
+  gpsStopButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    border: "none",
+    borderRadius: "8px",
+    padding: "11px",
+    marginTop: "12px",
+    background: "#dc2626",
+    color: "#ffffff",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontSize: "12px",
+  },
+  gpsDisclaimer: {
+    color: "#94a3b8",
+    fontSize: "10px",
+    lineHeight: 1.5,
+    marginTop: "10px",
   },
   statusButton: {
     display: "flex",
