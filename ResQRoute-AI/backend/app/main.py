@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 from .db import fetch_all, fetch_one, execute_returning
 from .tracking import router as tracking_router
+from .driver import router as driver_router
 
 app = FastAPI(
     title="ResQRoute AI API",
@@ -21,7 +22,7 @@ app = FastAPI(
 # Register tracking routes exactly once.
 app.include_router(tracking_router)
 
-
+app.include_router(driver_router)
 # --------------------------------------------------
 # 1. CORS
 # --------------------------------------------------
