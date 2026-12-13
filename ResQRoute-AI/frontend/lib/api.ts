@@ -879,26 +879,23 @@ export const adminDisableDriver = async (
 };
 
 
-// --------------------------------------------------
+
+ // --------------------------------------------------
 // 20. ADMIN LIVE GPS LOCATIONS API
 // --------------------------------------------------
 
 export type AdminGPSLocation = {
   ambulance_id: string;
-  vehicle_code?: string;
+  vehicle_code: string;
+  vehicle_type: string;
+  status: string;
   latitude: number;
   longitude: number;
   recorded_at: string;
-  assignment_id?: string | null;
-  driver_id?: string | null;
-  status?: string;
+  last_used_at: string | null;
 };
 
-export type AdminGPSLocationsResponse = {
-  locations: AdminGPSLocation[];
-  total?: number;
-  [key: string]: unknown;
-};
+export type AdminGPSLocationsResponse = AdminGPSLocation[];
 
 export const getAdminGPSLocations = async (
   adminPassword: string
@@ -911,12 +908,16 @@ export const getAdminGPSLocations = async (
     cache: "no-store",
   });
 
-  const result = await response.json().catch(() => ({}));
+  const result = await response.json().catch(() => null);
 
   if (!response.ok) {
     throw new Error(
       result?.detail || "Could not load ambulance GPS locations."
     );
+  }
+
+  if (!Array.isArray(result)) {
+    throw new Error("The GPS endpoint returned an unexpected response.");
   }
 
   return result as AdminGPSLocationsResponse;
