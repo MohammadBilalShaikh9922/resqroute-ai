@@ -21,18 +21,30 @@ router = APIRouter(
 )
 
 TOKEN_LIFETIME_SECONDS = 12 * 60 * 60
-PBKDF2_ITERATIONS = 310_000
 
 
 class DriverLoginPayload(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=1, max_length=200)
+    username: str = Field(min_length=3, max_length=50)
 
 
 class DriverCreatePayload(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
+    username: str = Field(min_length=3, max_length=50)
     full_name: str = Field(min_length=2, max_length=120)
-    password: str = Field(min_length=10, max_length=200)
+
+
+def _normalize_username(username: str) -> str:
+    username = username.strip().lower()
+
+    if not re.fullmatch(r"[a-z0-9._-]{3,50}", username):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Username must contain 3-50 characters: "
+                "letters, numbers, dots, underscores or hyphens."
+            ),
+        )
+
+    return username
 
 
 def _b64encode(value: bytes) -> str:
@@ -57,58 +69,16 @@ def _token_secret() -> bytes:
     return secret.encode("utf-8")
 
 
-def _hash_password(password: str) -> str:
-    salt = secrets.token_bytes(16)
-
-    derived = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        salt,
-        PBKDF2_ITERATIONS,
-    )
-
-    return (
-        f"pbkdf2_sha256${PBKDF2_ITERATIONS}"
-        f"${_b64encode(salt)}"
-        f"${_b64encode(derived)}"
-    )
-
-
-def _verify_password(password: str, stored_hash: str) -> bool:
-    try:
-        algorithm, iterations, salt_text, digest_text = (
-            stored_hash.split("$", 3)
-        )
-
-        if algorithm != "pbkdf2_sha256":
-            return False
-
-        actual = hashlib.pbkdf2_hmac(
-            "sha256",
-            password.encode("utf-8"),
-            _b64decode(salt_text),
-            int(iterations),
-        )
-
-        return hmac.compare_digest(
-            actual,
-            _b64decode(digest_text),
-        )
-
-    except (ValueError, TypeError):
-        return False
-
-
 def _create_token(
     driver_id: str,
-    email: str,
+    username: str,
     token_version: int,
 ) -> str:
     now = int(time.time())
 
     payload = {
         "sub": driver_id,
-        "email": email,
+        "username": username,
         "ver": token_version,
         "iat": now,
         "exp": now + TOKEN_LIFETIME_SECONDS,
@@ -196,6 +166,7 @@ def get_current_driver(
         """
         SELECT
             id::text AS id,
+            username,
             email,
             full_name,
             is_active,
@@ -237,9 +208,7 @@ def _verify_admin_secret(
     if len(configured) < 32:
         raise HTTPException(
             status_code=503,
-            detail=(
-                "Driver account administration is not configured."
-            ),
+            detail="Driver account administration is not configured.",
         )
 
     if (
@@ -257,43 +226,26 @@ def _verify_admin_secret(
 
 @router.post("/login")
 def driver_login(payload: DriverLoginPayload):
-    email = payload.email.strip().lower()
-
-    if not re.fullmatch(
-        r"[^@\s]+@[^@\s]+\.[^@\s]+",
-        email,
-    ):
-        raise HTTPException(
-            status_code=422,
-            detail="Enter a valid email address.",
-        )
+    username = _normalize_username(payload.username)
 
     driver = fetch_one(
         """
         SELECT
             id::text AS id,
-            email,
+            username,
             full_name,
-            password_hash,
             is_active,
             token_version
         FROM public.drivers
-        WHERE email = %s
+        WHERE LOWER(username) = %s
         """,
-        (email,),
+        (username,),
     )
 
-    # Use the same error for unknown email and incorrect password.
-    if (
-        not driver
-        or not _verify_password(
-            payload.password,
-            driver["password_hash"],
-        )
-    ):
+    if not driver:
         raise HTTPException(
             status_code=401,
-            detail="Incorrect email or password.",
+            detail="Username not found or not authorized.",
         )
 
     if not driver["is_active"]:
@@ -304,7 +256,7 @@ def driver_login(payload: DriverLoginPayload):
 
     token = _create_token(
         driver["id"],
-        driver["email"],
+        driver["username"],
         int(driver["token_version"]),
     )
 
@@ -312,11 +264,16 @@ def driver_login(payload: DriverLoginPayload):
         "access_token": token,
         "token_type": "bearer",
         "expires_in": TOKEN_LIFETIME_SECONDS,
+        "mode": "demo_username_only",
         "driver": {
             "id": driver["id"],
-            "email": driver["email"],
+            "username": driver["username"],
             "full_name": driver["full_name"],
         },
+        "security_notice": (
+            "Username-only access is for prototype demonstrations "
+            "and is not secure real-world driver authentication."
+        ),
     }
 
 
@@ -327,7 +284,7 @@ def current_driver(
     return {
         "driver": {
             "id": driver["id"],
-            "email": driver["email"],
+            "username": driver["username"],
             "full_name": driver["full_name"],
         }
     }
@@ -364,40 +321,36 @@ def create_driver_account(
 ):
     _verify_admin_secret(admin_secret)
 
-    email = payload.email.strip().lower()
+    username = _normalize_username(payload.username)
+    full_name = payload.full_name.strip()
 
-    if not re.fullmatch(
-        r"[^@\s]+@[^@\s]+\.[^@\s]+",
-        email,
-    ):
+    if len(full_name) < 2:
         raise HTTPException(
             status_code=422,
-            detail="Enter a valid email address.",
+            detail="Enter a valid driver name.",
         )
-
-    password_hash = _hash_password(payload.password)
 
     try:
         created = execute_returning(
             """
             INSERT INTO public.drivers (
+                username,
                 email,
                 full_name,
                 password_hash,
                 is_active
             )
-            VALUES (%s, %s, %s, TRUE)
+            VALUES (%s, NULL, %s, NULL, TRUE)
             RETURNING
                 id::text AS id,
-                email,
+                username,
                 full_name,
                 is_active,
                 created_at
             """,
             (
-                email,
-                payload.full_name.strip(),
-                password_hash,
+                username,
+                full_name,
             ),
         )
 
@@ -413,10 +366,7 @@ def create_driver_account(
         ):
             raise HTTPException(
                 status_code=409,
-                detail=(
-                    "A driver account with this email "
-                    "already exists."
-                ),
+                detail="A driver with this username already exists.",
             )
 
         raise HTTPException(
@@ -440,11 +390,12 @@ def disable_driver_account(
         UPDATE public.drivers
         SET
             is_active = FALSE,
+            token_version = token_version + 1,
             updated_at = NOW()
         WHERE id = %s
         RETURNING
             id::text AS id,
-            email,
+            username,
             full_name,
             is_active
         """,
