@@ -3,8 +3,38 @@ const API_BASE = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
+const DRIVER_TOKEN_KEY = "resqroute_driver_token";
+
 // --------------------------------------------------
-// 1. CORE TYPES
+// 1. DRIVER AUTHENTICATION TYPES
+// --------------------------------------------------
+
+export type DriverLoginResponse = {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  mode: string;
+  driver: {
+    id: string;
+    username: string;
+    full_name: string;
+  };
+  security_notice?: string;
+};
+
+export type CurrentDriver = {
+  id: string;
+  username: string;
+  full_name: string;
+};
+
+export type DriverLogoutResponse = {
+  message?: string;
+  [key: string]: unknown;
+};
+
+// --------------------------------------------------
+// 2. CORE TYPES
 // --------------------------------------------------
 
 export type Metrics = {
@@ -99,7 +129,7 @@ export type HospitalUpdatePayload = Partial<HospitalCreatePayload> & {
 };
 
 // --------------------------------------------------
-// 2. MATCHING SCORE TYPES
+// 3. MATCHING SCORE TYPES
 // --------------------------------------------------
 
 export type ScoreBreakdown = {
@@ -157,7 +187,7 @@ export type MatchingWeights = {
 };
 
 // --------------------------------------------------
-// 3. EMERGENCY MATCHING RESULT
+// 4. EMERGENCY MATCHING RESULT
 // --------------------------------------------------
 
 export type EmergencyMatchingResult = {
@@ -196,7 +226,7 @@ export type EmergencyMatchingResult = {
 };
 
 // --------------------------------------------------
-// 4. DRIVER DASHBOARD TYPES
+// 5. DRIVER DASHBOARD TYPES
 // --------------------------------------------------
 
 export type DriverAvailableAmbulance = {
@@ -253,7 +283,6 @@ export type DriverAcceptResponse = {
   real_world_action: false;
 };
 
-// Active simulated assignment displayed on Driver Dashboard.
 export type DriverAssignment = {
   assignment_id: string;
   request_id: string;
@@ -279,7 +308,7 @@ export type DriverAssignmentsResponse = {
 };
 
 // --------------------------------------------------
-// 5. ASSIGNMENT LIFECYCLE TYPES
+// 6. ASSIGNMENT LIFECYCLE TYPES
 // --------------------------------------------------
 
 export type DriverAssignmentStatus =
@@ -304,7 +333,7 @@ export type DriverAssignmentStatusResponse = {
 };
 
 // --------------------------------------------------
-// 6. COMMON API RESPONSE TYPES
+// 7. COMMON API RESPONSE TYPES
 // --------------------------------------------------
 
 export type AmbulanceMutationResponse = {
@@ -325,19 +354,59 @@ export type EmergencyRequestMutationResponse = {
 };
 
 // --------------------------------------------------
-// 7. COMMON API REQUEST FUNCTION
+// 8. DRIVER SESSION HELPERS
+// --------------------------------------------------
+
+export const getDriverToken = (): string | null => {
+  if (typeof window === "undefined") return null;
+
+  return sessionStorage.getItem(DRIVER_TOKEN_KEY);
+};
+
+const saveDriverToken = (token: string) => {
+  if (typeof window !== "undefined") {
+    sessionStorage.setItem(DRIVER_TOKEN_KEY, token);
+  }
+};
+
+export const clearDriverToken = () => {
+  if (typeof window !== "undefined") {
+    sessionStorage.removeItem(DRIVER_TOKEN_KEY);
+  }
+};
+
+export const isDriverLoggedIn = (): boolean => {
+  return Boolean(getDriverToken());
+};
+
+// --------------------------------------------------
+// 9. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
   path: string,
-  options?: RequestInit
+  options?: RequestInit,
+  authenticated = false
 ): Promise<T> {
+  const headers = new Headers(options?.headers);
+
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  if (authenticated) {
+    const token = getDriverToken();
+
+    if (!token) {
+      throw new Error("Please log in as a driver first.");
+    }
+
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options?.headers || {}),
-    },
+    headers,
     cache: "no-store",
   });
 
@@ -348,6 +417,10 @@ async function request<T>(
       body?.detail ||
       body?.message ||
       `API request failed (${response.status})`;
+
+    if (authenticated && response.status === 401) {
+      clearDriverToken();
+    }
 
     throw new Error(
       typeof message === "string"
@@ -364,7 +437,50 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 8. HEALTH AND DASHBOARD
+// 10. DRIVER AUTHENTICATION API
+// --------------------------------------------------
+
+export const loginDriver = async (
+  username: string
+): Promise<DriverLoginResponse> => {
+  const result = await request<DriverLoginResponse>(
+    "/api/v1/driver-auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        username: username.trim(),
+      }),
+    }
+  );
+
+  saveDriverToken(result.access_token);
+
+  return result;
+};
+
+export const getCurrentDriver = () =>
+  request<CurrentDriver>(
+    "/api/v1/driver-auth/me",
+    undefined,
+    true
+  );
+
+export const logoutDriver = async (): Promise<DriverLogoutResponse> => {
+  try {
+    return await request<DriverLogoutResponse>(
+      "/api/v1/driver-auth/logout",
+      {
+        method: "POST",
+      },
+      true
+    );
+  } finally {
+    clearDriverToken();
+  }
+};
+
+// --------------------------------------------------
+// 11. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -383,7 +499,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 9. AMBULANCE MANAGEMENT
+// 12. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -440,7 +556,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 10. HOSPITAL MANAGEMENT
+// 13. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -482,7 +598,7 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 11. EMERGENCY REQUEST MANAGEMENT
+// 14. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export type EmergencyRequestCreatePayload = {
@@ -523,7 +639,6 @@ export const updateRequest = (
     }
   );
 
-// Delete a fictional demonstration emergency request only.
 export const deleteRequest = (requestId: string) =>
   request<{
     message: string;
@@ -541,7 +656,7 @@ export const deleteRequest = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 12. SMART AMBULANCE AND HOSPITAL MATCHING
+// 15. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
@@ -550,14 +665,22 @@ export const getEmergencyMatching = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 13. DRIVER DASHBOARD API
+// 16. DRIVER DASHBOARD API
 // --------------------------------------------------
 
 export const getDriverRequests = () =>
-  request<DriverRequestsResponse>("/api/v1/driver/requests");
+  request<DriverRequestsResponse>(
+    "/api/v1/driver/requests",
+    undefined,
+    true
+  );
 
 export const getDriverAssignments = () =>
-  request<DriverAssignmentsResponse>("/api/v1/driver/assignments");
+  request<DriverAssignmentsResponse>(
+    "/api/v1/driver/assignments",
+    undefined,
+    true
+  );
 
 export const acceptDriverRequest = (
   requestId: string,
@@ -570,11 +693,12 @@ export const acceptDriverRequest = (
       body: JSON.stringify({
         ambulance_id: ambulanceId,
       }),
-    }
+    },
+    true
   );
 
 // --------------------------------------------------
-// 14. DRIVER ASSIGNMENT STATUS UPDATE
+// 17. DRIVER ASSIGNMENT STATUS UPDATE
 // --------------------------------------------------
 
 export const updateDriverAssignmentStatus = (
@@ -586,5 +710,6 @@ export const updateDriverAssignmentStatus = (
     {
       method: "PATCH",
       body: JSON.stringify({ status }),
-    }
+    },
+    true
   );
