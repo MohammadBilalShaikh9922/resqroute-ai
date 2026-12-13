@@ -2,11 +2,12 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from psycopg2.extras import RealDictCursor
 
 from .db import get_connection
+from .auth import get_current_driver
 
 
 router = APIRouter(
@@ -24,7 +25,7 @@ class AssignmentStatusPayload(BaseModel):
 
 
 @router.get("/requests")
-def get_driver_requests():
+def get_driver_requests(driver: dict = Depends(get_current_driver)):
     """List pending fictional requests and available demo ambulances."""
 
     try:
@@ -93,7 +94,7 @@ def get_driver_requests():
 
 
 @router.get("/assignments")
-def get_driver_assignments():
+def get_driver_assignments(driver: dict = Depends(get_current_driver)):
     """List active simulated assignments."""
 
     try:
@@ -163,6 +164,7 @@ def get_driver_assignments():
 def accept_demo_request(
     request_id: UUID,
     payload: AcceptRequestPayload,
+    driver: dict = Depends(get_current_driver),
 ):
     """Accept a pending demo request using an available demo ambulance."""
 
@@ -295,6 +297,7 @@ def accept_demo_request(
 def update_assignment_status(
     assignment_id: UUID,
     payload: AssignmentStatusPayload,
+    driver: dict = Depends(get_current_driver),
 ):
     """
     Advance a simulated assignment through its permitted lifecycle.
