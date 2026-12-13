@@ -209,7 +209,65 @@ export type EmergencyMatchingResult = {
 };
 
 // --------------------------------------------------
-// 4. COMMON API RESPONSE TYPES
+// 4. DRIVER DASHBOARD TYPES
+// --------------------------------------------------
+
+export type DriverAvailableAmbulance = {
+  id: string;
+  vehicle_code: string;
+  operator_name: string;
+  vehicle_type: string;
+  status: AmbulanceStatus;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+export type DriverEmergencyRequest = {
+  id: string;
+  caller_name: string;
+  pickup_address: string;
+  emergency_type: string;
+  priority: string;
+  status: string;
+  created_at: string;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+export type DriverRequestsResponse = {
+  mode: "simulation" | string;
+  requests: DriverEmergencyRequest[];
+  available_ambulances: DriverAvailableAmbulance[];
+  dispatch_triggered: false;
+  message: string;
+};
+
+export type DriverAcceptResponse = {
+  success: boolean;
+  mode: "simulation" | string;
+  message: string;
+  assignment: {
+    id: string;
+    emergency_request_id: string;
+    ambulance_id: string;
+    status: string;
+    assigned_at: string;
+  };
+  request: {
+    id: string;
+    status: string;
+  };
+  ambulance: {
+    id: string;
+    vehicle_code: string;
+    status: string;
+  };
+  dispatch_triggered: false;
+  real_world_action: false;
+};
+
+// --------------------------------------------------
+// 5. COMMON API RESPONSE TYPES
 // --------------------------------------------------
 
 export type AmbulanceMutationResponse = {
@@ -230,7 +288,7 @@ export type EmergencyRequestMutationResponse = {
 };
 
 // --------------------------------------------------
-// 5. COMMON API REQUEST FUNCTION
+// 6. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -269,7 +327,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 6. HEALTH AND DASHBOARD
+// 7. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -288,7 +346,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 7. AMBULANCE MANAGEMENT
+// 8. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -345,7 +403,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 8. HOSPITAL MANAGEMENT
+// 9. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -387,7 +445,7 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 9. EMERGENCY REQUEST MANAGEMENT
+// 10. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export type EmergencyRequestCreatePayload = {
@@ -446,10 +504,31 @@ export const deleteRequest = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 10. SMART AMBULANCE AND HOSPITAL MATCHING
+// 11. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
   request<EmergencyMatchingResult>(
     `/api/v1/emergency-requests/${encodeURIComponent(requestId)}/matching`
+  );
+
+// --------------------------------------------------
+// 12. DRIVER DASHBOARD API
+// --------------------------------------------------
+
+export const getDriverRequests = () =>
+  request<DriverRequestsResponse>("/api/v1/driver/requests");
+
+export const acceptDriverRequest = (
+  requestId: string,
+  ambulanceId: string
+) =>
+  request<DriverAcceptResponse>(
+    `/api/v1/driver/requests/${encodeURIComponent(requestId)}/accept`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        ambulance_id: ambulanceId,
+      }),
+    }
   );
