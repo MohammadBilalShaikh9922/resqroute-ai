@@ -1,13 +1,15 @@
 
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { divIcon, type LatLngExpression } from "leaflet";
 import {
   MapContainer,
   Marker,
   Popup,
   TileLayer,
+  Polyline,
+  useMap,
 } from "react-leaflet";
 
 type MapRecord = {
@@ -30,9 +32,21 @@ type PuneMapProps = {
   compact?: boolean;
 };
 
+type MappedRecord = {
+  item: MapRecord;
+  position: [number, number];
+  key: string;
+};
+
+type RouteResult = {
+  coordinates: [number, number][];
+  distanceKm: number;
+  durationMinutes: number;
+};
+
 const PUNE_CENTER: LatLngExpression = [18.5204, 73.8567];
 
-function getCoordinates(record: MapRecord) {
+function getCoordinates(record: MapRecord): [number, number] | null {
   const latitude = Number(record.latitude);
   const longitude = Number(record.longitude);
 
@@ -51,7 +65,7 @@ function getCoordinates(record: MapRecord) {
     return null;
   }
 
-  return [latitude, longitude] as LatLngExpression;
+  return [latitude, longitude];
 }
 
 function createMarkerIcon(type: "ambulance" | "hospital") {
@@ -83,11 +97,47 @@ function createMarkerIcon(type: "ambulance" | "hospital") {
   });
 }
 
+function FitRouteBounds({
+  coordinates,
+}: {
+  coordinates: [number, number][];
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (coordinates.length > 1) {
+      map.fitBounds(coordinates, {
+        padding: [35, 35],
+      });
+    }
+  }, [coordinates, map]);
+
+  return null;
+}
+
+function getAmbulanceLabel(item: MapRecord) {
+  return (
+    item.vehicle_code ||
+    item.name ||
+    "Demo ambulance"
+  );
+}
+
+function getHospitalLabel(item: MapRecord) {
+  return item.name || "Demo hospital";
+}
+
 export default function PuneMap({
   ambulances,
   hospitals,
   compact = false,
 }: PuneMapProps) {
+  const [selectedAmbulance, setSelectedAmbulance] = useState("");
+  const [selectedHospital, setSelectedHospital] = useState("");
+  const [route, setRoute] = useState<RouteResult | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState("");
+
   const ambulanceIcon = useMemo(
     () => createMarkerIcon("ambulance"),
     []
@@ -98,36 +148,329 @@ export default function PuneMap({
     []
   );
 
-  const mappedAmbulances = ambulances
-    .map((item) => ({
-      item,
-      position: getCoordinates(item),
-    }))
-    .filter(
-      (
-        entry
-      ): entry is {
-        item: MapRecord;
-        position: LatLngExpression;
-      } => entry.position !== null
+  const mappedAmbulances = useMemo(
+    () =>
+      ambulances
+        .map((item, index) => ({
+          item,
+          position: getCoordinates(item),
+          key: item.id ?? `ambulance-${index}`,
+        }))
+        .filter(
+          (entry): entry is MappedRecord =>
+            entry.position !== null
+        ),
+    [ambulances]
+  );
+
+  const mappedHospitals = useMemo(
+    () =>
+      hospitals
+        .map((item, index) => ({
+          item,
+          position: getCoordinates(item),
+          key: item.id ?? `hospital-${index}`,
+        }))
+        .filter(
+          (entry): entry is MappedRecord =>
+            entry.position !== null
+        ),
+    [hospitals]
+  );
+
+  useEffect(() => {
+    if (
+      !mappedAmbulances.some(
+        (item) => item.key === selectedAmbulance
+      )
+    ) {
+      setSelectedAmbulance(mappedAmbulances[0]?.key ?? "");
+    }
+  }, [mappedAmbulances, selectedAmbulance]);
+
+  useEffect(() => {
+    if (
+      !mappedHospitals.some(
+        (item) => item.key === selectedHospital
+      )
+    ) {
+      setSelectedHospital(mappedHospitals[0]?.key ?? "");
+    }
+  }, [mappedHospitals, selectedHospital]);
+
+  const calculateRoute = useCallback(async () => {
+    const ambulance = mappedAmbulances.find(
+      (item) => item.key === selectedAmbulance
     );
 
-  const mappedHospitals = hospitals
-    .map((item) => ({
-      item,
-      position: getCoordinates(item),
-    }))
-    .filter(
-      (
-        entry
-      ): entry is {
-        item: MapRecord;
-        position: LatLngExpression;
-      } => entry.position !== null
+    const hospital = mappedHospitals.find(
+      (item) => item.key === selectedHospital
     );
+
+    if (!ambulance || !hospital) {
+      setRouteError(
+        "Please select an ambulance and a hospital with valid coordinates."
+      );
+      return;
+    }
+
+    setRouteLoading(true);
+    setRouteError("");
+    setRoute(null);
+
+    try {
+      const [ambulanceLat, ambulanceLon] = ambulance.position;
+      const [hospitalLat, hospitalLon] = hospital.position;
+
+      const url =
+        `https://router.project-osrm.org/route/v1/driving/` +
+        `${ambulanceLon},${ambulanceLat};${hospitalLon},${hospitalLat}` +
+        `?overview=full&geometries=geojson&steps=false`;
+
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        throw new Error("The routing service could not calculate this route.");
+      }
+
+      const data = await response.json();
+
+      if (
+        data.code !== "Ok" ||
+        !Array.isArray(data.routes) ||
+        !data.routes[0]?.geometry?.coordinates
+      ) {
+        throw new Error(
+          "No road route was found between these coordinates."
+        );
+      }
+
+      const result = data.routes[0];
+
+      const coordinates: [number, number][] =
+        result.geometry.coordinates.map(
+          (point: [number, number]) => [
+            point[1],
+            point[0],
+          ]
+        );
+
+      setRoute({
+        coordinates,
+        distanceKm: result.distance / 1000,
+        durationMinutes: result.duration / 60,
+      });
+    } catch (error) {
+      setRouteError(
+        error instanceof Error
+          ? error.message
+          : "Could not calculate the route. Please try again."
+      );
+    } finally {
+      setRouteLoading(false);
+    }
+  }, [
+    mappedAmbulances,
+    mappedHospitals,
+    selectedAmbulance,
+    selectedHospital,
+  ]);
+
+  function handleAmbulanceChange(value: string) {
+    setSelectedAmbulance(value);
+    setRoute(null);
+    setRouteError("");
+  }
+
+  function handleHospitalChange(value: string) {
+    setSelectedHospital(value);
+    setRoute(null);
+    setRouteError("");
+  }
 
   return (
     <div className="resqroute-map-wrapper">
+      <div
+        style={{
+          padding: "16px",
+          marginBottom: "14px",
+          border: "1px solid #e2e8f0",
+          borderRadius: "12px",
+          background: "#ffffff",
+        }}
+      >
+        <div style={{ marginBottom: "12px" }}>
+          <strong style={{ color: "#0f172a", fontSize: "15px" }}>
+            Road route planner
+          </strong>
+
+          <p
+            style={{
+              color: "#64748b",
+              fontSize: "12px",
+              marginTop: "4px",
+            }}
+          >
+            Select a demo ambulance and a hospital to calculate a baseline road route.
+          </p>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+            gap: "12px",
+          }}
+        >
+          <label
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+              color: "#334155",
+              fontSize: "12px",
+              fontWeight: 600,
+            }}
+          >
+            Select ambulance
+
+            <select
+              value={selectedAmbulance}
+              onChange={(event) =>
+                handleAmbulanceChange(event.target.value)
+              }
+              disabled={mappedAmbulances.length === 0}
+              style={{
+                width: "100%",
+                padding: "10px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "8px",
+                background: "#fff",
+                color: "#0f172a",
+              }}
+            >
+              {mappedAmbulances.length === 0 ? (
+                <option value="">No valid ambulance coordinates</option>
+              ) : (
+                mappedAmbulances.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {getAmbulanceLabel(item.item)}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+
+          <label
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+              color: "#334155",
+              fontSize: "12px",
+              fontWeight: 600,
+            }}
+          >
+            Select hospital
+
+            <select
+              value={selectedHospital}
+              onChange={(event) =>
+                handleHospitalChange(event.target.value)
+              }
+              disabled={mappedHospitals.length === 0}
+              style={{
+                width: "100%",
+                padding: "10px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "8px",
+                background: "#fff",
+                color: "#0f172a",
+              }}
+            >
+              {mappedHospitals.length === 0 ? (
+                <option value="">No valid hospital coordinates</option>
+              ) : (
+                mappedHospitals.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {getHospitalLabel(item.item)}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void calculateRoute()}
+          disabled={
+            routeLoading ||
+            mappedAmbulances.length === 0 ||
+            mappedHospitals.length === 0
+          }
+          style={{
+            marginTop: "14px",
+            padding: "10px 16px",
+            border: "none",
+            borderRadius: "8px",
+            background:
+              routeLoading ||
+              mappedAmbulances.length === 0 ||
+              mappedHospitals.length === 0
+                ? "#94a3b8"
+                : "#2563eb",
+            color: "#ffffff",
+            fontWeight: 700,
+            cursor: "pointer",
+          }}
+        >
+          {routeLoading ? "Calculating route…" : "Calculate Route"}
+        </button>
+
+        {routeError && (
+          <p
+            role="alert"
+            style={{
+              color: "#b91c1c",
+              fontSize: "13px",
+              marginTop: "10px",
+            }}
+          >
+            {routeError}
+          </p>
+        )}
+
+        {route && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "18px",
+              marginTop: "14px",
+              padding: "12px",
+              borderRadius: "8px",
+              background: "#eff6ff",
+              color: "#1e3a8a",
+            }}
+          >
+            <div>
+              <strong>{route.distanceKm.toFixed(2)} km</strong>
+              <div style={{ fontSize: "11px" }}>Road distance</div>
+            </div>
+
+            <div>
+              <strong>
+                {route.durationMinutes.toFixed(0)} min
+              </strong>
+              <div style={{ fontSize: "11px" }}>
+                Baseline estimated duration
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="resqroute-map-legend">
         <span>
           <i className="resqroute-legend-ambulance" />
@@ -173,16 +516,14 @@ export default function PuneMap({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          {mappedAmbulances.map(({ item, position }, index) => (
+          {mappedAmbulances.map(({ item, position, key }) => (
             <Marker
-              key={`ambulance-${item.id ?? index}`}
+              key={key}
               position={position}
               icon={ambulanceIcon}
             >
               <Popup>
-                <strong>
-                  {item.vehicle_code || item.name || "Demo ambulance"}
-                </strong>
+                <strong>{getAmbulanceLabel(item)}</strong>
                 <br />
                 Type: {item.vehicle_type || "Not available"}
                 <br />
@@ -195,14 +536,14 @@ export default function PuneMap({
             </Marker>
           ))}
 
-          {mappedHospitals.map(({ item, position }, index) => (
+          {mappedHospitals.map(({ item, position, key }) => (
             <Marker
-              key={`hospital-${item.id ?? index}`}
+              key={key}
               position={position}
               icon={hospitalIcon}
             >
               <Popup>
-                <strong>{item.name || "Demo hospital"}</strong>
+                <strong>{getHospitalLabel(item)}</strong>
                 <br />
                 Address: {item.address || "Not available"}
                 <br />
@@ -219,20 +560,38 @@ export default function PuneMap({
               </Popup>
             </Marker>
           ))}
+
+          {route && (
+            <>
+              <Polyline
+                positions={route.coordinates}
+                pathOptions={{
+                  color: "#2563eb",
+                  weight: 5,
+                  opacity: 0.85,
+                }}
+              />
+
+              <FitRouteBounds coordinates={route.coordinates} />
+            </>
+          )}
         </MapContainer>
       </div>
 
       <div className="resqroute-map-disclaimer">
-        <strong>Prototype map:</strong> Markers use coordinates stored in the
-        database. This map does not show live GPS movement, live traffic,
-        calculated road routes, or real-time hospital availability.
+        <strong>Prototype map:</strong> Markers use coordinates stored in
+        the database. Routes are calculated using OSRM and OpenStreetMap
+        road data. Estimated duration is a baseline estimate, not live
+        traffic information. This map does not show live GPS movement,
+        real-time traffic, emergency dispatch, or live hospital availability.
       </div>
 
-      {mappedAmbulances.length === 0 && mappedHospitals.length === 0 && (
-        <p className="resqroute-map-empty">
-          No valid ambulance or hospital coordinates were returned by the API.
-        </p>
-      )}
+      {mappedAmbulances.length === 0 &&
+        mappedHospitals.length === 0 && (
+          <p className="resqroute-map-empty">
+            No valid ambulance or hospital coordinates were returned by the API.
+          </p>
+        )}
     </div>
   );
 }
