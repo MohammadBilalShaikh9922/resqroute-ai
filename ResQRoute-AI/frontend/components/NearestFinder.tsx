@@ -10,6 +10,7 @@ import {
   MapPin,
   RefreshCw,
   ShieldAlert,
+  Star,
 } from "lucide-react";
 
 import {
@@ -334,6 +335,18 @@ export default function NearestFinder() {
           )
       : [];
 
+  const nearestAvailableAmbulance =
+    nearbyAmbulances.find(
+      ({ record }) =>
+        String(record.status || "").toLowerCase() ===
+        "available"
+    ) ?? null;
+
+  const nearestActiveHospital =
+    nearbyHospitals.find(
+      ({ record }) => record.is_active === true
+    ) ?? null;
+
   return (
     <div style={{ display: "grid", gap: "18px" }}>
       <section className="panel">
@@ -495,16 +508,177 @@ export default function NearestFinder() {
         )}
       </section>
 
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Your nearest emergency resources</h2>
+            <p>
+              Automatically ranked from your selected pickup
+              location.
+            </p>
+          </div>
+          <Star size={21} />
+        </div>
+
+        {!pickup ? (
+          <div className="empty-state">
+            <MapPin size={24} />
+            <strong>Waiting for your location</strong>
+            <span>
+              Allow GPS access or select a pickup location manually.
+            </span>
+          </div>
+        ) : loading ? (
+          <div className="empty-state">
+            Calculating nearest resources…
+          </div>
+        ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(240px, 1fr))",
+              gap: "14px",
+            }}
+          >
+            <div
+              style={{
+                padding: "18px",
+                border: "1px solid #fcd34d",
+                borderRadius: "12px",
+                background: "#fffbeb",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  color: "#92400e",
+                  fontWeight: 700,
+                  fontSize: "13px",
+                }}
+              >
+                <Ambulance size={20} />
+                Nearest available ambulance
+              </div>
+
+              {nearestAvailableAmbulance ? (
+                <>
+                  <h3 style={{ marginTop: "14px", color: "#78350f" }}>
+                    {nearestAvailableAmbulance.record.vehicle_code}
+                  </h3>
+
+                  <div
+                    style={{
+                      fontSize: "28px",
+                      fontWeight: 800,
+                      color: "#b45309",
+                      marginTop: "5px",
+                    }}
+                  >
+                    {formatDistance(
+                      nearestAvailableAmbulance.distance
+                    )}
+                  </div>
+
+                  <p style={{ fontSize: "13px", marginTop: "8px", color: "#78350f" }}>
+                    {nearestAvailableAmbulance.record.vehicle_type || "Type unavailable"}
+                    {" · "}
+                    {nearestAvailableAmbulance.record.last_known_address || "Location unavailable"}
+                  </p>
+
+                  <span className="status status-available">
+                    Recorded status: available
+                  </span>
+                </>
+              ) : (
+                <p style={{ marginTop: "14px", color: "#92400e" }}>
+                  No available ambulance records with valid coordinates.
+                </p>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: "18px",
+                border: "1px solid #c4b5fd",
+                borderRadius: "12px",
+                background: "#f5f3ff",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  color: "#5b21b6",
+                  fontWeight: 700,
+                  fontSize: "13px",
+                }}
+              >
+                <Building2 size={20} />
+                Nearest active hospital record
+              </div>
+
+              {nearestActiveHospital ? (
+                <>
+                  <h3 style={{ marginTop: "14px", color: "#4c1d95" }}>
+                    {nearestActiveHospital.record.name}
+                  </h3>
+
+                  <div
+                    style={{
+                      fontSize: "28px",
+                      fontWeight: 800,
+                      color: "#6d28d9",
+                      marginTop: "5px",
+                    }}
+                  >
+                    {formatDistance(
+                      nearestActiveHospital.distance
+                    )}
+                  </div>
+
+                  <p style={{ fontSize: "13px", marginTop: "8px", color: "#5b21b6" }}>
+                    {nearestActiveHospital.record.address || "Address unavailable"}
+                  </p>
+
+                  <span className="status">
+                    Active database record
+                  </span>
+                </>
+              ) : (
+                <p style={{ marginTop: "14px", color: "#5b21b6" }}>
+                  No active hospital records with valid coordinates.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        <p
+          style={{
+            marginTop: "12px",
+            color: "#64748b",
+            fontSize: "12px",
+          }}
+        >
+          Results are based on straight-line distance and stored
+          demonstration coordinates.
+        </p>
+      </section>
+
       <section className="panel map-panel">
         <div className="panel-heading">
           <div>
-            <h2>Select on Pune map</h2>
+            <h2>Pickup and nearest resources map</h2>
             <p>
-              Your detected location appears on the map.
-              You can also click another point.
+              Highlighted markers identify the nearest available
+              ambulance and nearest active hospital record.
             </p>
           </div>
-          <span className="tag">Interactive selection</span>
+          <span className="tag">Interactive map</span>
         </div>
 
         <PuneMap
@@ -514,16 +688,26 @@ export default function NearestFinder() {
           onLocationSelect={(location) =>
             selectPickup(location, "Map selection")
           }
+          nearestAmbulanceId={
+            nearestAvailableAmbulance?.record.id
+              ? String(nearestAvailableAmbulance.record.id)
+              : null
+          }
+          nearestHospitalId={
+            nearestActiveHospital?.record.id
+              ? String(nearestActiveHospital.record.id)
+              : null
+          }
         />
       </section>
 
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>Nearest ambulances</h2>
+            <h2>All ambulance records by distance</h2>
             <p>
-              Ranked by straight-line distance from your
-              selected pickup point.
+              Closest records appear first, including unavailable
+              and maintenance vehicles.
             </p>
           </div>
           <Ambulance size={21} />
@@ -531,15 +715,7 @@ export default function NearestFinder() {
 
         {!pickup ? (
           <div className="empty-state">
-            <MapPin size={24} />
-            <strong>
-              {locating
-                ? "Finding your location…"
-                : "Select a pickup location first"}
-            </strong>
-            <span>
-              Allow GPS access, enter coordinates, or click the map.
-            </span>
+            Select a pickup location first.
           </div>
         ) : loading ? (
           <div className="empty-state">
@@ -547,8 +723,7 @@ export default function NearestFinder() {
           </div>
         ) : nearbyAmbulances.length === 0 ? (
           <div className="empty-state">
-            No ambulance records with valid coordinates
-            were found.
+            No ambulance records with valid coordinates were found.
           </div>
         ) : (
           <div className="table-wrap">
@@ -572,8 +747,7 @@ export default function NearestFinder() {
                       </td>
                       <td>{record.vehicle_type || "Unknown"}</td>
                       <td>
-                        {record.last_known_address ||
-                          "Not available"}
+                        {record.last_known_address || "Not available"}
                       </td>
                       <td>
                         <span
@@ -583,9 +757,7 @@ export default function NearestFinder() {
                         </span>
                       </td>
                       <td>
-                        <strong>
-                          {formatDistance(distance)}
-                        </strong>
+                        <strong>{formatDistance(distance)}</strong>
                       </td>
                     </tr>
                   )
@@ -596,15 +768,8 @@ export default function NearestFinder() {
         )}
 
         {pickup && (
-          <p
-            style={{
-              marginTop: "12px",
-              color: "#64748b",
-              fontSize: "12px",
-            }}
-          >
-            {nearbyAmbulances.length} ambulance records
-            with valid coordinates.
+          <p style={{ marginTop: "12px", color: "#64748b", fontSize: "12px" }}>
+            {nearbyAmbulances.length} ambulance records with valid coordinates.
           </p>
         )}
       </section>
@@ -612,10 +777,9 @@ export default function NearestFinder() {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>Nearest hospitals</h2>
+            <h2>All hospital records by distance</h2>
             <p>
-              Ranked by straight-line distance. Record status
-              is shown separately.
+              Closest records appear first. Active status is shown separately.
             </p>
           </div>
           <Building2 size={21} />
@@ -623,11 +787,7 @@ export default function NearestFinder() {
 
         {!pickup ? (
           <div className="empty-state">
-            <MapPin size={24} />
-            <strong>Select a pickup location first</strong>
-            <span>
-              Hospital distances will appear after selection.
-            </span>
+            Select a pickup location first.
           </div>
         ) : loading ? (
           <div className="empty-state">
@@ -635,8 +795,7 @@ export default function NearestFinder() {
           </div>
         ) : nearbyHospitals.length === 0 ? (
           <div className="empty-state">
-            No hospital records with valid coordinates
-            were found.
+            No hospital records with valid coordinates were found.
           </div>
         ) : (
           <div className="table-wrap">
@@ -666,9 +825,7 @@ export default function NearestFinder() {
                         </span>
                       </td>
                       <td>
-                        <strong>
-                          {formatDistance(distance)}
-                        </strong>
+                        <strong>{formatDistance(distance)}</strong>
                       </td>
                     </tr>
                   )
@@ -679,15 +836,8 @@ export default function NearestFinder() {
         )}
 
         {pickup && (
-          <p
-            style={{
-              marginTop: "12px",
-              color: "#64748b",
-              fontSize: "12px",
-            }}
-          >
-            {nearbyHospitals.length} hospital records
-            with valid coordinates.
+          <p style={{ marginTop: "12px", color: "#64748b", fontSize: "12px" }}>
+            {nearbyHospitals.length} hospital records with valid coordinates.
           </p>
         )}
       </section>
@@ -704,14 +854,15 @@ export default function NearestFinder() {
         <div>
           <strong>Simulation and distance disclaimer</strong>
           <p>
-            Distances are straight-line calculations using
-            stored demonstration coordinates. They are not
-            road distances or travel-time estimates. Ambulance
-            coordinates are not live GPS positions. Hospital
-            records and recorded capacity do not confirm
-            emergency service availability. This feature does
-            not dispatch or assign an ambulance and is not
-            connected to emergency services.
+            Distances are straight-line calculations using stored
+            demonstration coordinates. They are not road distances
+            or travel-time estimates. Ambulance coordinates are not
+            live GPS positions. The available status is a stored
+            database status, not confirmed real-time vehicle
+            availability. Active hospital records do not confirm
+            emergency service availability or available beds. This
+            feature does not dispatch or assign an ambulance and is
+            not connected to emergency services.
           </p>
         </div>
       </div>
