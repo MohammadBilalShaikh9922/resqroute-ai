@@ -25,6 +25,7 @@ export type EmergencyRequest = {
   created_at: string;
   latitude?: number | null;
   longitude?: number | null;
+  notes?: string | null;
   is_demo?: boolean;
 };
 
@@ -58,6 +59,8 @@ export type AmbulanceCreatePayload = {
   longitude?: number | null;
 };
 
+export type AmbulanceUpdatePayload = Partial<AmbulanceCreatePayload>;
+
 export type HospitalSpecialty =
   | "general"
   | "trauma"
@@ -65,7 +68,8 @@ export type HospitalSpecialty =
   | "emergency_medicine"
   | "neurology"
   | "pediatrics"
-  | "maternity";
+  | "maternity"
+  | "primary_care";
 
 export type Hospital = {
   id: string;
@@ -83,7 +87,7 @@ export type Hospital = {
 export type HospitalCreatePayload = {
   name: string;
   address: string;
-  phone?: string;
+  phone?: string | null;
   emergency_capacity: number;
   latitude?: number | null;
   longitude?: number | null;
@@ -205,7 +209,28 @@ export type EmergencyMatchingResult = {
 };
 
 // --------------------------------------------------
-// 4. COMMON API REQUEST FUNCTION
+// 4. COMMON API RESPONSE TYPES
+// --------------------------------------------------
+
+export type AmbulanceMutationResponse = {
+  message: string;
+  ambulance: Ambulance;
+};
+
+export type HospitalMutationResponse = {
+  message: string;
+  hospital: Hospital;
+};
+
+export type EmergencyRequestMutationResponse = {
+  message: string;
+  request: EmergencyRequest;
+  dispatch_triggered?: boolean;
+  assignment_created?: boolean;
+};
+
+// --------------------------------------------------
+// 5. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -244,7 +269,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 5. HEALTH AND DASHBOARD
+// 6. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -263,7 +288,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 6. AMBULANCE MANAGEMENT
+// 7. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -276,6 +301,18 @@ export const createAmbulance = (
     method: "POST",
     body: JSON.stringify(payload),
   });
+
+export const updateAmbulance = (
+  ambulanceId: string,
+  payload: AmbulanceUpdatePayload
+) =>
+  request<AmbulanceMutationResponse>(
+    `/api/v1/ambulances/${encodeURIComponent(ambulanceId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 
 export const updateAmbulanceStatus = (
   ambulanceId: string,
@@ -308,7 +345,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 7. HOSPITAL MANAGEMENT
+// 8. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -317,10 +354,7 @@ export const getHospitals = () =>
 export const createHospital = (
   payload: HospitalCreatePayload
 ) =>
-  request<{
-    message: string;
-    hospital: Hospital;
-  }>("/api/v1/hospitals", {
+  request<HospitalMutationResponse>("/api/v1/hospitals", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -329,10 +363,7 @@ export const updateHospital = (
   hospitalId: string,
   payload: HospitalUpdatePayload
 ) =>
-  request<{
-    message: string;
-    hospital: Hospital;
-  }>(
+  request<HospitalMutationResponse>(
     `/api/v1/hospitals/${encodeURIComponent(hospitalId)}`,
     {
       method: "PATCH",
@@ -356,7 +387,7 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 8. EMERGENCY REQUEST MANAGEMENT
+// 9. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export type EmergencyRequestCreatePayload = {
@@ -370,6 +401,10 @@ export type EmergencyRequestCreatePayload = {
   longitude?: number | null;
 };
 
+export type EmergencyRequestUpdatePayload = Partial<
+  EmergencyRequestCreatePayload
+>;
+
 export const getRequests = () =>
   request<EmergencyRequest[]>("/api/v1/emergency-requests");
 
@@ -380,6 +415,18 @@ export const createRequest = (
     method: "POST",
     body: JSON.stringify(payload),
   });
+
+export const updateRequest = (
+  requestId: string,
+  payload: EmergencyRequestUpdatePayload
+) =>
+  request<EmergencyRequestMutationResponse>(
+    `/api/v1/emergency-requests/${encodeURIComponent(requestId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 
 // Delete a fictional demonstration emergency request only.
 export const deleteRequest = (requestId: string) =>
@@ -399,7 +446,7 @@ export const deleteRequest = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 9. SMART AMBULANCE AND HOSPITAL MATCHING
+// 10. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
