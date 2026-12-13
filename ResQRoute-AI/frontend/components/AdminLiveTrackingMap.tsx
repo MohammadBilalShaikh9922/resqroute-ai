@@ -48,13 +48,13 @@ function formatTimestamp(value: string | null) {
 }
 
 function getFreshness(value: string) {
-  const ageSeconds =
-    (Date.now() - new Date(value).getTime()) / 1000;
+  const timestamp = new Date(value).getTime();
 
-  if (!Number.isFinite(ageSeconds) || ageSeconds < 0) {
-    return "Unknown";
-  }
+  if (!Number.isFinite(timestamp)) return "Unknown";
 
+  const ageSeconds = (Date.now() - timestamp) / 1000;
+
+  if (ageSeconds < 0) return "Unknown";
   if (ageSeconds <= 60) return "Recent";
   if (ageSeconds <= 300) return "Becoming stale";
 
@@ -126,84 +126,80 @@ export default function AdminLiveTrackingMap({
     setTrackingEnabled(false);
   }
 
+  const recentCount = locations.filter(
+    (location) => getFreshness(location.recorded_at) === "Recent"
+  ).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
 
-      {/* MAP OVERVIEW */}
+      {/* MONITORING SUMMARY */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+          <p className="text-xs text-gray-500">GPS records</p>
+          <p className="mt-1 text-2xl font-bold">{locations.length}</p>
+          <p className="mt-1 text-xs text-gray-500">Latest saved locations</p>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+          <p className="text-xs text-gray-500">Recent GPS records</p>
+          <p className="mt-1 text-2xl font-bold text-green-600">
+            {recentCount}
+          </p>
+          <p className="mt-1 text-xs text-gray-500">Recorded within 60 seconds</p>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+          <p className="text-xs text-gray-500">Record refresh</p>
+          <p className="mt-1 text-lg font-bold">
+            {trackingEnabled ? "Enabled" : "Stopped"}
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            {trackingEnabled ? "Every 5 seconds" : "Not running"}
+          </p>
+        </div>
+      </section>
+
+      {/* MAP WITH DRIVER GPS */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
-
-        <div className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
-          <div>
-            <h2 className="text-lg font-semibold">
-              Pune monitoring map
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Demonstration ambulance and hospital locations
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-3 py-1 text-xs font-medium ${
-              trackingEnabled
-                ? "bg-green-500/10 text-green-600"
-                : "bg-gray-500/10 text-gray-500"
-            }`}>
-              {trackingEnabled ? "GPS polling enabled" : "GPS polling stopped"}
-            </span>
-
-            <span className="rounded-full bg-gray-500/10 px-3 py-1 text-xs text-gray-500">
-              {locations.length} GPS records
-            </span>
-          </div>
+        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+          <h2 className="font-semibold">Pune ambulance monitoring</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Driver GPS positions, demo ambulances and hospital locations
+          </p>
         </div>
 
         <div className="p-3 sm:p-4">
           <PuneMap
             ambulances={ambulances}
             hospitals={hospitals}
+            liveLocations={locations}
           />
         </div>
       </section>
 
       {/* GPS RECORDS */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
-
-        <div className="flex flex-col gap-2 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
-          <div>
-            <h2 className="text-lg font-semibold">
-              GPS monitoring records
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Latest recorded driver-device locations
-            </p>
-          </div>
-
-          {lastFetched && (
-            <p className="text-xs text-gray-500">
-              Last fetched: {formatTimestamp(lastFetched)}
-            </p>
-          )}
+        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+          <h2 className="font-semibold">Latest GPS records</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Latest submitted location for each demo ambulance
+          </p>
         </div>
 
         {locations.length === 0 ? (
-          <div className="p-6 text-center">
-            <p className="text-sm text-gray-500">
-              No GPS records loaded.
-            </p>
-            <p className="mt-1 text-xs text-gray-400">
-              Open administrator controls to retrieve records.
-            </p>
-          </div>
+          <p className="p-5 text-sm text-gray-500">
+            No GPS records have been loaded.
+          </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-sm">
+            <table className="w-full min-w-[600px] text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-900">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Vehicle</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Coordinates</th>
-                  <th className="px-4 py-3 font-medium">GPS freshness</th>
-                  <th className="px-4 py-3 font-medium">Recorded</th>
+                  <th className="px-4 py-3">Vehicle</th>
+                  <th className="px-4 py-3">GPS freshness</th>
+                  <th className="px-4 py-3">Coordinates</th>
+                  <th className="px-4 py-3">Recorded</th>
                 </tr>
               </thead>
 
@@ -215,18 +211,16 @@ export default function AdminLiveTrackingMap({
                     </td>
 
                     <td className="px-4 py-3">
-                      {location.status}
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${freshnessClass(location.recorded_at)}`}
+                      >
+                        {getFreshness(location.recorded_at)}
+                      </span>
                     </td>
 
                     <td className="px-4 py-3 font-mono text-xs">
                       {Number(location.latitude).toFixed(5)},{" "}
                       {Number(location.longitude).toFixed(5)}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${freshnessClass(location.recorded_at)}`}>
-                        {getFreshness(location.recorded_at)}
-                      </span>
                     </td>
 
                     <td className="px-4 py-3 text-xs text-gray-500">
@@ -241,20 +235,17 @@ export default function AdminLiveTrackingMap({
       </section>
 
       {/* ADMINISTRATOR CONTROLS */}
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
-
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
         <button
           type="button"
           onClick={() => setAdminPanelOpen(!adminPanelOpen)}
           aria-expanded={adminPanelOpen}
-          className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-gray-50 dark:hover:bg-gray-900"
+          className="flex w-full items-center justify-between p-4 text-left hover:bg-gray-50 dark:hover:bg-gray-900"
         >
           <div>
-            <h2 className="font-semibold">
-              Administrator controls
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Protected GPS access and monitoring settings
+            <h2 className="font-semibold">Administrator controls</h2>
+            <p className="mt-1 text-xs text-gray-500">
+              Protected GPS access and refresh settings
             </p>
           </div>
 
@@ -265,7 +256,6 @@ export default function AdminLiveTrackingMap({
 
         {adminPanelOpen && (
           <div className="space-y-4 border-t border-gray-200 p-4 dark:border-gray-800">
-
             <div>
               <label
                 htmlFor="tracking-admin-password"
@@ -292,31 +282,24 @@ export default function AdminLiveTrackingMap({
                 disabled={loading || !adminPassword.trim()}
                 className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {loading ? "Loading records..." : "Load GPS records"}
+                {loading ? "Loading..." : "Load GPS locations"}
               </button>
 
               <button
                 type="button"
                 onClick={stopTracking}
                 disabled={!trackingEnabled}
-                className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-900"
+                className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-900"
               >
                 Stop auto-refresh
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-500">
-              <span>
-                Auto-refresh:{" "}
-                <strong>
-                  {trackingEnabled ? "Every 5 seconds" : "Stopped"}
-                </strong>
-              </span>
-
-              <span>
-                GPS records: <strong>{locations.length}</strong>
-              </span>
-            </div>
+            {lastFetched && (
+              <p className="text-xs text-gray-500">
+                Last fetched: {formatTimestamp(lastFetched)}
+              </p>
+            )}
 
             {error && (
               <div
@@ -330,14 +313,14 @@ export default function AdminLiveTrackingMap({
         )}
       </section>
 
-      {/* PROTOTYPE NOTICE */}
-      <div className="rounded-xl bg-gray-100 p-3 text-xs leading-5 text-gray-500 dark:bg-gray-900">
-        Research and demonstration prototype only. GPS records represent
-        the driver's device location when the browser submits an update.
-        Five-second polling retrieves saved records; it does not guarantee
-        continuous background GPS tracking. Stored hospital capacity and
-        route duration are not live availability or traffic information.
-      </div>
+      <p className="text-xs leading-5 text-gray-500">
+        Research prototype only. GPS positions represent the driver's
+        device location when the browser submits an update. Five-second
+        polling retrieves saved records; it does not guarantee continuous
+        background GPS tracking or independently verified ambulance
+        movement. Hospital capacity and route durations are not live
+        availability or traffic information.
+      </p>
     </div>
   );
 }
