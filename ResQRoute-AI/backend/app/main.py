@@ -57,6 +57,7 @@ SPECIALTIES = {
     "neurology",
     "pediatrics",
     "maternity",
+    "primary_care",
 }
 
 AMBULANCE_WEIGHTS = {
@@ -124,12 +125,39 @@ class EmergencyRequestCreate(BaseModel):
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
 
 
+class EmergencyRequestUpdate(BaseModel):
+    caller_name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    contact_number: Optional[str] = Field(default=None, min_length=7, max_length=20)
+    pickup_address: Optional[str] = Field(default=None, min_length=5, max_length=300)
+    emergency_type: Optional[str] = Field(default=None, min_length=3, max_length=80)
+    priority: Optional[str] = Field(
+        default=None,
+        pattern="^(critical|high|medium|low)$"
+    )
+    notes: Optional[str] = Field(default=None, max_length=500)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
 class AmbulanceCreate(BaseModel):
     vehicle_code: str = Field(min_length=2, max_length=30)
     operator_name: str = Field(min_length=2, max_length=120)
     vehicle_type: str = Field(default="BLS", min_length=2, max_length=60)
     status: str = Field(
         default="available",
+        pattern="^(available|busy|offline|maintenance)$"
+    )
+    last_known_address: Optional[str] = Field(default=None, max_length=300)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
+class AmbulanceUpdate(BaseModel):
+    vehicle_code: Optional[str] = Field(default=None, min_length=2, max_length=30)
+    operator_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    vehicle_type: Optional[str] = Field(default=None, min_length=2, max_length=60)
+    status: Optional[str] = Field(
+        default=None,
         pattern="^(available|busy|offline|maintenance)$"
     )
     last_known_address: Optional[str] = Field(default=None, max_length=300)
@@ -309,10 +337,7 @@ def hospital_suitability(specialties, emergency_type):
 
 
 def weighted_score(components, weights):
-    """
-    Re-normalize weights when a component is unavailable.
-    Missing coordinates therefore do not create a false distance score.
-    """
+    """Re-normalize weights when a component is unavailable."""
 
     usable = [
         (name, score, weights[name])
@@ -455,7 +480,7 @@ def rank_hospitals(candidates, emergency, weights):
             emergency.get("emergency_type"),
         )
 
-        # This is a recorded demonstration value, not live bed availability.
+        # Recorded demonstration value, not live bed availability.
         capacity = max(0, int(item.get("emergency_capacity") or 0))
         capacity_score = round(min(capacity / 30.0, 1.0) * 100, 2)
 
@@ -633,23 +658,148 @@ def register_ambulance(payload: AmbulanceCreate):
         )
 
 
+@app.patch("/api/v1/ambulances/{ambulance_id}")
+def update_ambulance(ambulance_id: UUID, payload: AmbulanceUpdate):
+    changes = payload.model_dump(exclude_unset=True)
+
+    if not changes:
+        raise HTTPException(
+            status_code=400,
+            detail="No ambulance fields were provided for update."
+        )
+
+    # Required text fields cannot be cleared.
+    required_text_fields = {
+        "vehicle_code",
+        "operator_name",
+        "vehicle_type",
+    }
+
+    for field in required_text_fields:
+        if field in changes:
+            value = changes[field]
+            if value is None or not value.strip():
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{field} cannot be empty."
+                )
+
+    if "vehicle_code" in changes:
+        changes["vehicle_code"] = changes["vehicle_code"].strip().upper()
+
+    if "operator_name" in changes:
+        changes["operator_name"] = changes["operator_name"].strip()
+
+    if "vehicle_type" in changes:
+        changes["vehicle_type"] = changes["vehicle_type"].strip().upper()
+
+    if "last_known_address" in changes and changes["last_known_address"] is not None:
+        changes["last_known_address"] = changes["last_known_address"].strip() or None
+
+    # Verify the ambulance exists and is demonstration data.
+    current = fetch_one("""
+        SELECT latitude, longitude
+        FROM ambulances
+        WHERE id = %s AND is_demo = TRUE
+    """, (str(ambulance_id),))
+
+    if not current:
+        raise HTTPException(
+            status_code=404,
+            detail="Demonstration ambulance not found. Only demo vehicles can be updated."
+        )
+
+    if "latitude" in changes or "longitude" in changes:
+        latitude = changes.get("latitude", current["latitude"])
+        longitude = changes.get("longitude", current["longitude"])
+
+        if (latitude is None) != (longitude is None):
+            raise HTTPException(
+                status_code=422,
+                detail="Provide both latitude and longitude, or clear both."
+            )
+
+    allowed_fields = {
+        "vehicle_code",
+        "operator_name",
+        "vehicle_type",
+        "status",
+        "last_known_address",
+        "latitude",
+        "longitude",
+    }
+
+    if not set(changes).issubset(allowed_fields):
+        raise HTTPException(
+            status_code=400,
+            detail="One or more ambulance fields are not editable."
+        )
+
+    assignments = ", ".join(f"{field} = %s" for field in changes)
+    values = list(changes.values())
+
+    try:
+        row = execute_returning(
+            f"""
+            UPDATE ambulances
+            SET {assignments}, updated_at = NOW()
+            WHERE id = %s AND is_demo = TRUE
+            RETURNING
+                id::text AS id,
+                vehicle_code,
+                operator_name,
+                vehicle_type,
+                status,
+                last_known_address,
+                latitude,
+                longitude,
+                is_demo,
+                created_at,
+                updated_at
+            """,
+            tuple(values + [str(ambulance_id)])
+        )
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail="Demonstration ambulance not found."
+            )
+
+        return {
+            "message": "Demonstration ambulance updated successfully.",
+            "ambulance": row,
+        }
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=409,
+            detail="Could not update ambulance. Check for duplicate vehicle codes or invalid data."
+        )
+
+
 @app.patch("/api/v1/ambulances/{ambulance_id}/status")
 def update_ambulance_status(ambulance_id: UUID, payload: AmbulanceStatusUpdate):
     try:
         row = execute_returning("""
             UPDATE ambulances
             SET status = %s, updated_at = NOW()
-            WHERE id = %s
+            WHERE id = %s AND is_demo = TRUE
             RETURNING
                 id::text AS id, vehicle_code, operator_name, vehicle_type,
                 status, last_known_address, latitude, longitude, updated_at
         """, (payload.status, str(ambulance_id)))
 
         if not row:
-            raise HTTPException(status_code=404, detail="Ambulance not found.")
+            raise HTTPException(
+                status_code=404,
+                detail="Demonstration ambulance not found."
+            )
 
         return {
-            "message": "Ambulance status updated successfully.",
+            "message": "Demonstration ambulance status updated successfully.",
             "ambulance": row,
         }
     except HTTPException:
@@ -769,16 +919,25 @@ def update_hospital(hospital_id: UUID, payload: HospitalUpdate):
     changes = payload.model_dump(exclude_unset=True)
 
     if not changes:
-        raise HTTPException(status_code=400, detail="No hospital fields were provided for update.")
+        raise HTTPException(
+            status_code=400,
+            detail="No hospital fields were provided for update."
+        )
 
     if "name" in changes:
         if changes["name"] is None or len(changes["name"].strip()) < 2:
-            raise HTTPException(status_code=422, detail="Hospital name must contain at least 2 characters.")
+            raise HTTPException(
+                status_code=422,
+                detail="Hospital name must contain at least 2 characters."
+            )
         changes["name"] = changes["name"].strip()
 
     if "address" in changes:
         if changes["address"] is None or len(changes["address"].strip()) < 5:
-            raise HTTPException(status_code=422, detail="Hospital address must contain at least 5 characters.")
+            raise HTTPException(
+                status_code=422,
+                detail="Hospital address must contain at least 5 characters."
+            )
         changes["address"] = changes["address"].strip()
 
     if "phone" in changes and changes["phone"] is not None:
@@ -795,7 +954,10 @@ def update_hospital(hospital_id: UUID, payload: HospitalUpdate):
         """, (str(hospital_id),))
 
         if not current:
-            raise HTTPException(status_code=404, detail="Demonstration hospital not found.")
+            raise HTTPException(
+                status_code=404,
+                detail="Demonstration hospital not found."
+            )
 
         latitude = changes.get("latitude", current["latitude"])
         longitude = changes.get("longitude", current["longitude"])
@@ -812,7 +974,10 @@ def update_hospital(hospital_id: UUID, payload: HospitalUpdate):
     }
 
     if not set(changes).issubset(allowed_fields):
-        raise HTTPException(status_code=400, detail="One or more hospital fields are not editable.")
+        raise HTTPException(
+            status_code=400,
+            detail="One or more hospital fields are not editable."
+        )
 
     assignments = ", ".join(f"{field} = %s" for field in changes)
     values = list(changes.values())
@@ -881,7 +1046,10 @@ def remove_hospital(hospital_id: UUID):
 @app.get("/api/v1/emergency-requests")
 def list_emergency_requests(limit: int = 20):
     if limit < 1 or limit > 100:
-        raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
+        raise HTTPException(
+            status_code=400,
+            detail="limit must be between 1 and 100"
+        )
 
     try:
         return fetch_all("""
@@ -931,12 +1099,135 @@ def create_emergency_request(payload: EmergencyRequestCreate):
         raise HTTPException(status_code=503, detail="Could not create request.")
 
 
+@app.patch("/api/v1/emergency-requests/{request_id}")
+def update_emergency_request(
+    request_id: UUID,
+    payload: EmergencyRequestUpdate,
+):
+    """
+    Updates descriptive fields of a fictional demonstration request.
+
+    This endpoint does not change request status, create assignments,
+    dispatch an ambulance, or modify dispatch records.
+    """
+
+    changes = payload.model_dump(exclude_unset=True)
+
+    if not changes:
+        raise HTTPException(
+            status_code=400,
+            detail="No emergency-request fields were provided for update."
+        )
+
+    required_text_fields = {
+        "caller_name",
+        "contact_number",
+        "pickup_address",
+        "emergency_type",
+    }
+
+    for field in required_text_fields:
+        if field in changes:
+            value = changes[field]
+            if value is None or not value.strip():
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{field} cannot be empty."
+                )
+            changes[field] = value.strip()
+
+    if "notes" in changes and changes["notes"] is not None:
+        changes["notes"] = changes["notes"].strip() or None
+
+    current = fetch_one("""
+        SELECT latitude, longitude
+        FROM emergency_requests
+        WHERE id = %s AND is_demo = TRUE
+    """, (str(request_id),))
+
+    if not current:
+        raise HTTPException(
+            status_code=404,
+            detail="Demonstration emergency request not found. Only demo requests can be updated."
+        )
+
+    if "latitude" in changes or "longitude" in changes:
+        latitude = changes.get("latitude", current["latitude"])
+        longitude = changes.get("longitude", current["longitude"])
+
+        if (latitude is None) != (longitude is None):
+            raise HTTPException(
+                status_code=422,
+                detail="Provide both pickup latitude and longitude, or clear both."
+            )
+
+    allowed_fields = {
+        "caller_name",
+        "contact_number",
+        "pickup_address",
+        "emergency_type",
+        "priority",
+        "notes",
+        "latitude",
+        "longitude",
+    }
+
+    if not set(changes).issubset(allowed_fields):
+        raise HTTPException(
+            status_code=400,
+            detail="One or more emergency-request fields are not editable."
+        )
+
+    assignments = ", ".join(f"{field} = %s" for field in changes)
+    values = list(changes.values())
+
+    try:
+        row = execute_returning(
+            f"""
+            UPDATE emergency_requests
+            SET {assignments}
+            WHERE id = %s AND is_demo = TRUE
+            RETURNING
+                id::text AS id,
+                caller_name,
+                contact_number,
+                pickup_address,
+                emergency_type,
+                priority,
+                status,
+                created_at,
+                latitude,
+                longitude,
+                is_demo
+            """,
+            tuple(values + [str(request_id)])
+        )
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail="Demonstration emergency request not found."
+            )
+
+        return {
+            "message": "Demonstration emergency request updated successfully.",
+            "request": row,
+            "dispatch_triggered": False,
+            "assignment_created": False,
+        }
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not update emergency request."
+        )
+
+
 @app.delete("/api/v1/emergency-requests/{request_id}")
 def delete_emergency_request(request_id: UUID):
-    """
-    Deletes only fictional demonstration requests.
-    Requests not marked as demo data cannot be deleted through this endpoint.
-    """
+    """Deletes only fictional demonstration requests."""
 
     try:
         row = execute_returning("""
@@ -995,11 +1286,20 @@ def get_emergency_matching(request_id: UUID):
         """, (str(request_id),))
 
         if not emergency:
-            raise HTTPException(status_code=404, detail="Emergency request not found.")
+            raise HTTPException(
+                status_code=404,
+                detail="Emergency request not found."
+            )
 
         priority = (emergency.get("priority") or "high").lower()
-        ambulance_weights = AMBULANCE_WEIGHTS.get(priority, AMBULANCE_WEIGHTS["high"])
-        hospital_weights = HOSPITAL_WEIGHTS.get(priority, HOSPITAL_WEIGHTS["high"])
+        ambulance_weights = AMBULANCE_WEIGHTS.get(
+            priority,
+            AMBULANCE_WEIGHTS["high"]
+        )
+        hospital_weights = HOSPITAL_WEIGHTS.get(
+            priority,
+            HOSPITAL_WEIGHTS["high"]
+        )
 
         ambulances = fetch_all("""
             SELECT
