@@ -1,4 +1,3 @@
-
 import os
 import math
 from datetime import datetime
@@ -11,6 +10,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 from .db import fetch_all, fetch_one, execute_returning
 from .tracking import router as tracking_router
+from .auth import router as driver_auth_router
 from .driver import router as driver_router
 
 app = FastAPI(
@@ -19,10 +19,11 @@ app = FastAPI(
     version="2.0.0",
 )
 
-# Register tracking routes exactly once.
+# Register application routers exactly once.
 app.include_router(tracking_router)
-
+app.include_router(driver_auth_router)
 app.include_router(driver_router)
+
 # --------------------------------------------------
 # 1. CORS
 # --------------------------------------------------
@@ -39,6 +40,7 @@ app.add_middleware(
         "Content-Type",
         "Authorization",
         "X-Tracking-Admin-Secret",
+        "X-Driver-Admin-Secret",
     ],
 )
 
@@ -696,7 +698,6 @@ def update_ambulance(ambulance_id: UUID, payload: AmbulanceUpdate):
 
     if "last_known_address" in changes and changes["last_known_address"] is not None:
         changes["last_known_address"] = changes["last_known_address"].strip() or None
-
     # Verify the ambulance exists and is demonstration data.
     current = fetch_one("""
         SELECT latitude, longitude
@@ -1064,8 +1065,6 @@ def list_emergency_requests(limit: int = 20):
         """, (limit,))
     except Exception:
         raise HTTPException(status_code=503, detail="Could not load requests.")
-
-
 @app.post("/api/v1/emergency-requests", status_code=201)
 def create_emergency_request(payload: EmergencyRequestCreate):
     if (payload.latitude is None) != (payload.longitude is None):
@@ -1390,3 +1389,4 @@ def get_emergency_matching(request_id: UUID):
             status_code=503,
             detail="Could not generate matching candidates."
         )
+
