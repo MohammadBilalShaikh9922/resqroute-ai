@@ -713,3 +713,44 @@ export const updateDriverAssignmentStatus = (
     },
     true
   );
+
+
+export type AdminCreateDriverResponse = {
+  message: string;
+  driver: {
+    id: string;
+    username: string;
+    full_name: string;
+    is_active: boolean;
+    created_at: string;
+  };
+};
+
+export const adminCreateDriver = async (
+  adminPassword: string,
+  username: string,
+  fullName: string
+): Promise<AdminCreateDriverResponse> => {
+  const response = await fetch("/api/admin/drivers", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+    body: JSON.stringify({
+      adminPassword,
+      username: username.trim(),
+      full_name: fullName.trim(),
+    }),
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result?.detail || "Could not create the driver account."
+    );
+  }
+
+  return result as AdminCreateDriverResponse;
+};
