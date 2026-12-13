@@ -1,7 +1,21 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import {
+  Activity,
+  Clock3,
+  Radio,
+  MapPinned,
+  ShieldCheck,
+  RefreshCw,
+  LockKeyhole,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+} from "lucide-react";
+
 import {
   getAdminGPSLocations,
   type AdminGPSLocation,
@@ -10,7 +24,7 @@ import {
 const PuneMap = dynamic(() => import("./PuneMap"), {
   ssr: false,
   loading: () => (
-    <div className="rounded-xl border p-8 text-center text-sm text-gray-500">
+    <div className="flex min-h-[420px] items-center justify-center rounded-2xl border border-gray-200 bg-gray-50 text-sm text-gray-500 dark:border-gray-800 dark:bg-gray-900">
       Loading Pune map...
     </div>
   ),
@@ -43,7 +57,10 @@ function formatTimestamp(value: string | null) {
     return "Invalid timestamp";
   }
 
-  return date.toLocaleString();
+  return date.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  });
 }
 
 function getFreshness(value: string) {
@@ -63,14 +80,50 @@ function getFreshness(value: string) {
 function freshnessClass(value: string) {
   switch (getFreshness(value)) {
     case "Recent":
-      return "bg-green-500/10 text-green-600";
+      return "border-green-200 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/40 dark:text-green-400";
     case "Becoming stale":
-      return "bg-amber-500/10 text-amber-600";
+      return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400";
     case "Stale":
-      return "bg-red-500/10 text-red-600";
+      return "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400";
     default:
-      return "bg-gray-500/10 text-gray-500";
+      return "border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400";
   }
+}
+
+function SummaryCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+  tone,
+}: {
+  title: string;
+  value: string | number;
+  description: string;
+  icon: React.ElementType;
+  tone: string;
+}) {
+  return (
+    <article className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
+            {title}
+          </p>
+          <p className="mt-2 text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+            {value}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
+            {description}
+          </p>
+        </div>
+
+        <div className={`rounded-xl p-3 ${tone}`}>
+          <Icon size={21} />
+        </div>
+      </div>
+    </article>
+  );
 }
 
 export default function AdminLiveTrackingMap({
@@ -87,7 +140,8 @@ export default function AdminLiveTrackingMap({
 
   const loadLocations = useCallback(async () => {
     if (!adminPassword.trim()) {
-      setError("Enter the administrator password first.");
+      setError("Enter the administrator password in Administrator controls.");
+      setAdminPanelOpen(true);
       return;
     }
 
@@ -129,136 +183,221 @@ export default function AdminLiveTrackingMap({
     (location) => getFreshness(location.recorded_at) === "Recent"
   ).length;
 
+  const staleCount = locations.filter((location) => {
+    const freshness = getFreshness(location.recorded_at);
+    return freshness === "Stale" || freshness === "Becoming stale";
+  }).length;
+
   return (
-    <div className="space-y-5">
+    <div className="w-full space-y-6">
+      {/* PAGE INTRODUCTION */}
+      <section className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900 dark:bg-blue-950/20 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-blue-100 p-3 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
+              <MapPinned size={22} />
+            </div>
 
-      {/* MONITORING SUMMARY */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
-          <p className="text-xs text-gray-500">GPS records</p>
-          <p className="mt-1 text-2xl font-bold">{locations.length}</p>
-          <p className="mt-1 text-xs text-gray-500">Latest saved locations</p>
-        </div>
+            <div>
+              <h2 className="font-semibold text-gray-900 dark:text-white">
+                Pune ambulance monitoring
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-gray-600 dark:text-gray-400">
+                View submitted driver-device GPS positions alongside
+                demonstration ambulance and hospital locations.
+              </p>
+            </div>
+          </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
-          <p className="text-xs text-gray-500">Recent GPS records</p>
-          <p className="mt-1 text-2xl font-bold text-green-600">
-            {recentCount}
-          </p>
-          <p className="mt-1 text-xs text-gray-500">Recorded within 60 seconds</p>
-        </div>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
-          <p className="text-xs text-gray-500">Record refresh</p>
-          <p className="mt-1 text-lg font-bold">
-            {trackingEnabled ? "Enabled" : "Stopped"}
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            {trackingEnabled ? "Every 5 seconds" : "Not running"}
-          </p>
-        </div>
-      </section>
-
-      {/* MAP WITH DRIVER GPS */}
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
-        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-          <h2 className="font-semibold">Pune ambulance monitoring</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            Driver GPS positions, demo ambulances and hospital locations
-          </p>
-        </div>
-
-        <div className="p-3 sm:p-4">
-          <PuneMap
-            ambulances={ambulances}
-            hospitals={hospitals}
-            liveLocations={locations}
-          />
+          <span className={`inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
+            trackingEnabled
+              ? "bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-400"
+              : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+          }`}>
+            <span className={`h-2 w-2 rounded-full ${
+              trackingEnabled ? "bg-green-500" : "bg-gray-400"
+            }`} />
+            {trackingEnabled ? "Auto-refresh active" : "Auto-refresh stopped"}
+          </span>
         </div>
       </section>
 
-      {/* GPS RECORDS */}
+      {/* SUMMARY CARDS */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          title="GPS records"
+          value={locations.length}
+          description="Latest saved locations"
+          icon={MapPin}
+          tone="bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400"
+        />
+
+        <SummaryCard
+          title="Recent locations"
+          value={recentCount}
+          description="Updated within 60 seconds"
+          icon={Activity}
+          tone="bg-green-50 text-green-600 dark:bg-green-950/50 dark:text-green-400"
+        />
+
+        <SummaryCard
+          title="Older locations"
+          value={staleCount}
+          description="Older than 60 seconds"
+          icon={Clock3}
+          tone="bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400"
+        />
+
+        <SummaryCard
+          title="Refresh interval"
+          value="5 sec"
+          description={trackingEnabled ? "Automatic refresh enabled" : "Automatic refresh stopped"}
+          icon={RefreshCw}
+          tone="bg-purple-50 text-purple-600 dark:bg-purple-950/50 dark:text-purple-400"
+        />
+      </section>
+
+      {/* MAP CARD */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
-        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-          <h2 className="font-semibold">Latest GPS records</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            Latest submitted location for each demo ambulance
-          </p>
+        <div className="flex flex-col gap-2 border-b border-gray-200 p-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              Live GPS map
+            </h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Latest submitted driver-device positions and stored map locations
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+            <Radio size={16} />
+            {locations.length} GPS record{locations.length === 1 ? "" : "s"} loaded
+          </div>
+        </div>
+
+        <div className="p-3 sm:p-5">
+          <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+            <PuneMap
+              ambulances={ambulances}
+              hospitals={hospitals}
+              liveLocations={locations}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* GPS RECORD CARDS */}
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
+        <div className="border-b border-gray-200 p-4 dark:border-gray-800 sm:p-5">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+              <Activity size={20} />
+            </div>
+            <div>
+              <h2 className="font-semibold text-gray-900 dark:text-white">
+                Latest GPS records
+              </h2>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Most recently saved location for each demo ambulance
+              </p>
+            </div>
+          </div>
         </div>
 
         {locations.length === 0 ? (
-          <p className="p-5 text-sm text-gray-500">
-            No GPS records have been loaded.
-          </p>
+          <div className="p-8 text-center">
+            <MapPin className="mx-auto text-gray-400" size={30} />
+            <p className="mt-3 font-medium text-gray-700 dark:text-gray-300">
+              No GPS records loaded
+            </p>
+            <p className="mt-1 text-sm text-gray-500">
+              Open Administrator controls to load protected GPS records.
+            </p>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-900">
-                <tr>
-                  <th className="px-4 py-3">Vehicle</th>
-                  <th className="px-4 py-3">GPS freshness</th>
-                  <th className="px-4 py-3">Coordinates</th>
-                  <th className="px-4 py-3">Recorded</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {locations.map((location) => (
-                  <tr key={location.ambulance_id}>
-                    <td className="px-4 py-3 font-semibold">
+          <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3 sm:p-5">
+            {locations.map((location) => (
+              <article
+                key={location.ambulance_id}
+                className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/60"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-gray-900 dark:text-white">
                       {location.vehicle_code}
-                    </td>
+                    </p>
+                    <p className="mt-1 text-xs text-gray-500">
+                      {location.vehicle_type} · {location.status}
+                    </p>
+                  </div>
 
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${freshnessClass(location.recorded_at)}`}
-                      >
-                        {getFreshness(location.recorded_at)}
-                      </span>
-                    </td>
+                  <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${freshnessClass(location.recorded_at)}`}>
+                    {getFreshness(location.recorded_at)}
+                  </span>
+                </div>
 
-                    <td className="px-4 py-3 font-mono text-xs">
-                      {Number(location.latitude).toFixed(5)},{" "}
-                      {Number(location.longitude).toFixed(5)}
-                    </td>
+                <div className="mt-4 rounded-lg bg-white p-3 dark:bg-gray-950">
+                  <p className="text-xs font-medium text-gray-500">
+                    GPS coordinates
+                  </p>
+                  <p className="mt-1 break-all font-mono text-sm text-gray-800 dark:text-gray-200">
+                    {Number(location.latitude).toFixed(5)},{" "}
+                    {Number(location.longitude).toFixed(5)}
+                  </p>
+                </div>
 
-                    <td className="px-4 py-3 text-xs text-gray-500">
-                      {formatTimestamp(location.recorded_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                <div className="mt-3">
+                  <p className="text-xs text-gray-500">Last recorded</p>
+                  <p className="mt-1 text-xs leading-5 text-gray-700 dark:text-gray-300">
+                    {formatTimestamp(location.recorded_at)}
+                  </p>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </section>
 
-      {/* ADMINISTRATOR CONTROLS */}
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
+      {/* ADMIN CONTROLS CARD */}
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
         <button
           type="button"
-          onClick={() => setAdminPanelOpen(!adminPanelOpen)}
+          onClick={() => setAdminPanelOpen((open) => !open)}
           aria-expanded={adminPanelOpen}
-          className="flex w-full items-center justify-between p-4 text-left hover:bg-gray-50 dark:hover:bg-gray-900"
+          className="flex w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-gray-50 dark:hover:bg-gray-900 sm:p-5"
         >
-          <div>
-            <h2 className="font-semibold">Administrator controls</h2>
-            <p className="mt-1 text-xs text-gray-500">
-              Protected GPS access and refresh settings
-            </p>
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-purple-50 p-3 text-purple-600 dark:bg-purple-950/50 dark:text-purple-400">
+              <ShieldCheck size={21} />
+            </div>
+            <div>
+              <h2 className="font-semibold text-gray-900 dark:text-white">
+                Administrator controls
+              </h2>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Protected GPS access and refresh settings
+              </p>
+            </div>
           </div>
 
-          <span className="text-xl text-gray-500">
-            {adminPanelOpen ? "−" : "+"}
-          </span>
+          {adminPanelOpen ? (
+            <ChevronUp className="shrink-0 text-gray-500" size={20} />
+          ) : (
+            <ChevronDown className="shrink-0 text-gray-500" size={20} />
+          )}
         </button>
 
         {adminPanelOpen && (
-          <div className="space-y-4 border-t border-gray-200 p-4 dark:border-gray-800">
+          <div className="space-y-4 border-t border-gray-200 p-4 dark:border-gray-800 sm:p-5">
+            <div className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+              <LockKeyhole size={17} />
+              Administrator authentication
+            </div>
+
             <div>
               <label
                 htmlFor="tracking-admin-password"
-                className="mb-2 block text-sm font-medium"
+                className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
               >
                 Administrator password
               </label>
@@ -270,25 +409,26 @@ export default function AdminLiveTrackingMap({
                 onChange={(event) => setAdminPassword(event.target.value)}
                 placeholder="Enter administrator password"
                 autoComplete="current-password"
-                className="w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-blue-500 dark:border-gray-700"
+                className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
               />
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => void loadLocations()}
                 disabled={loading || !adminPassword.trim()}
-                className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {loading ? "Loading..." : "Load GPS locations"}
+                <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+                {loading ? "Loading GPS..." : "Load GPS locations"}
               </button>
 
               <button
                 type="button"
                 onClick={stopTracking}
                 disabled={!trackingEnabled}
-                className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-900"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-900"
               >
                 Stop auto-refresh
               </button>
@@ -303,7 +443,7 @@ export default function AdminLiveTrackingMap({
             {error && (
               <div
                 role="alert"
-                className="rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-600"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400"
               >
                 {error}
               </div>
@@ -312,14 +452,26 @@ export default function AdminLiveTrackingMap({
         )}
       </section>
 
-      <p className="text-xs leading-5 text-gray-500">
-        Research prototype only. GPS positions represent the driver's
-        device location when the browser submits an update. Five-second
-        polling retrieves saved records; it does not guarantee continuous
-        background GPS tracking or independently verified ambulance
-        movement. Hospital capacity and route durations are not live
-        availability or traffic information.
-      </p>
+      {/* RESEARCH DISCLAIMER */}
+      <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900 dark:bg-amber-950/20">
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" size={19} />
+          <div>
+            <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-300">
+              Research prototype disclaimer
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-400">
+              GPS positions represent the driver's device location when the
+              browser submits an update. Five-second polling retrieves saved
+              records; it does not guarantee continuous background tracking
+              or independently verify ambulance movement. Stored hospital
+              capacity and route durations are not live availability or
+              traffic information. This prototype does not perform real
+              emergency dispatch.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
