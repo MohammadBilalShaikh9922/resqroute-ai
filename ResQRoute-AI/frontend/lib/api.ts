@@ -877,3 +877,47 @@ export const adminDisableDriver = async (
 
   return result as AdminDriverMutationResponse;
 };
+
+
+// --------------------------------------------------
+// 20. ADMIN LIVE GPS LOCATIONS API
+// --------------------------------------------------
+
+export type AdminGPSLocation = {
+  ambulance_id: string;
+  vehicle_code?: string;
+  latitude: number;
+  longitude: number;
+  recorded_at: string;
+  assignment_id?: string | null;
+  driver_id?: string | null;
+  status?: string;
+};
+
+export type AdminGPSLocationsResponse = {
+  locations: AdminGPSLocation[];
+  total?: number;
+  [key: string]: unknown;
+};
+
+export const getAdminGPSLocations = async (
+  adminPassword: string
+): Promise<AdminGPSLocationsResponse> => {
+  const response = await fetch("/api/admin/tracking/locations", {
+    method: "GET",
+    headers: {
+      "x-admin-password": adminPassword,
+    },
+    cache: "no-store",
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result?.detail || "Could not load ambulance GPS locations."
+    );
+  }
+
+  return result as AdminGPSLocationsResponse;
+};
