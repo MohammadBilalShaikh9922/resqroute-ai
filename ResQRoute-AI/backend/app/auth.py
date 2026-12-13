@@ -10,6 +10,7 @@ import time
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from .db import execute_returning, fetch_all, fetch_one
@@ -21,6 +22,9 @@ router = APIRouter(
 )
 
 TOKEN_LIFETIME_SECONDS = 12 * 60 * 60
+
+# Enables the Bearer Authorize button in Swagger.
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 class DriverLoginPayload(BaseModel):
@@ -140,27 +144,18 @@ def _read_token(token: str) -> dict:
 
 
 def get_current_driver(
-    authorization: Optional[str] = Header(default=None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(
+        bearer_scheme
+    ),
 ) -> dict:
-    if not authorization:
+    if not credentials or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=401,
             detail="Driver login is required.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    scheme, separator, token = authorization.partition(" ")
-
-    if (
-        not separator
-        or scheme.lower() != "bearer"
-        or not token.strip()
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="A valid Bearer token is required.",
-        )
-
-    payload = _read_token(token.strip())
+    payload = _read_token(credentials.credentials)
 
     driver = fetch_one(
         """
@@ -181,6 +176,7 @@ def get_current_driver(
         raise HTTPException(
             status_code=401,
             detail="This driver account is inactive or unavailable.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     if int(payload.get("ver", -1)) != int(
@@ -192,6 +188,7 @@ def get_current_driver(
                 "This driver session has been signed out. "
                 "Please log in again."
             ),
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return driver
