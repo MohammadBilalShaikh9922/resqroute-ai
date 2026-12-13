@@ -14,6 +14,9 @@ import {
   Activity,
   Navigation,
   Flag,
+  LogOut,
+  User,
+  LockKeyhole,
 } from "lucide-react";
 
 import {
@@ -21,6 +24,11 @@ import {
   getDriverRequests,
   getDriverAssignments,
   updateDriverAssignmentStatus,
+  loginDriver,
+  getCurrentDriver,
+  logoutDriver,
+  isDriverLoggedIn,
+  type CurrentDriver,
   type DriverAvailableAmbulance,
   type DriverEmergencyRequest,
   type DriverAssignment,
@@ -44,21 +52,19 @@ const nextStatus: Record<
   string,
   { status: DriverAssignmentStatus; label: string }
 > = {
-  assigned: {
-    status: "en_route",
-    label: "Start Journey",
-  },
-  en_route: {
-    status: "arrived",
-    label: "Mark Arrived",
-  },
-  arrived: {
-    status: "completed",
-    label: "Complete Assignment",
-  },
+  assigned: { status: "en_route", label: "Start Journey" },
+  en_route: { status: "arrived", label: "Mark Arrived" },
+  arrived: { status: "completed", label: "Complete Assignment" },
 };
 
 export default function DriverDashboard() {
+  const [driver, setDriver] = useState<CurrentDriver | null>(null);
+  const [username, setUsername] = useState("");
+  const [authChecking, setAuthChecking] = useState(true);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+
   const [requests, setRequests] = useState<DriverEmergencyRequest[]>([]);
   const [ambulances, setAmbulances] = useState<DriverAvailableAmbulance[]>([]);
   const [assignments, setAssignments] = useState<DriverAssignment[]>([]);
@@ -111,8 +117,7 @@ export default function DriverDashboard() {
           if (stillAvailable && previousSelection) {
             next[request.id] = previousSelection;
           } else if (requestResult.available_ambulances.length > 0) {
-            next[request.id] =
-              requestResult.available_ambulances[0].id;
+            next[request.id] = requestResult.available_ambulances[0].id;
           }
         });
 
@@ -130,9 +135,102 @@ export default function DriverDashboard() {
     }
   }, []);
 
+  // Validate an existing session before showing the dashboard.
   useEffect(() => {
-    void loadDashboard();
+    let cancelled = false;
+
+    const checkSession = async () => {
+      if (!isDriverLoggedIn()) {
+        if (!cancelled) {
+          setAuthChecking(false);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const currentDriver = await getCurrentDriver();
+
+        if (cancelled) return;
+
+        setDriver(currentDriver);
+        await loadDashboard();
+      } catch {
+        if (!cancelled) {
+          setDriver(null);
+          setAuthError("Your driver session is invalid or has expired. Please log in again.");
+          setLoading(false);
+        }
+      } finally {
+        if (!cancelled) {
+          setAuthChecking(false);
+        }
+      }
+    };
+
+    void checkSession();
+
+    return () => {
+      cancelled = true;
+    };
   }, [loadDashboard]);
+
+  const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const cleanUsername = username.trim();
+
+    if (!cleanUsername) {
+      setAuthError("Please enter your driver username.");
+      return;
+    }
+
+    setLoginLoading(true);
+    setAuthError("");
+
+    try {
+      await loginDriver(cleanUsername);
+
+      const currentDriver = await getCurrentDriver();
+      setDriver(currentDriver);
+      setUsername("");
+      setAuthError("");
+
+      await loadDashboard();
+    } catch (err) {
+      setDriver(null);
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : "Login failed. Please check your username."
+      );
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setLogoutLoading(true);
+    setError("");
+    setSuccess(null);
+    setStatusSuccess("");
+
+    try {
+      await logoutDriver();
+    } catch {
+      // The API helper clears the local session in its finally block.
+      // Do not expose or log authentication tokens.
+    } finally {
+      setDriver(null);
+      setRequests([]);
+      setAmbulances([]);
+      setAssignments([]);
+      setSelectedAmbulances({});
+      setLoading(false);
+      setLogoutLoading(false);
+      setAuthError("You have been logged out.");
+    }
+  };
 
   const handleAccept = async (request: DriverEmergencyRequest) => {
     const ambulanceId = selectedAmbulances[request.id];
@@ -157,10 +255,7 @@ export default function DriverDashboard() {
     setStatusSuccess("");
 
     try {
-      const result = await acceptDriverRequest(
-        request.id,
-        ambulanceId
-      );
+      const result = await acceptDriverRequest(request.id, ambulanceId);
 
       setSuccess({
         requestId: request.id,
@@ -188,9 +283,7 @@ export default function DriverDashboard() {
     const transition = nextStatus[assignment.assignment_status];
 
     if (!transition) {
-      setError(
-        "No valid next status is available for this assignment."
-      );
+      setError("No valid next status is available for this assignment.");
       return;
     }
 
@@ -206,7 +299,6 @@ export default function DriverDashboard() {
       );
 
       setStatusSuccess(result.message);
-
       await loadDashboard(false);
     } catch (err) {
       setError(
@@ -268,6 +360,113 @@ export default function DriverDashboard() {
     return null;
   };
 
+  // Session validation screen.
+  if (authChecking) {
+    return (
+      <main style={styles.authPage}>
+        <div style={styles.authCard}>
+          <RefreshCw size={28} className="driver-spin" />
+          <h2 style={styles.authTitle}>Checking driver session</h2>
+          <p style={styles.authDescription}>
+            Please wait while your session is verified.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  // Login screen.
+  if (!driver) {
+    return (
+      <main style={styles.authPage}>
+        <div style={styles.authCard}>
+          <div style={styles.authIcon}>
+            <Truck size={30} />
+          </div>
+
+          <div style={styles.eyebrow}>
+            <ShieldAlert size={15} />
+            RESQROUTE AI / DRIVER MODULE
+          </div>
+
+          <h1 style={styles.authTitle}>Driver Login</h1>
+
+          <p style={styles.authDescription}>
+            Enter your registered demonstration driver username to access
+            the simulated driver dashboard.
+          </p>
+
+          {authError && (
+            <div role="alert" style={styles.error}>
+              <AlertTriangle size={18} />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} style={styles.loginForm}>
+            <label htmlFor="driver-username" style={styles.label}>
+              Driver username
+            </label>
+
+            <div style={styles.inputWrapper}>
+              <User size={18} />
+              <input
+                id="driver-username"
+                type="text"
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="Enter your username"
+                disabled={loginLoading}
+                style={styles.loginInput}
+                maxLength={50}
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loginLoading || !username.trim()}
+              style={{
+                ...styles.loginButton,
+                opacity: loginLoading || !username.trim() ? 0.6 : 1,
+              }}
+            >
+              {loginLoading ? (
+                <>
+                  <RefreshCw size={17} className="driver-spin" />
+                  Signing in...
+                </>
+              ) : (
+                <>
+                  <LockKeyhole size={17} />
+                  Login to Driver Dashboard
+                </>
+              )}
+            </button>
+          </form>
+
+          <div style={styles.securityNotice}>
+            <ShieldAlert size={18} />
+            <div>
+              <strong>Demo authentication only</strong>
+              <p>
+                This prototype uses username-only access. It is not secure
+                authentication and must not be used to protect real driver
+                accounts or real emergency operations.
+              </p>
+            </div>
+          </div>
+
+          <p style={styles.authFooter}>
+            ResQRoute AI · Demonstration environment
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  // Authenticated driver dashboard.
   return (
     <main style={styles.page}>
       <header style={styles.header}>
@@ -283,29 +482,46 @@ export default function DriverDashboard() {
             Review pending demonstration requests and monitor accepted
             simulated assignments.
           </p>
+
+          <div style={styles.driverIdentity}>
+            <User size={15} />
+            Logged in as <strong>{driver.full_name}</strong>
+            <span>({driver.username})</span>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadDashboard(false)}
-          disabled={
-            refreshing ||
-            loading ||
-            updatingAssignmentId !== null
-          }
-          style={styles.refreshButton}
-        >
-          <RefreshCw
-            size={16}
-            className={refreshing ? "driver-spin" : ""}
-          />
-          {refreshing ? "Refreshing..." : "Refresh"}
-        </button>
+        <div style={styles.headerActions}>
+          <button
+            type="button"
+            onClick={() => void loadDashboard(false)}
+            disabled={
+              refreshing ||
+              loading ||
+              updatingAssignmentId !== null
+            }
+            style={styles.refreshButton}
+          >
+            <RefreshCw
+              size={16}
+              className={refreshing ? "driver-spin" : ""}
+            />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            disabled={logoutLoading}
+            style={styles.logoutButton}
+          >
+            <LogOut size={16} />
+            {logoutLoading ? "Logging out..." : "Logout"}
+          </button>
+        </div>
       </header>
 
       <div style={styles.notice}>
         <ShieldAlert size={19} />
-
         <div>
           <strong>Simulation mode only</strong>
           <p>
@@ -313,6 +529,18 @@ export default function DriverDashboard() {
             Accepting requests and updating assignment statuses changes
             demonstration database records only. No emergency services are
             contacted and no real vehicle is dispatched or tracked.
+          </p>
+        </div>
+      </div>
+
+      <div style={styles.securityNotice}>
+        <ShieldAlert size={18} />
+        <div>
+          <strong>Username-only demo access</strong>
+          <p>
+            This login is for prototype testing only. It does not provide
+            secure identity verification and is not suitable for real
+            emergency operations.
           </p>
         </div>
       </div>
@@ -327,13 +555,11 @@ export default function DriverDashboard() {
       {success && (
         <div role="status" style={styles.success}>
           <CheckCircle2 size={19} />
-
           <div>
             <strong>Demonstration request accepted</strong>
             <p>{success.message}</p>
             <p>
-              Selected vehicle:{" "}
-              <strong>{success.vehicleCode}</strong>
+              Selected vehicle: <strong>{success.vehicleCode}</strong>
             </p>
             <small>Request ID: {success.requestId}</small>
           </div>
@@ -343,7 +569,6 @@ export default function DriverDashboard() {
       {statusSuccess && (
         <div role="status" style={styles.success}>
           <CheckCircle2 size={19} />
-
           <div>
             <strong>Assignment status updated</strong>
             <p>{statusSuccess}</p>
@@ -359,11 +584,8 @@ export default function DriverDashboard() {
           <div style={styles.statIcon}>
             <AlertTriangle size={20} />
           </div>
-
           <div>
-            <strong style={styles.statNumber}>
-              {requests.length}
-            </strong>
+            <strong style={styles.statNumber}>{requests.length}</strong>
             <span style={styles.statLabel}>Pending requests</span>
           </div>
         </div>
@@ -372,11 +594,8 @@ export default function DriverDashboard() {
           <div style={styles.statIcon}>
             <Ambulance size={20} />
           </div>
-
           <div>
-            <strong style={styles.statNumber}>
-              {ambulances.length}
-            </strong>
+            <strong style={styles.statNumber}>{ambulances.length}</strong>
             <span style={styles.statLabel}>
               Available demo ambulances
             </span>
@@ -387,11 +606,8 @@ export default function DriverDashboard() {
           <div style={styles.statIcon}>
             <Activity size={20} />
           </div>
-
           <div>
-            <strong style={styles.statNumber}>
-              {assignments.length}
-            </strong>
+            <strong style={styles.statNumber}>{assignments.length}</strong>
             <span style={styles.statLabel}>
               Active simulated assignments
             </span>
@@ -481,9 +697,7 @@ export default function DriverDashboard() {
 
                     <div style={styles.vehicleInfo}>
                       <span>Type: {assignment.vehicle_type}</span>
-                      <span>
-                        Operator: {assignment.operator_name}
-                      </span>
+                      <span>Operator: {assignment.operator_name}</span>
                       <span>
                         Vehicle status: {assignment.ambulance_status}
                       </span>
@@ -498,9 +712,7 @@ export default function DriverDashboard() {
                         updatingAssignmentId !== null ||
                         refreshing
                       }
-                      onClick={() =>
-                        void handleStatusUpdate(assignment)
-                      }
+                      onClick={() => void handleStatusUpdate(assignment)}
                       style={{
                         ...styles.statusButton,
                         opacity:
@@ -578,10 +790,7 @@ export default function DriverDashboard() {
               const busy = acceptingId === request.id;
 
               return (
-                <article
-                  key={request.id}
-                  style={styles.requestCard}
-                >
+                <article key={request.id} style={styles.requestCard}>
                   <div style={styles.cardTop}>
                     <span style={getPriorityStyle(priority)}>
                       {priority.toUpperCase()}
@@ -634,12 +843,8 @@ export default function DriverDashboard() {
                     <option value="">Select an ambulance</option>
 
                     {ambulances.map((ambulance) => (
-                      <option
-                        key={ambulance.id}
-                        value={ambulance.id}
-                      >
-                        {ambulance.vehicle_code} —{" "}
-                        {ambulance.vehicle_type}
+                      <option key={ambulance.id} value={ambulance.id}>
+                        {ambulance.vehicle_code} — {ambulance.vehicle_type}
                       </option>
                     ))}
                   </select>
@@ -700,6 +905,103 @@ export default function DriverDashboard() {
 }
 
 const styles: Record<string, React.CSSProperties> = {
+  authPage: {
+    minHeight: "100vh",
+    display: "grid",
+    placeItems: "center",
+    padding: "24px",
+    background: "#f5f7fb",
+    color: "#172033",
+    fontFamily: "Arial, sans-serif",
+  },
+  authCard: {
+    width: "100%",
+    maxWidth: "460px",
+    background: "#ffffff",
+    border: "1px solid #e2e8f0",
+    borderRadius: "16px",
+    padding: "30px",
+    boxShadow: "0 15px 40px rgba(15, 23, 42, 0.07)",
+  },
+  authIcon: {
+    display: "grid",
+    placeItems: "center",
+    width: "58px",
+    height: "58px",
+    borderRadius: "14px",
+    background: "#eff6ff",
+    color: "#2563eb",
+    marginBottom: "20px",
+  },
+  authTitle: {
+    margin: "8px 0",
+    fontSize: "27px",
+    fontWeight: 800,
+  },
+  authDescription: {
+    color: "#64748b",
+    fontSize: "14px",
+    lineHeight: 1.6,
+    marginBottom: "22px",
+  },
+  loginForm: {
+    display: "grid",
+    gap: "10px",
+  },
+  inputWrapper: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "9px",
+    padding: "0 12px",
+    color: "#64748b",
+    marginBottom: "8px",
+  },
+  loginInput: {
+    width: "100%",
+    minWidth: 0,
+    border: "none",
+    outline: "none",
+    padding: "13px 0",
+    fontSize: "14px",
+    color: "#172033",
+    background: "transparent",
+  },
+  loginButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "9px",
+    border: "none",
+    borderRadius: "9px",
+    padding: "13px",
+    background: "#2563eb",
+    color: "#ffffff",
+    fontWeight: 700,
+    fontSize: "14px",
+    cursor: "pointer",
+    marginTop: "5px",
+  },
+  securityNotice: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "11px",
+    background: "#fff7ed",
+    border: "1px solid #fed7aa",
+    color: "#9a3412",
+    borderRadius: "10px",
+    padding: "13px",
+    marginTop: "20px",
+    fontSize: "12px",
+    lineHeight: 1.6,
+  },
+  authFooter: {
+    color: "#94a3b8",
+    textAlign: "center",
+    fontSize: "11px",
+    marginTop: "22px",
+  },
   page: {
     minHeight: "100vh",
     padding: "32px",
@@ -714,6 +1016,21 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: "wrap",
     gap: "20px",
     marginBottom: "25px",
+  },
+  headerActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    flexWrap: "wrap",
+  },
+  driverIdentity: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "6px",
+    color: "#475569",
+    fontSize: "12px",
+    marginTop: "12px",
   },
   eyebrow: {
     display: "flex",
@@ -748,6 +1065,18 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     cursor: "pointer",
   },
+  logoutButton: {
+    display: "flex",
+    alignItems: "center",
+    gap: "9px",
+    border: "1px solid #fecaca",
+    borderRadius: "9px",
+    background: "#fff1f2",
+    padding: "11px 16px",
+    color: "#b91c1c",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
   notice: {
     display: "flex",
     gap: "13px",
@@ -757,7 +1086,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#1e40af",
     borderRadius: "12px",
     padding: "16px",
-    marginBottom: "22px",
+    marginBottom: "15px",
     lineHeight: 1.6,
   },
   error: {
