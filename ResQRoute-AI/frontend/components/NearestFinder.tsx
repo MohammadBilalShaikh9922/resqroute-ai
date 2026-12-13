@@ -11,9 +11,13 @@ import {
   RefreshCw,
   ShieldAlert,
   Star,
+  Siren,
+  CheckCircle2,
+  Clock3,
 } from "lucide-react";
 
 import {
+  createRequest,
   getAmbulances,
   getHospitals,
 } from "../lib/api";
@@ -36,6 +40,9 @@ type AmbulanceRecord =
 type HospitalRecord =
   Awaited<ReturnType<typeof getHospitals>>[number];
 
+type CreatedRequest =
+  Awaited<ReturnType<typeof createRequest>>;
+
 type PickupLocation = {
   latitude: number;
   longitude: number;
@@ -50,6 +57,8 @@ type NearbyHospital = {
   record: HospitalRecord;
   distance: number;
 };
+
+type RequestPriority = "high" | "critical";
 
 function validCoordinates(
   latitude: unknown,
@@ -152,6 +161,15 @@ export default function NearestFinder() {
   const [error, setError] = useState("");
   const [dataError, setDataError] = useState("");
 
+  const [submittingPriority, setSubmittingPriority] =
+    useState<RequestPriority | null>(null);
+
+  const [requestError, setRequestError] =
+    useState("");
+
+  const [createdRequest, setCreatedRequest] =
+    useState<CreatedRequest | null>(null);
+
   const automaticLocationRequested = useRef(false);
 
   const loadRecords = useCallback(async () => {
@@ -189,6 +207,10 @@ export default function NearestFinder() {
     setLongitudeInput(location.longitude.toFixed(6));
     setLocationSource(source);
     setError("");
+
+    // A request confirmation belongs to the previous pickup.
+    setCreatedRequest(null);
+    setRequestError("");
   }
 
   const useCurrentLocation = useCallback(
@@ -283,6 +305,49 @@ export default function NearestFinder() {
       { latitude, longitude },
       "Manually entered coordinates"
     );
+  }
+
+  async function submitDemoRequest(
+    priority: RequestPriority
+  ) {
+    if (!pickup) {
+      setRequestError(
+        "Please detect or select a pickup location first."
+      );
+      return;
+    }
+
+    if (submittingPriority !== null) {
+      return;
+    }
+
+    setSubmittingPriority(priority);
+    setRequestError("");
+    setCreatedRequest(null);
+
+    try {
+      const result = await createRequest({
+        caller_name: "GPS Emergency User",
+        contact_number: "Not provided",
+        pickup_address: `GPS pickup: ${pickup.latitude.toFixed(6)}, ${pickup.longitude.toFixed(6)}`,
+        emergency_type: "General Emergency",
+        priority,
+        notes:
+          "Demo request created from the selected browser or map location. No ambulance dispatch or assignment triggered.",
+        latitude: pickup.latitude,
+        longitude: pickup.longitude,
+      });
+
+      setCreatedRequest(result);
+    } catch (e) {
+      setRequestError(
+        e instanceof Error
+          ? e.message
+          : "Could not create the demonstration request. Please try again."
+      );
+    } finally {
+      setSubmittingPriority(null);
+    }
   }
 
   const nearbyAmbulances: NearbyAmbulance[] =
@@ -667,6 +732,218 @@ export default function NearestFinder() {
           Results are based on straight-line distance and stored
           demonstration coordinates.
         </p>
+      </section>
+
+      {/* DEMONSTRATION REQUEST CREATION */}
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Create emergency request</h2>
+            <p>
+              Select a priority to create a demonstration request
+              using your selected pickup coordinates.
+            </p>
+          </div>
+          <Siren size={22} />
+        </div>
+
+        {!pickup ? (
+          <div className="empty-state">
+            <MapPin size={24} />
+            <strong>Pickup location required</strong>
+            <span>
+              Detect your location or select a point on the map
+              before creating a request.
+            </span>
+          </div>
+        ) : (
+          <>
+            <div
+              style={{
+                padding: "12px",
+                background: "#eff6ff",
+                color: "#1e40af",
+                borderRadius: "9px",
+                fontSize: "13px",
+                marginBottom: "14px",
+              }}
+            >
+              <strong>Request pickup location</strong>
+              <p style={{ marginTop: "5px" }}>
+                {pickup.latitude.toFixed(6)},{" "}
+                {pickup.longitude.toFixed(6)}
+              </p>
+              <p style={{ marginTop: "4px" }}>
+                Source: {locationSource || "Selected location"}
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns:
+                  "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "12px",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => void submitDemoRequest("high")}
+                disabled={submittingPriority !== null}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "9px",
+                  padding: "15px",
+                  border: "1px solid #f59e0b",
+                  borderRadius: "10px",
+                  background: "#fffbeb",
+                  color: "#92400e",
+                  fontWeight: 800,
+                  cursor:
+                    submittingPriority !== null
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    submittingPriority !== null ? 0.6 : 1,
+                }}
+              >
+                <Siren size={19} />
+                {submittingPriority === "high"
+                  ? "Creating request…"
+                  : "HIGH PRIORITY"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void submitDemoRequest("critical")}
+                disabled={submittingPriority !== null}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "9px",
+                  padding: "15px",
+                  border: "1px solid #dc2626",
+                  borderRadius: "10px",
+                  background: "#fef2f2",
+                  color: "#991b1b",
+                  fontWeight: 800,
+                  cursor:
+                    submittingPriority !== null
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    submittingPriority !== null ? 0.6 : 1,
+                }}
+              >
+                <ShieldAlert size={19} />
+                {submittingPriority === "critical"
+                  ? "Creating request…"
+                  : "CRITICAL PRIORITY"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {submittingPriority && (
+          <div
+            className="empty-state"
+            style={{ marginTop: "14px" }}
+          >
+            <Clock3 size={20} />
+            <strong>Creating demonstration request…</strong>
+            <span>
+              Please wait while the request is saved.
+            </span>
+          </div>
+        )}
+
+        {requestError && (
+          <div
+            role="alert"
+            className="alert error"
+            style={{ marginTop: "14px" }}
+          >
+            {requestError}
+          </div>
+        )}
+
+        {createdRequest && (
+          <div
+            role="status"
+            style={{
+              marginTop: "16px",
+              padding: "16px",
+              border: "1px solid #86efac",
+              borderRadius: "10px",
+              background: "#f0fdf4",
+              color: "#166534",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                fontWeight: 800,
+              }}
+            >
+              <CheckCircle2 size={21} />
+              Demonstration request created
+            </div>
+
+            <p style={{ marginTop: "10px", fontSize: "13px" }}>
+              <strong>Request ID:</strong>{" "}
+              {createdRequest.id}
+            </p>
+
+            <p style={{ marginTop: "5px", fontSize: "13px" }}>
+              <strong>Priority:</strong>{" "}
+              {String(createdRequest.priority).toUpperCase()}
+            </p>
+
+            <p style={{ marginTop: "5px", fontSize: "13px" }}>
+              <strong>Request status:</strong>{" "}
+              {createdRequest.status}
+            </p>
+
+            <p
+              style={{
+                marginTop: "10px",
+                fontSize: "12px",
+                lineHeight: 1.6,
+              }}
+            >
+              This request has been saved as a demonstration
+              record only. No ambulance has been booked,
+              assigned or dispatched, and no emergency service
+              has been contacted.
+            </p>
+          </div>
+        )}
+
+        <div
+          className="form-warning"
+          style={{
+            marginTop: "14px",
+            padding: "12px",
+            borderRadius: "9px",
+            lineHeight: 1.6,
+          }}
+        >
+          <ShieldAlert size={18} />
+          <div>
+            <strong>Important</strong>
+            <p>
+              This feature creates a sample request in the
+              prototype database. It does not contact emergency
+              services or guarantee assistance. Do not use it
+              to request real emergency help.
+            </p>
+          </div>
+        </div>
       </section>
 
       <section className="panel map-panel">
