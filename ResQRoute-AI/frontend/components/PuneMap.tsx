@@ -65,7 +65,7 @@ type MappedRecord = {
   item: MapRecord;
   position: [number, number];
   key: string;
-  liveLocation?: LiveLocation;
+  liveLocation: LiveLocation | undefined;
 };
 
 type RouteResult = {
