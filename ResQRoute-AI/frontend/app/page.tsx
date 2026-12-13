@@ -51,6 +51,18 @@ const PuneMap = dynamic(() => import("../components/PuneMap"), {
   ),
 });
 
+const NearestFinder = dynamic(
+  () => import("../components/NearestFinder"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="empty-state">
+        Loading nearest ambulance and hospital finder…
+      </div>
+    ),
+  }
+);
+
 const emptyMetrics: Metrics = {
   total_ambulances: 0,
   available_ambulances: 0,
@@ -61,7 +73,14 @@ const emptyMetrics: Metrics = {
 type AmbulanceRecord = Awaited<ReturnType<typeof getAmbulances>>[number];
 type HospitalRecord = Awaited<ReturnType<typeof getHospitals>>[number];
 
-type Section = "overview" | "ambulances" | "hospitals" | "requests" | "map";
+type Section =
+  | "overview"
+  | "ambulances"
+  | "hospitals"
+  | "requests"
+  | "nearest"
+  | "map";
+
 type EditorKind = "ambulance" | "hospital" | "request";
 
 type EditorState = {
@@ -451,6 +470,7 @@ export default function Home() {
     { id: "ambulances" as Section, label: "Ambulance fleet", icon: AmbulanceIcon },
     { id: "hospitals" as Section, label: "Hospitals", icon: Building2 },
     { id: "requests" as Section, label: "Test requests", icon: Siren },
+    { id: "nearest" as Section, label: "Find nearest", icon: MapPin },
     { id: "map" as Section, label: "Map prototype", icon: MapPin },
   ];
 
@@ -462,6 +482,8 @@ export default function Home() {
         return "Hospital network";
       case "requests":
         return "Emergency requests";
+      case "nearest":
+        return "Find nearest ambulance & hospital";
       case "map":
         return "Pune service map";
       default:
@@ -992,6 +1014,11 @@ export default function Home() {
               </div>
             )}
           </section>
+        )}
+
+        {/* FIND NEAREST */}
+        {activeSection === "nearest" && (
+          <NearestFinder />
         )}
 
         {/* MAP */}
