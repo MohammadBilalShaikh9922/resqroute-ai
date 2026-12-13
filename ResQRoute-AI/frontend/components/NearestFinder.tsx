@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Ambulance,
@@ -53,7 +53,7 @@ type NearbyHospital = {
 function validCoordinates(
   latitude: unknown,
   longitude: unknown
-): latitude is number {
+): boolean {
   const lat = Number(latitude);
   const lon = Number(longitude);
 
@@ -151,6 +151,8 @@ export default function NearestFinder() {
   const [error, setError] = useState("");
   const [dataError, setDataError] = useState("");
 
+  const automaticLocationRequested = useRef(false);
+
   const loadRecords = useCallback(async () => {
     setLoading(true);
     setDataError("");
@@ -177,10 +179,6 @@ export default function NearestFinder() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadRecords();
-  }, [loadRecords]);
-
   function selectPickup(
     location: PickupLocation,
     source: string
@@ -192,55 +190,78 @@ export default function NearestFinder() {
     setError("");
   }
 
-  function useCurrentLocation() {
-    setError("");
+  const useCurrentLocation = useCallback(
+    (automatic = false) => {
+      setError("");
 
-    if (!navigator.geolocation) {
-      setError(
-        "Geolocation is not supported by this browser."
+      if (!navigator.geolocation) {
+        setError(
+          "Geolocation is not supported by this browser. Please select a location manually."
+        );
+        return;
+      }
+
+      setLocating(true);
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          selectPickup(
+            {
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            },
+            "Browser GPS"
+          );
+
+          setLocating(false);
+        },
+        (locationError) => {
+          let message =
+            "Could not obtain your current location.";
+
+          if (locationError.code === 1) {
+            message =
+              "Location permission was denied. Allow location access in your browser settings, or select a point manually.";
+          } else if (locationError.code === 2) {
+            message =
+              "Your current location is unavailable. Try again or select a point manually.";
+          } else if (locationError.code === 3) {
+            message =
+              "Location request timed out. Please try again.";
+          }
+
+          if (automatic) {
+            message =
+              "Automatic location detection was unsuccessful. You can click Use my location to retry or select a location manually. " +
+              message;
+          }
+
+          setError(message);
+          setLocating(false);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 20000,
+          maximumAge: 30000,
+        }
       );
+    },
+    []
+  );
+
+  useEffect(() => {
+    void loadRecords();
+  }, [loadRecords]);
+
+  useEffect(() => {
+    if (automaticLocationRequested.current) {
       return;
     }
 
-    setLocating(true);
+    automaticLocationRequested.current = true;
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        selectPickup(
-          {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          },
-          "Browser GPS"
-        );
-
-        setLocating(false);
-      },
-      (locationError) => {
-        let message =
-          "Could not obtain your current location.";
-
-        if (locationError.code === 1) {
-          message =
-            "Location permission was denied. Allow location access in your browser or select a point manually.";
-        } else if (locationError.code === 2) {
-          message =
-            "Your current location is unavailable. Try again or select a point manually.";
-        } else if (locationError.code === 3) {
-          message =
-            "Location request timed out. Please try again.";
-        }
-
-        setError(message);
-        setLocating(false);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 30000,
-      }
-    );
-  }
+    useCurrentLocation(true);
+  }, [useCurrentLocation]);
 
   function applyManualCoordinates() {
     const latitude = Number(latitudeInput);
@@ -320,8 +341,8 @@ export default function NearestFinder() {
           <div>
             <h2>Choose pickup location</h2>
             <p>
-              Use browser GPS, enter coordinates, or click
-              directly on the map.
+              Your location is detected automatically when
+              this page opens, with your browser's permission.
             </p>
           </div>
           <MapPin size={21} />
@@ -338,7 +359,7 @@ export default function NearestFinder() {
           <button
             type="button"
             className="primary-button"
-            onClick={useCurrentLocation}
+            onClick={() => useCurrentLocation(false)}
             disabled={locating}
           >
             <Crosshair size={17} />
@@ -357,6 +378,19 @@ export default function NearestFinder() {
             Refresh records
           </button>
         </div>
+
+        {locating && (
+          <div
+            className="empty-state"
+            style={{ marginBottom: "14px" }}
+          >
+            <Crosshair size={22} />
+            <strong>Detecting your current location…</strong>
+            <span>
+              Please allow location access when your browser asks.
+            </span>
+          </div>
+        )}
 
         <div
           style={{
@@ -466,7 +500,8 @@ export default function NearestFinder() {
           <div>
             <h2>Select on Pune map</h2>
             <p>
-              Click the map to choose a manual pickup point.
+              Your detected location appears on the map.
+              You can also click another point.
             </p>
           </div>
           <span className="tag">Interactive selection</span>
@@ -487,7 +522,7 @@ export default function NearestFinder() {
           <div>
             <h2>Nearest ambulances</h2>
             <p>
-              Ranked by straight-line distance from the
+              Ranked by straight-line distance from your
               selected pickup point.
             </p>
           </div>
@@ -497,9 +532,13 @@ export default function NearestFinder() {
         {!pickup ? (
           <div className="empty-state">
             <MapPin size={24} />
-            <strong>Select a pickup location first</strong>
+            <strong>
+              {locating
+                ? "Finding your location…"
+                : "Select a pickup location first"}
+            </strong>
             <span>
-              Use GPS, enter coordinates, or click the map.
+              Allow GPS access, enter coordinates, or click the map.
             </span>
           </div>
         ) : loading ? (
