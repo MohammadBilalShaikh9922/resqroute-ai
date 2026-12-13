@@ -3,7 +3,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-
 from psycopg2.extras import RealDictCursor
 
 from .db import get_connection
@@ -21,9 +20,7 @@ class AcceptRequestPayload(BaseModel):
 
 @router.get("/requests")
 def get_driver_requests():
-    """
-    Lists pending fictional emergency requests for the demo driver dashboard.
-    """
+    """List pending fictional emergency requests and available demo ambulances."""
 
     try:
         with get_connection() as connection:
@@ -90,6 +87,73 @@ def get_driver_requests():
         )
 
 
+@router.get("/assignments")
+def get_driver_assignments():
+    """List active simulated assignments involving demo requests and vehicles."""
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("""
+                    SELECT
+                        da.id::text AS assignment_id,
+                        da.emergency_request_id::text AS request_id,
+                        da.ambulance_id::text AS ambulance_id,
+                        da.status AS assignment_status,
+                        da.assigned_at,
+
+                        er.caller_name,
+                        er.pickup_address,
+                        er.emergency_type,
+                        er.priority,
+                        er.status AS request_status,
+
+                        a.vehicle_code,
+                        a.operator_name,
+                        a.vehicle_type,
+                        a.status AS ambulance_status
+
+                    FROM dispatch_assignments da
+
+                    INNER JOIN emergency_requests er
+                        ON er.id = da.emergency_request_id
+
+                    INNER JOIN ambulances a
+                        ON a.id = da.ambulance_id
+
+                    WHERE da.status IN (
+                        'assigned',
+                        'en_route',
+                        'arrived'
+                    )
+                    AND er.is_demo = TRUE
+                    AND a.is_demo = TRUE
+
+                    ORDER BY da.assigned_at DESC
+                    LIMIT 100
+                """)
+
+                assignments = [
+                    dict(row) for row in cursor.fetchall()
+                ]
+
+                return {
+                    "mode": "simulation",
+                    "assignments": assignments,
+                    "dispatch_triggered": False,
+                    "message": (
+                        "These are active simulated assignments. "
+                        "No real dispatch or vehicle movement is performed."
+                    ),
+                }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not load demonstration assignments.",
+        )
+
+
 @router.post("/requests/{request_id}/accept", status_code=201)
 def accept_demo_request(
     request_id: UUID,
@@ -106,8 +170,6 @@ def accept_demo_request(
         with get_connection() as connection:
             with connection.cursor(cursor_factory=RealDictCursor) as cursor:
 
-                # Lock the request so another acceptance cannot process it
-                # simultaneously.
                 cursor.execute("""
                     SELECT
                         id,
@@ -137,8 +199,6 @@ def accept_demo_request(
                         detail="This request is no longer pending.",
                     )
 
-                # Lock the ambulance too. This prevents two different
-                # requests from using the same ambulance concurrently.
                 cursor.execute("""
                     SELECT
                         id,
@@ -167,7 +227,6 @@ def accept_demo_request(
                         detail="This ambulance is no longer available.",
                     )
 
-                # Create the simulated assignment.
                 cursor.execute("""
                     INSERT INTO dispatch_assignments (
                         emergency_request_id,
@@ -188,7 +247,6 @@ def accept_demo_request(
 
                 assignment = dict(cursor.fetchone())
 
-                # Mark the request as assigned.
                 cursor.execute("""
                     UPDATE emergency_requests
                     SET status = 'assigned',
@@ -201,7 +259,6 @@ def accept_demo_request(
 
                 updated_request = dict(cursor.fetchone())
 
-                # Mark the selected demo ambulance as busy.
                 cursor.execute("""
                     UPDATE ambulances
                     SET status = 'busy',
@@ -215,7 +272,6 @@ def accept_demo_request(
 
                 updated_ambulance = dict(cursor.fetchone())
 
-                # get_connection commits all three operations together.
                 return {
                     "success": True,
                     "mode": "simulation",
