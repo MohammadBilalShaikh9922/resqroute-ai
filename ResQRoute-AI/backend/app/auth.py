@@ -12,7 +12,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from .db import execute_returning, fetch_one
+from .db import execute_returning, fetch_all, fetch_one
 
 
 router = APIRouter(
@@ -373,6 +373,35 @@ def create_driver_account(
             status_code=503,
             detail="Could not create the driver account.",
         )
+
+
+@router.get("/admin/drivers")
+def list_driver_accounts(
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Driver-Admin-Secret",
+    ),
+):
+    _verify_admin_secret(admin_secret)
+
+    drivers = fetch_all(
+        """
+        SELECT
+            id::text AS id,
+            username,
+            full_name,
+            is_active,
+            created_at,
+            updated_at
+        FROM public.drivers
+        ORDER BY created_at DESC
+        """
+    )
+
+    return {
+        "total": len(drivers),
+        "drivers": drivers,
+    }
 
 
 @router.patch("/admin/drivers/{driver_id}/disable")
