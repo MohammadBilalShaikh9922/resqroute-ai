@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -26,7 +25,7 @@ import {
   type DriverEmergencyRequest,
   type DriverAssignment,
   type DriverAssignmentStatus,
-} from "../../lib/api";
+} from "../lib/api";
 
 type AcceptanceResult = {
   requestId: string;
@@ -59,16 +58,21 @@ const nextStatus: Record<
   },
 };
 
-export default function DriverDashboardPage() {
+export default function DriverDashboard() {
   const [requests, setRequests] = useState<DriverEmergencyRequest[]>([]);
   const [ambulances, setAmbulances] = useState<DriverAvailableAmbulance[]>([]);
   const [assignments, setAssignments] = useState<DriverAssignment[]>([]);
 
-  const [selectedAmbulances, setSelectedAmbulances] = useState<Record<string, string>>({});
+  const [selectedAmbulances, setSelectedAmbulances] = useState<
+    Record<string, string>
+  >({});
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
-  const [updatingAssignmentId, setUpdatingAssignmentId] = useState<string | null>(null);
+  const [updatingAssignmentId, setUpdatingAssignmentId] = useState<
+    string | null
+  >(null);
 
   const [error, setError] = useState("");
   const [statusSuccess, setStatusSuccess] = useState("");
@@ -99,14 +103,16 @@ export default function DriverDashboardPage() {
         requestResult.requests.forEach((request) => {
           const previousSelection = previous[request.id];
 
-          const stillAvailable = requestResult.available_ambulances.some(
-            (ambulance) => ambulance.id === previousSelection
-          );
+          const stillAvailable =
+            requestResult.available_ambulances.some(
+              (ambulance) => ambulance.id === previousSelection
+            );
 
           if (stillAvailable && previousSelection) {
             next[request.id] = previousSelection;
           } else if (requestResult.available_ambulances.length > 0) {
-            next[request.id] = requestResult.available_ambulances[0].id;
+            next[request.id] =
+              requestResult.available_ambulances[0].id;
           }
         });
 
@@ -151,7 +157,10 @@ export default function DriverDashboardPage() {
     setStatusSuccess("");
 
     try {
-      const result = await acceptDriverRequest(request.id, ambulanceId);
+      const result = await acceptDriverRequest(
+        request.id,
+        ambulanceId
+      );
 
       setSuccess({
         requestId: request.id,
@@ -179,7 +188,9 @@ export default function DriverDashboardPage() {
     const transition = nextStatus[assignment.assignment_status];
 
     if (!transition) {
-      setError("No valid next status is available for this assignment.");
+      setError(
+        "No valid next status is available for this assignment."
+      );
       return;
     }
 
@@ -277,7 +288,11 @@ export default function DriverDashboardPage() {
         <button
           type="button"
           onClick={() => void loadDashboard(false)}
-          disabled={refreshing || loading || updatingAssignmentId !== null}
+          disabled={
+            refreshing ||
+            loading ||
+            updatingAssignmentId !== null
+          }
           style={styles.refreshButton}
         >
           <RefreshCw
@@ -290,6 +305,7 @@ export default function DriverDashboardPage() {
 
       <div style={styles.notice}>
         <ShieldAlert size={19} />
+
         <div>
           <strong>Simulation mode only</strong>
           <p>
@@ -311,11 +327,13 @@ export default function DriverDashboardPage() {
       {success && (
         <div role="status" style={styles.success}>
           <CheckCircle2 size={19} />
+
           <div>
             <strong>Demonstration request accepted</strong>
             <p>{success.message}</p>
             <p>
-              Selected vehicle: <strong>{success.vehicleCode}</strong>
+              Selected vehicle:{" "}
+              <strong>{success.vehicleCode}</strong>
             </p>
             <small>Request ID: {success.requestId}</small>
           </div>
@@ -325,10 +343,13 @@ export default function DriverDashboardPage() {
       {statusSuccess && (
         <div role="status" style={styles.success}>
           <CheckCircle2 size={19} />
+
           <div>
             <strong>Assignment status updated</strong>
             <p>{statusSuccess}</p>
-            <small>Simulation only — no real-world action performed.</small>
+            <small>
+              Simulation only — no real-world action performed.
+            </small>
           </div>
         </div>
       )}
@@ -338,8 +359,11 @@ export default function DriverDashboardPage() {
           <div style={styles.statIcon}>
             <AlertTriangle size={20} />
           </div>
+
           <div>
-            <strong style={styles.statNumber}>{requests.length}</strong>
+            <strong style={styles.statNumber}>
+              {requests.length}
+            </strong>
             <span style={styles.statLabel}>Pending requests</span>
           </div>
         </div>
@@ -348,9 +372,14 @@ export default function DriverDashboardPage() {
           <div style={styles.statIcon}>
             <Ambulance size={20} />
           </div>
+
           <div>
-            <strong style={styles.statNumber}>{ambulances.length}</strong>
-            <span style={styles.statLabel}>Available demo ambulances</span>
+            <strong style={styles.statNumber}>
+              {ambulances.length}
+            </strong>
+            <span style={styles.statLabel}>
+              Available demo ambulances
+            </span>
           </div>
         </div>
 
@@ -358,9 +387,14 @@ export default function DriverDashboardPage() {
           <div style={styles.statIcon}>
             <Activity size={20} />
           </div>
+
           <div>
-            <strong style={styles.statNumber}>{assignments.length}</strong>
-            <span style={styles.statLabel}>Active simulated assignments</span>
+            <strong style={styles.statNumber}>
+              {assignments.length}
+            </strong>
+            <span style={styles.statLabel}>
+              Active simulated assignments
+            </span>
           </div>
         </div>
       </section>
@@ -396,7 +430,10 @@ export default function DriverDashboardPage() {
         ) : (
           <div style={styles.assignmentGrid}>
             {assignments.map((assignment) => {
-              const action = getStatusAction(assignment.assignment_status);
+              const action = getStatusAction(
+                assignment.assignment_status
+              );
+
               const updating =
                 updatingAssignmentId === assignment.assignment_id;
 
@@ -412,7 +449,9 @@ export default function DriverDashboardPage() {
 
                     <span style={styles.assignedBadge}>
                       <CheckCircle2 size={13} />
-                      {assignment.assignment_status.replace("_", " ").toUpperCase()}
+                      {assignment.assignment_status
+                        .replace("_", " ")
+                        .toUpperCase()}
                     </span>
                   </div>
 
@@ -442,8 +481,12 @@ export default function DriverDashboardPage() {
 
                     <div style={styles.vehicleInfo}>
                       <span>Type: {assignment.vehicle_type}</span>
-                      <span>Operator: {assignment.operator_name}</span>
-                      <span>Vehicle status: {assignment.ambulance_status}</span>
+                      <span>
+                        Operator: {assignment.operator_name}
+                      </span>
+                      <span>
+                        Vehicle status: {assignment.ambulance_status}
+                      </span>
                     </div>
                   </div>
 
@@ -455,7 +498,9 @@ export default function DriverDashboardPage() {
                         updatingAssignmentId !== null ||
                         refreshing
                       }
-                      onClick={() => void handleStatusUpdate(assignment)}
+                      onClick={() =>
+                        void handleStatusUpdate(assignment)
+                      }
                       style={{
                         ...styles.statusButton,
                         opacity:
@@ -481,8 +526,12 @@ export default function DriverDashboardPage() {
                   )}
 
                   <div style={styles.assignmentMeta}>
-                    <span>Request: {assignment.request_id.slice(0, 8)}</span>
-                    <span>Assignment: {assignment.assignment_id.slice(0, 8)}</span>
+                    <span>
+                      Request: {assignment.request_id.slice(0, 8)}
+                    </span>
+                    <span>
+                      Assignment: {assignment.assignment_id.slice(0, 8)}
+                    </span>
                   </div>
                 </article>
               );
@@ -495,7 +544,9 @@ export default function DriverDashboardPage() {
       <section style={styles.section}>
         <div style={styles.sectionHeading}>
           <div>
-            <h2 style={styles.sectionTitle}>Pending Emergency Requests</h2>
+            <h2 style={styles.sectionTitle}>
+              Pending Emergency Requests
+            </h2>
             <p style={styles.sectionDescription}>
               Select an available vehicle to accept a demonstration request.
             </p>
@@ -518,12 +569,19 @@ export default function DriverDashboardPage() {
         ) : (
           <div style={styles.requestGrid}>
             {requests.map((request) => {
-              const selectedAmbulance = selectedAmbulances[request.id] || "";
-              const priority = request.priority?.toLowerCase() || "low";
+              const selectedAmbulance =
+                selectedAmbulances[request.id] || "";
+
+              const priority =
+                request.priority?.toLowerCase() || "low";
+
               const busy = acceptingId === request.id;
 
               return (
-                <article key={request.id} style={styles.requestCard}>
+                <article
+                  key={request.id}
+                  style={styles.requestCard}
+                >
                   <div style={styles.cardTop}>
                     <span style={getPriorityStyle(priority)}>
                       {priority.toUpperCase()}
@@ -576,8 +634,12 @@ export default function DriverDashboardPage() {
                     <option value="">Select an ambulance</option>
 
                     {ambulances.map((ambulance) => (
-                      <option key={ambulance.id} value={ambulance.id}>
-                        {ambulance.vehicle_code} — {ambulance.vehicle_type}
+                      <option
+                        key={ambulance.id}
+                        value={ambulance.id}
+                      >
+                        {ambulance.vehicle_code} —{" "}
+                        {ambulance.vehicle_type}
                       </option>
                     ))}
                   </select>
