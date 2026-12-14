@@ -259,6 +259,26 @@ export type DriverRequestsResponse = {
   message: string;
 };
 
+// --------------------------------------------------
+// 6. DRIVER ASSIGNMENT LIFECYCLE TYPES
+// --------------------------------------------------
+
+export type DriverAssignmentLifecycleStatus =
+  | "assigned"
+  | "en_route"
+  | "arrived"
+  | "transporting"
+  | "completed"
+  | "cancelled";
+
+export type DriverAssignmentStatus =
+  | "en_route"
+  | "arrived"
+  | "transporting"
+  | "completed";
+
+export type DriverNavigationStage = "pickup" | "hospital";
+
 export type DriverAcceptResponse = {
   success: boolean;
   mode: "simulation" | string;
@@ -267,22 +287,34 @@ export type DriverAcceptResponse = {
     id: string;
     emergency_request_id: string;
     ambulance_id: string;
-    status: string;
+    driver_id?: string;
+    hospital_id?: string | null;
+    status: DriverAssignmentLifecycleStatus;
     assigned_at: string;
   };
   request: {
     id: string;
     status: string;
+    pickup_latitude?: number | null;
+    pickup_longitude?: number | null;
   };
   ambulance: {
     id: string;
     vehicle_code: string;
-    status: string;
+    status: AmbulanceStatus;
   };
+  hospital?: {
+    id: string;
+    name: string;
+    address: string;
+    latitude: number | null;
+    longitude: number | null;
+    specialties: string[];
+  } | null;
+  hospital_selection?: string;
   dispatch_triggered: false;
   real_world_action: false;
 };
-
 
 export type DriverAssignment = {
   assignment_id: string;
@@ -290,7 +322,7 @@ export type DriverAssignment = {
   request_id: string;
   ambulance_id: string;
 
-  assignment_status: string;
+  assignment_status: DriverAssignmentLifecycleStatus;
   assigned_at: string;
 
   caller_name: string;
@@ -314,9 +346,8 @@ export type DriverAssignment = {
   hospital_longitude: number | null;
   hospital_specialties: string[] | null;
 
-  navigation_stage: "pickup" | "hospital";
+  navigation_stage: DriverNavigationStage;
 };
-
 
 export type DriverAssignmentsResponse = {
   mode: "simulation" | string;
@@ -326,13 +357,8 @@ export type DriverAssignmentsResponse = {
 };
 
 // --------------------------------------------------
-// 6. ASSIGNMENT LIFECYCLE TYPES
+// 7. ASSIGNMENT STATUS UPDATE RESPONSE
 // --------------------------------------------------
-
-export type DriverAssignmentStatus =
-  | "en_route"
-  | "arrived"
-  | "completed";
 
 export type DriverAssignmentStatusResponse = {
   success: boolean;
@@ -340,18 +366,19 @@ export type DriverAssignmentStatusResponse = {
   message: string;
   assignment: {
     assignment_id: string;
-    status: string;
+    status: DriverAssignmentLifecycleStatus;
     assigned_at: string;
   };
-  previous_status: string;
-  new_status: string;
+  previous_status: DriverAssignmentLifecycleStatus;
+  new_status: DriverAssignmentLifecycleStatus;
+  navigation_stage: DriverNavigationStage;
   ambulance_released: boolean;
   dispatch_triggered: false;
   real_world_action: false;
 };
 
 // --------------------------------------------------
-// 7. COMMON API RESPONSE TYPES
+// 8. COMMON API RESPONSE TYPES
 // --------------------------------------------------
 
 export type AmbulanceMutationResponse = {
@@ -372,7 +399,7 @@ export type EmergencyRequestMutationResponse = {
 };
 
 // --------------------------------------------------
-// 8. ADMIN DRIVER MANAGEMENT TYPES
+// 9. ADMIN DRIVER MANAGEMENT TYPES
 // --------------------------------------------------
 
 export type AdminDriver = {
@@ -411,7 +438,7 @@ export type AdminDriverMutationResponse = {
 };
 
 // --------------------------------------------------
-// 9. DRIVER SESSION HELPERS
+// 10. DRIVER SESSION HELPERS
 // --------------------------------------------------
 
 export const getDriverToken = (): string | null => {
@@ -437,7 +464,7 @@ export const isDriverLoggedIn = (): boolean => {
 };
 
 // --------------------------------------------------
-// 10. COMMON API REQUEST FUNCTION
+// 11. COMMON API REQUEST FUNCTION
 // --------------------------------------------------
 
 async function request<T>(
@@ -494,7 +521,7 @@ async function request<T>(
 }
 
 // --------------------------------------------------
-// 11. DRIVER AUTHENTICATION API
+// 12. DRIVER AUTHENTICATION API
 // --------------------------------------------------
 
 export const loginDriver = async (
@@ -537,7 +564,7 @@ export const logoutDriver = async (): Promise<DriverLogoutResponse> => {
 };
 
 // --------------------------------------------------
-// 12. HEALTH AND DASHBOARD
+// 13. HEALTH AND DASHBOARD
 // --------------------------------------------------
 
 export const getHealth = () =>
@@ -556,7 +583,7 @@ export const getOverview = () =>
   }>("/api/v1/overview");
 
 // --------------------------------------------------
-// 13. AMBULANCE MANAGEMENT
+// 14. AMBULANCE MANAGEMENT
 // --------------------------------------------------
 
 export const getAmbulances = () =>
@@ -613,7 +640,7 @@ export const deleteAmbulance = (ambulanceId: string) =>
   );
 
 // --------------------------------------------------
-// 14. HOSPITAL MANAGEMENT
+// 15. HOSPITAL MANAGEMENT
 // --------------------------------------------------
 
 export const getHospitals = () =>
@@ -655,7 +682,7 @@ export const deleteHospital = (hospitalId: string) =>
   );
 
 // --------------------------------------------------
-// 15. EMERGENCY REQUEST MANAGEMENT
+// 16. EMERGENCY REQUEST MANAGEMENT
 // --------------------------------------------------
 
 export type EmergencyRequestCreatePayload = {
@@ -713,7 +740,7 @@ export const deleteRequest = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 16. SMART AMBULANCE AND HOSPITAL MATCHING
+// 17. SMART AMBULANCE AND HOSPITAL MATCHING
 // --------------------------------------------------
 
 export const getEmergencyMatching = (requestId: string) =>
@@ -722,7 +749,7 @@ export const getEmergencyMatching = (requestId: string) =>
   );
 
 // --------------------------------------------------
-// 17. DRIVER DASHBOARD API
+// 18. DRIVER DASHBOARD API
 // --------------------------------------------------
 
 export const getDriverRequests = () =>
@@ -755,7 +782,7 @@ export const acceptDriverRequest = (
   );
 
 // --------------------------------------------------
-// 18. DRIVER ASSIGNMENT STATUS UPDATE
+// 19. DRIVER ASSIGNMENT STATUS UPDATE
 // --------------------------------------------------
 
 export const updateDriverAssignmentStatus = (
@@ -771,9 +798,8 @@ export const updateDriverAssignmentStatus = (
     true
   );
 
-
- // --------------------------------------------------
-// 18A. DRIVER LIVE GPS API
+// --------------------------------------------------
+// 20. DRIVER LIVE GPS API
 // --------------------------------------------------
 
 export type DriverGPSLocationPayload = {
@@ -814,8 +840,8 @@ export const updateDriverGPSLocation = (
     true
   );
 
- // --------------------------------------------------
-// 19. ADMIN DRIVER MANAGEMENT API
+// --------------------------------------------------
+// 21. ADMIN DRIVER MANAGEMENT API
 // --------------------------------------------------
 
 export const getAdminDrivers = async (
@@ -896,10 +922,8 @@ export const adminDisableDriver = async (
   return result as AdminDriverMutationResponse;
 };
 
-
-
- // --------------------------------------------------
-// 20. ADMIN LIVE GPS LOCATIONS API
+// --------------------------------------------------
+// 22. ADMIN LIVE GPS LOCATIONS API
 // --------------------------------------------------
 
 export type AdminGPSLocation = {
