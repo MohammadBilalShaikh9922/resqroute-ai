@@ -501,12 +501,20 @@ export default function Home() {
 
   const navigation = [
     { id: "overview" as Section, label: "Overview", icon: Activity },
-    { id: "ambulances" as Section, label: "Ambulance fleet", icon: AmbulanceIcon },
+    {
+      id: "ambulances" as Section,
+      label: "Ambulance fleet",
+      icon: AmbulanceIcon,
+    },
     { id: "hospitals" as Section, label: "Hospitals", icon: Building2 },
     { id: "requests" as Section, label: "Test requests", icon: Siren },
     { id: "nearest" as Section, label: "Find nearest", icon: MapPin },
     { id: "map" as Section, label: "Map prototype", icon: MapPin },
-    { id: "driver" as Section, label: "Driver Dashboard", icon: AmbulanceIcon },
+    {
+      id: "driver" as Section,
+      label: "Driver Dashboard",
+      icon: AmbulanceIcon,
+    },
   ];
 
   function sectionTitle() {
@@ -674,7 +682,11 @@ export default function Home() {
           </div>
 
           <div className="top-actions">
-            <div className={`connection ${apiStatus === "Connected" ? "online" : ""}`}>
+            <div
+              className={`connection ${
+                apiStatus === "Connected" ? "online" : ""
+              }`}
+            >
               <span />
               API {apiStatus}
             </div>
@@ -930,7 +942,11 @@ export default function Home() {
                       <tr key={item.id}>
                         <td>
                           <strong>{item.vehicle_code}</strong>
-                          <small>{item.is_demo === false ? "Non-demo record" : "Demo record"}</small>
+                          <small>
+                            {item.is_demo === false
+                              ? "Non-demo record"
+                              : "Demo record"}
+                          </small>
                         </td>
                         <td>{displayValue(item.operator_name)}</td>
                         <td>{displayValue(item.vehicle_type)}</td>
@@ -997,7 +1013,11 @@ export default function Home() {
                       <tr key={item.id}>
                         <td>
                           <strong>{item.name}</strong>
-                          <small>{item.is_demo === false ? "Non-demo record" : "Demo record"}</small>
+                          <small>
+                            {item.is_demo === false
+                              ? "Non-demo record"
+                              : "Demo record"}
+                          </small>
                         </td>
                         <td>{displayValue(item.address)}</td>
                         <td>{displayValue(item.emergency_capacity)}</td>
@@ -1130,417 +1150,479 @@ export default function Home() {
         {/* DRIVER DASHBOARD */}
         {activeSection === "driver" && <DriverDashboard />}
 
+        {/* DEVELOPER FOOTER */}
         <footer className="site-footer">
           <div className="footer-brand">
             <AmbulanceIcon size={19} />
             <strong>ResQRoute AI</strong>
           </div>
-        
+
           <p className="footer-credit">
-            Designed & Developed by{" "}
+            Designed &amp; Developed by{" "}
             <strong>Mohammad Bilal Shaikh</strong>
           </p>
-        
+
           <p className="footer-description">
-            Smart Ambulance Coordination & Routing Simulation
+            Smart Ambulance Coordination &amp; Routing Simulation
           </p>
-        
+
           <div className="footer-bottom">
             <span>© 2026 ResQRoute AI. All rights reserved.</span>
-            <span>Academic Research & Demonstration Prototype · Pune, India</span>
+            <span>
+              Academic Research &amp; Demonstration Prototype · Pune, India
+            </span>
           </div>
-      </footer>
+        </footer>
 
-      {/* CREATE / EDIT MODAL */}
-      {editor && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeEditor();
-          }}
-        >
-          <section className="modal">
-            <div className="modal-heading">
-              <div>
-                <h2>
-                  {editor.id ? "Edit" : "Add"}{" "}
-                  {editor.kind === "ambulance"
-                    ? "ambulance"
-                    : editor.kind === "hospital"
-                      ? "hospital"
-                      : "test request"}
-                </h2>
-                <p>Use fictional demonstration information only.</p>
+        {/* CREATE / EDIT MODAL */}
+        {editor && (
+          <div
+            className="modal-backdrop"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) closeEditor();
+            }}
+          >
+            <section className="modal">
+              <div className="modal-heading">
+                <div>
+                  <h2>
+                    {editor.id ? "Edit" : "Add"}{" "}
+                    {editor.kind === "ambulance"
+                      ? "ambulance"
+                      : editor.kind === "hospital"
+                        ? "hospital"
+                        : "test request"}
+                  </h2>
+                  <p>Use fictional demonstration information only.</p>
+                </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={closeEditor}
+                  aria-label="Close dialog"
+                  disabled={saving}
+                >
+                  <X size={18} />
+                </button>
               </div>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={closeEditor}
-                aria-label="Close dialog"
-                disabled={saving}
+
+              <form onSubmit={saveEditor} className="request-form">
+                {editor.kind === "ambulance" && (
+                  <>
+                    <label>
+                      Vehicle code
+                      <input
+                        required
+                        maxLength={40}
+                        value={String(form.vehicle_code ?? "")}
+                        onChange={(e) =>
+                          updateField("vehicle_code", e.target.value)
+                        }
+                        placeholder="PUN-DEMO-04"
+                      />
+                    </label>
+
+                    <label>
+                      Operator name
+                      <input
+                        required
+                        maxLength={100}
+                        value={String(form.operator_name ?? "")}
+                        onChange={(e) =>
+                          updateField("operator_name", e.target.value)
+                        }
+                        placeholder="Demo Operator"
+                      />
+                    </label>
+
+                    <label>
+                      Vehicle type
+                      <select
+                        value={String(form.vehicle_type ?? "BLS")}
+                        onChange={(e) =>
+                          updateField("vehicle_type", e.target.value)
+                        }
+                      >
+                        <option value="BLS">BLS</option>
+                        <option value="ALS">ALS</option>
+                        <option value="Patient Transport">
+                          Patient Transport
+                        </option>
+                      </select>
+                    </label>
+
+                    <label>
+                      Status
+                      <select
+                        value={String(form.status ?? "available")}
+                        onChange={(e) =>
+                          updateField("status", e.target.value)
+                        }
+                      >
+                        <option value="available">Available</option>
+                        <option value="busy">Busy</option>
+                        <option value="offline">Offline</option>
+                        <option value="maintenance">Maintenance</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      Last known address
+                      <input
+                        required
+                        maxLength={300}
+                        value={String(form.last_known_address ?? "")}
+                        onChange={(e) =>
+                          updateField("last_known_address", e.target.value)
+                        }
+                        placeholder="Demo location, Pune"
+                      />
+                    </label>
+
+                    <label>
+                      Latitude (optional)
+                      <input
+                        type="number"
+                        step="any"
+                        value={String(form.latitude ?? "")}
+                        onChange={(e) =>
+                          updateField("latitude", e.target.value)
+                        }
+                        placeholder="18.5308"
+                      />
+                    </label>
+
+                    <label>
+                      Longitude (optional)
+                      <input
+                        type="number"
+                        step="any"
+                        value={String(form.longitude ?? "")}
+                        onChange={(e) =>
+                          updateField("longitude", e.target.value)
+                        }
+                        placeholder="73.8475"
+                      />
+                    </label>
+                  </>
+                )}
+
+                {editor.kind === "hospital" && (
+                  <>
+                    <label>
+                      Hospital name
+                      <input
+                        required
+                        maxLength={200}
+                        value={String(form.name ?? "")}
+                        onChange={(e) => updateField("name", e.target.value)}
+                        placeholder="Demo Hospital"
+                      />
+                    </label>
+
+                    <label>
+                      Address
+                      <input
+                        required
+                        maxLength={300}
+                        value={String(form.address ?? "")}
+                        onChange={(e) => updateField("address", e.target.value)}
+                        placeholder="Demo address, Pune"
+                      />
+                    </label>
+
+                    <label>
+                      Phone (optional)
+                      <input
+                        maxLength={30}
+                        value={String(form.phone ?? "")}
+                        onChange={(e) => updateField("phone", e.target.value)}
+                        placeholder="0000000000"
+                      />
+                    </label>
+
+                    <label>
+                      Recorded emergency capacity
+                      <input
+                        required
+                        type="number"
+                        min="0"
+                        value={String(form.emergency_capacity ?? "0")}
+                        onChange={(e) =>
+                          updateField("emergency_capacity", e.target.value)
+                        }
+                      />
+                      <small>
+                        This is a stored demonstration value, not live bed
+                        availability.
+                      </small>
+                    </label>
+
+                    <label>
+                      Latitude (optional)
+                      <input
+                        type="number"
+                        step="any"
+                        value={String(form.latitude ?? "")}
+                        onChange={(e) =>
+                          updateField("latitude", e.target.value)
+                        }
+                      />
+                    </label>
+
+                    <label>
+                      Longitude (optional)
+                      <input
+                        type="number"
+                        step="any"
+                        value={String(form.longitude ?? "")}
+                        onChange={(e) =>
+                          updateField("longitude", e.target.value)
+                        }
+                      />
+                    </label>
+
+                    <label>
+                      Specialties
+                      <input
+                        value={String(form.specialties ?? "general")}
+                        onChange={(e) =>
+                          updateField("specialties", e.target.value)
+                        }
+                        placeholder="general, maternity"
+                      />
+                      <small>
+                        Use comma-separated values such as general, trauma,
+                        cardiology, maternity or primary_care.
+                      </small>
+                    </label>
+
+                    <label>
+                      Record status
+                      <select
+                        value={form.is_active ? "active" : "inactive"}
+                        onChange={(e) =>
+                          updateField(
+                            "is_active",
+                            e.target.value === "active"
+                          )
+                        }
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+
+                {editor.kind === "request" && (
+                  <>
+                    <label>
+                      Caller name
+                      <input
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        value={String(form.caller_name ?? "")}
+                        onChange={(e) =>
+                          updateField("caller_name", e.target.value)
+                        }
+                        placeholder="Demo User"
+                      />
+                    </label>
+
+                    <label>
+                      Contact number
+                      <input
+                        required
+                        minLength={7}
+                        maxLength={20}
+                        value={String(form.contact_number ?? "")}
+                        onChange={(e) =>
+                          updateField("contact_number", e.target.value)
+                        }
+                        placeholder="0000000000"
+                      />
+                    </label>
+
+                    <label>
+                      Pickup address
+                      <input
+                        required
+                        minLength={5}
+                        maxLength={300}
+                        value={String(form.pickup_address ?? "")}
+                        onChange={(e) =>
+                          updateField("pickup_address", e.target.value)
+                        }
+                        placeholder="Demo address, Pune"
+                      />
+                    </label>
+
+                    <label>
+                      Emergency type
+                      <select
+                        value={String(
+                          form.emergency_type ?? "Medical emergency"
+                        )}
+                        onChange={(e) =>
+                          updateField("emergency_type", e.target.value)
+                        }
+                      >
+                        <option>Medical emergency</option>
+                        <option>Road accident</option>
+                        <option>Cardiac emergency</option>
+                        <option>Other</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      Priority
+                      <select
+                        value={String(form.priority ?? "high")}
+                        onChange={(e) =>
+                          updateField("priority", e.target.value)
+                        }
+                      >
+                        <option value="critical">Critical</option>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      Notes (optional)
+                      <textarea
+                        maxLength={500}
+                        value={String(form.notes ?? "")}
+                        onChange={(e) =>
+                          updateField("notes", e.target.value)
+                        }
+                        placeholder="Fictional test notes"
+                      />
+                    </label>
+
+                    <label>
+                      Latitude (optional)
+                      <input
+                        type="number"
+                        step="any"
+                        value={String(form.latitude ?? "")}
+                        onChange={(e) =>
+                          updateField("latitude", e.target.value)
+                        }
+                      />
+                    </label>
+
+                    <label>
+                      Longitude (optional)
+                      <input
+                        type="number"
+                        step="any"
+                        value={String(form.longitude ?? "")}
+                        onChange={(e) =>
+                          updateField("longitude", e.target.value)
+                        }
+                      />
+                    </label>
+                  </>
+                )}
+
+                <div className="form-warning">
+                  <ShieldAlert size={16} />
+                  Fictional data only. Saving a request does not dispatch an
+                  ambulance or create an assignment.
+                </div>
+
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={closeEditor}
+                    disabled={saving}
+                  >
+                    Cancel
+                  </button>
+                  <button className="primary-button" disabled={saving}>
+                    {saving
+                      ? "Saving…"
+                      : editor.id
+                        ? "Save changes"
+                        : "Create record"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {/* DELETE CONFIRMATION */}
+        {deleteTarget && (
+          <div
+            className="modal-backdrop"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !saving) {
+                setDeleteTarget(null);
+              }
+            }}
+          >
+            <section className="modal">
+              <div className="modal-heading">
+                <div>
+                  <h2>Confirm deletion</h2>
+                  <p>This action cannot be undone.</p>
+                </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => setDeleteTarget(null)}
+                  aria-label="Close confirmation"
+                  disabled={saving}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <p
+                style={{
+                  fontSize: 12,
+                  lineHeight: 1.7,
+                  color: "#687489",
+                }}
               >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={saveEditor} className="request-form">
-              {editor.kind === "ambulance" && (
-                <>
-                  <label>
-                    Vehicle code
-                    <input
-                      required
-                      maxLength={40}
-                      value={String(form.vehicle_code ?? "")}
-                      onChange={(e) => updateField("vehicle_code", e.target.value)}
-                      placeholder="PUN-DEMO-04"
-                    />
-                  </label>
-
-                  <label>
-                    Operator name
-                    <input
-                      required
-                      maxLength={100}
-                      value={String(form.operator_name ?? "")}
-                      onChange={(e) => updateField("operator_name", e.target.value)}
-                      placeholder="Demo Operator"
-                    />
-                  </label>
-
-                  <label>
-                    Vehicle type
-                    <select
-                      value={String(form.vehicle_type ?? "BLS")}
-                      onChange={(e) => updateField("vehicle_type", e.target.value)}
-                    >
-                      <option value="BLS">BLS</option>
-                      <option value="ALS">ALS</option>
-                      <option value="Patient Transport">Patient Transport</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Status
-                    <selectt
-                      value={String(form.status ?? "available")}
-                      onChange={(e) => updateField("status", e.target.value)}
-                    >
-                      <option value="available">Available</option>
-                      <option value="busy">Busy</option>
-                      <option value="offline">Offline</option>
-                      <option value="maintenance">Maintenance</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Last known address
-                    <input
-                      required
-                      maxLength={300}
-                      value={String(form.last_known_address ?? "")}
-                      onChange={(e) => updateField("last_known_address", e.target.value)}
-                      placeholder="Demo location, Pune"
-                    />
-                  </label>
-
-                  <label>
-                    Latitude (optional)
-                    <input
-                      type="number"
-                      step="any"
-                      value={String(form.latitude ?? "")}
-                      onChange={(e) => updateField("latitude", e.target.value)}
-                      placeholder="18.5308"
-                    />
-                  </label>
-
-                  <label>
-                    Longitude (optional)
-                    <input
-                      type="number"
-                      step="any"
-                      value={String(form.longitude ?? "")}
-                      onChange={(e) => updateField("longitude", e.target.value)}
-                      placeholder="73.8475"
-                    />
-                  </label>
-                </>
-              )}
-
-              {editor.kind === "hospital" && (
-                <>
-                  <label>
-                    Hospital name
-                    <input
-                      required
-                      maxLength={200}
-                      value={String(form.name ?? "")}
-                      onChange={(e) => updateField("name", e.target.value)}
-                      placeholder="Demo Hospital"
-                    />
-                  </label>
-
-                  <label>
-                    Address
-                    <input
-                      required
-                      maxLength={300}
-                      value={String(form.address ?? "")}
-                      onChange={(e) => updateField("address", e.target.value)}
-                      placeholder="Demo address, Pune"
-                    />
-                  </label>
-
-                  <label>
-                    Phone (optional)
-                    <input
-                      maxLength={30}
-                      value={String(form.phone ?? "")}
-                      onChange={(e) => updateField("phone", e.target.value)}
-                      placeholder="0000000000"
-                    />
-                  </label>
-
-                  <label>
-                    Recorded emergency capacity
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      value={String(form.emergency_capacity ?? "0")}
-                      onChange={(e) => updateField("emergency_capacity", e.target.value)}
-                    />
-                    <small>
-                      This is a stored demonstration value, not live bed availability.
-                    </small>
-                  </label>
-
-                  <label>
-                    Latitude (optional)
-                    <input
-                      type="number"
-                      step="any"
-                      value={String(form.latitude ?? "")}
-                      onChange={(e) => updateField("latitude", e.target.value)}
-                    />
-                  </label>
-
-                  <label>
-                    Longitude (optional)
-                    <input
-                      type="number"
-                      step="any"
-                      value={String(form.longitude ?? "")}
-                      onChange={(e) => updateField("longitude", e.target.value)}
-                    />
-                  </label>
-
-                  <label>
-                    Specialties
-                    <input
-                      value={String(form.specialties ?? "general")}
-                      onChange={(e) => updateField("specialties", e.target.value)}
-                      placeholder="general, maternity"
-                    />
-                    <small>
-                      Use comma-separated values such as general, trauma,
-                      cardiology, maternity or primary_care.
-                    </small>
-                  </label>
-
-                  <label>
-                    Record status
-                    <select
-                      value={form.is_active ? "active" : "inactive"}
-                      onChange={(e) => updateField("is_active", e.target.value === "active")}
-                    >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </label>
-                </>
-              )}
-
-              {editor.kind === "request" && (
-                <>
-                  <label>
-                    Caller name
-                    <input
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      value={String(form.caller_name ?? "")}
-                      onChange={(e) => updateField("caller_name", e.target.value)}
-                      placeholder="Demo User"
-                    />
-                  </label>
-
-                  <label>
-                    Contact number
-                    <input
-                      required
-                      minLength={7}
-                      maxLength={20}
-                      value={String(form.contact_number ?? "")}
-                      onChange={(e) => updateField("contact_number", e.target.value)}
-                      placeholder="0000000000"
-                    />
-                  </label>
-
-                  <label>
-                    Pickup address
-                    <input
-                      required
-                      minLength={5}
-                      maxLength={300}
-                      value={String(form.pickup_address ?? "")}
-                      onChange={(e) => updateField("pickup_address", e.target.value)}
-                      placeholder="Demo address, Pune"
-                    />
-                  </label>
-
-                  <label>
-                    Emergency type
-                    <select
-                      value={String(form.emergency_type ?? "Medical emergency")}
-                      onChange={(e) => updateField("emergency_type", e.target.value)}
-                    >
-                      <option>Medical emergency</option>
-                      <option>Road accident</option>
-                      <option>Cardiac emergency</option>
-                      <option>Other</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Priority
-                    <select
-                      value={String(form.priority ?? "high")}
-                      onChange={(e) => updateField("priority", e.target.value)}
-                    >
-                      <option value="critical">Critical</option>
-                      <option value="high">High</option>
-                      <option value="medium">Medium</option>
-                      <option value="low">Low</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Notes (optional)
-                    <textarea
-                      maxLength={500}
-                      value={String(form.notes ?? "")}
-                      onChange={(e) => updateField("notes", e.target.value)}
-                      placeholder="Fictional test notes"
-                    />
-                  </label>
-
-                  <label>
-                    Latitude (optional)
-                    <input
-                      type="number"
-                      step="any"
-                      value={String(form.latitude ?? "")}
-                      onChange={(e) => updateField("latitude", e.target.value)}
-                    />
-                  </label>
-
-                  <label>
-                    Longitude (optional)
-                    <input
-                      type="number"
-                      step="any"
-                      value={String(form.longitude ?? "")}
-                      onChange={(e) => updateField("longitude", e.target.value)}
-                    />
-                  </label>
-                </>
-              )}
+                Are you sure you want to delete the demonstration record{" "}
+                <strong>{deleteTarget.label}</strong>? Only this selected
+                record will be deleted.
+              </p>
 
               <div className="form-warning">
                 <ShieldAlert size={16} />
-                Fictional data only. Saving a request does not dispatch an
-                ambulance or create an assignment.
+                This does not dispatch an ambulance or modify any assignment.
               </div>
 
               <div className="modal-actions">
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={closeEditor}
+                  onClick={() => setDeleteTarget(null)}
                   disabled={saving}
                 >
                   Cancel
                 </button>
-                <button className="primary-button" disabled={saving}>
-                  {saving ? "Saving…" : editor.id ? "Save changes" : "Create record"}
+                <button
+                  type="button"
+                  className="primary-button delete-button"
+                  onClick={() => void confirmDelete()}
+                  disabled={saving}
+                >
+                  {saving ? "Deleting…" : "Yes, delete record"}
                 </button>
               </div>
-            </form>
-          </section>
-        </div>
-      )}
-
-      {/* DELETE CONFIRMATION */}
-      {deleteTarget && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) {
-              setDeleteTarget(null);
-            }
-          }}
-        >
-          <section className="modal">
-            <div className="modal-heading">
-              <div>
-                <h2>Confirm deletion</h2>
-                <p>This action cannot be undone.</p>
-              </div>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setDeleteTarget(null)}
-                aria-label="Close confirmation"
-                disabled={saving}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <p style={{ fontSize: 12, lineHeight: 1.7, color: "#687489" }}>
-              Are you sure you want to delete the demonstration record{" "}
-              <strong>{deleteTarget.label}</strong>? Only this selected record
-              will be deleted.
-            </p>
-
-            <div className="form-warning">
-              <ShieldAlert size={16} />
-              This does not dispatch an ambulance or modify any assignment.
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setDeleteTarget(null)}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="primary-button delete-button"
-                onClick={() => void confirmDelete()}
-                disabled={saving}
-              >
-                {saving ? "Deleting…" : "Yes, delete record"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+            </section>
+          </div>
+        )}
+      </section>
     </main>
   );
 }
