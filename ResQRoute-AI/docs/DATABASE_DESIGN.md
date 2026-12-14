@@ -190,3 +190,42 @@ The application uses:
 - Transaction commit and rollback handling
 - Environment-based database configuration
 
+The database connection string is stored in the backend environment as `DATABASE_URL`.
+
+## 8. Security and Privacy Considerations
+
+- Database credentials must remain in environment variables.
+- Database secrets must never be committed to GitHub.
+- Demonstration records must not contain real patient information.
+- Driver and tracking credentials must not be exposed publicly.
+- Database access should use appropriate permissions and secure connections.
+
+## 9. Limitations
+
+This database supports a research and simulation prototype.
+
+It does not establish:
+
+- Live hospital capacity.
+- Verified emergency department availability.
+- Official ambulance dispatch.
+- A production-grade patient record system.
+- Guaranteed real-time GPS tracking.
+
+## 10. Future Improvements
+
+Potential future database improvements include:
+
+- Verified hospital and emergency service datasets.
+- Auditable assignment history.
+- More detailed location history and retention policies.
+- Role-based access control.
+- Stronger authentication and authorization.
+- Database backup and recovery procedures.
+- Data validation and monitoring.
+
+---
+
+**Project:** ResQRoute AI  
+**Database:** Neon PostgreSQL  
+**Purpose:** Academic research and simulation prototype
