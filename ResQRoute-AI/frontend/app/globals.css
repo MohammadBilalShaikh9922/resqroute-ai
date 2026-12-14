@@ -1203,19 +1203,89 @@ td small {
 }
 
 
+
 /* =========================================================
    23. FOOTER
    ========================================================= */
 
-footer {
+.site-footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 35px;
+  padding: 24px 12px 18px;
+  border-top: 1px solid #e8ecf3;
+  color: #98a1b0;
+  font-size: 10px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.site-footer .footer-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #344057;
+  font-size: 14px;
+}
+
+.site-footer .footer-brand svg {
+  color: #3569e8;
+  flex-shrink: 0;
+}
+
+.site-footer .footer-credit,
+.site-footer .footer-description {
+  margin: 0;
+  text-align: center;
+}
+
+.site-footer .footer-credit strong {
+  color: #526078;
+  font-weight: 700;
+}
+
+.site-footer .footer-description {
+  color: #8993a5;
+  font-size: 10px;
+}
+
+.site-footer .footer-bottom {
+  width: 100%;
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  color: #98a1b0;
-  font-size: 9px;
-  line-height: 1.6;
-  padding: 8px 2px 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0f5;
+  text-align: center;
 }
+
+.site-footer .footer-bottom span {
+  display: block;
+}
+
+/* Mobile footer alignment */
+@media (max-width: 760px) {
+  .site-footer {
+    gap: 8px;
+    padding: 22px 8px 16px;
+  }
+
+  .site-footer .footer-bottom {
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    margin-top: 8px;
+  }
+}
+
 
 
 /* =========================================================
