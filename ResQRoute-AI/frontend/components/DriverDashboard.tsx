@@ -1,6 +1,7 @@
 
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Ambulance,
@@ -39,6 +40,19 @@ import {
   type DriverAssignmentStatus,
 } from "../lib/api";
 
+const DriverNavigationMap = dynamic(
+  () => import("./DriverNavigationMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div style={styles.mapLoading}>
+        <RefreshCw size={18} className="driver-spin" />
+        Loading navigation map...
+      </div>
+    ),
+  }
+);
+
 type AcceptanceResult = {
   requestId: string;
   message: string;
@@ -61,10 +75,45 @@ const nextStatus: Record<
   string,
   { status: DriverAssignmentStatus; label: string }
 > = {
-  assigned: { status: "en_route", label: "Start Journey" },
-  en_route: { status: "arrived", label: "Mark Arrived" },
-  arrived: { status: "completed", label: "Complete Assignment" },
+  assigned: {
+    status: "en_route",
+    label: "Start Journey to Pickup",
+  },
+  en_route: {
+    status: "arrived",
+    label: "Mark Arrived at Pickup",
+  },
+  arrived: {
+    status: "transporting",
+    label: "Start Hospital Journey",
+  },
+  transporting: {
+    status: "completed",
+    label: "Complete Assignment",
+  },
 };
+
+function getCoordinate(
+  latitude: number | null | undefined,
+  longitude: number | null | undefined
+): GPSPosition | null {
+  if (
+    latitude === null ||
+    latitude === undefined ||
+    longitude === null ||
+    longitude === undefined ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return null;
+  }
+
+  return { latitude, longitude };
+}
 
 export default function DriverDashboard() {
   const [driver, setDriver] = useState<CurrentDriver | null>(null);
@@ -93,7 +142,7 @@ export default function DriverDashboard() {
   const [statusSuccess, setStatusSuccess] = useState("");
   const [success, setSuccess] = useState<AcceptanceResult | null>(null);
 
-  // GPS tracking state.
+  // Device GPS tracking.
   const [gpsTracking, setGpsTracking] = useState(false);
   const [gpsStarting, setGpsStarting] = useState(false);
   const [gpsError, setGpsError] = useState("");
@@ -161,7 +210,6 @@ export default function DriverDashboard() {
         return next;
       });
 
-      // Stop GPS if the driver no longer has an active assignment.
       if (assignmentResult.assignments.length === 0) {
         stopGPSTracking();
       }
@@ -177,7 +225,6 @@ export default function DriverDashboard() {
     }
   }, [stopGPSTracking]);
 
-  // Clear the browser GPS watcher when the component is removed.
   useEffect(() => {
     return () => {
       if (
@@ -190,7 +237,6 @@ export default function DriverDashboard() {
     };
   }, []);
 
-  // Validate an existing session before showing the dashboard.
   useEffect(() => {
     let cancelled = false;
 
@@ -277,7 +323,6 @@ export default function DriverDashboard() {
     try {
       await logoutDriver();
     } catch {
-      // The API helper clears the local session in its finally block.
       // Do not expose or log authentication tokens.
     } finally {
       setDriver(null);
@@ -294,14 +339,15 @@ export default function DriverDashboard() {
     }
   };
 
-  // Start browser-based GPS tracking for the active simulated assignment.
   const startGPSTracking = () => {
     if (gpsWatchId.current !== null) {
       return;
     }
 
     if (assignments.length === 0) {
-      setGpsError("Accept a demonstration request before starting GPS tracking.");
+      setGpsError(
+        "Accept a demonstration request before starting GPS tracking."
+      );
       return;
     }
 
@@ -335,7 +381,6 @@ export default function DriverDashboard() {
 
           setGpsPosition({ latitude, longitude });
 
-          // Send at most one update every five seconds.
           const now = Date.now();
 
           if (
@@ -354,7 +399,9 @@ export default function DriverDashboard() {
               longitude,
             });
 
-            setGpsLastUpdated(new Date().toLocaleTimeString("en-IN"));
+            setGpsLastUpdated(
+              new Date().toLocaleTimeString("en-IN")
+            );
             setGpsError("");
           } catch (err) {
             setGpsError(
@@ -528,10 +575,16 @@ export default function DriverDashboard() {
       };
     }
 
+    if (status === "transporting") {
+      return {
+        ...nextStatus.transporting,
+        icon: <Ambulance size={16} />,
+      };
+    }
+
     return null;
   };
 
-  // Session validation screen.
   if (authChecking) {
     return (
       <main style={styles.authPage}>
@@ -546,7 +599,6 @@ export default function DriverDashboard() {
     );
   }
 
-  // Login screen.
   if (!driver) {
     return (
       <main style={styles.authPage}>
@@ -637,7 +689,6 @@ export default function DriverDashboard() {
     );
   }
 
-  // Authenticated driver dashboard.
   return (
     <main style={styles.page}>
       <header style={styles.header}>
@@ -824,6 +875,22 @@ export default function DriverDashboard() {
               const updating =
                 updatingAssignmentId === assignment.assignment_id;
 
+              const pickup = getCoordinate(
+                assignment.pickup_latitude,
+                assignment.pickup_longitude
+              );
+
+              const hospital = getCoordinate(
+                assignment.hospital_latitude,
+                assignment.hospital_longitude
+              );
+
+              const navigationStage =
+                assignment.assignment_status === "transporting" ||
+                assignment.navigation_stage === "hospital"
+                  ? "hospital"
+                  : "pickup";
+
               return (
                 <article
                   key={assignment.assignment_id}
@@ -875,7 +942,7 @@ export default function DriverDashboard() {
                     </div>
                   </div>
 
-                  {/* DRIVER GPS TRACKING */}
+                  {/* DEVICE GPS TRACKING */}
                   <div style={styles.gpsPanel}>
                     <div style={styles.gpsHeading}>
                       <LocateFixed size={18} />
@@ -895,7 +962,9 @@ export default function DriverDashboard() {
                         }}
                       />
                       <strong>
-                        {gpsTracking ? "GPS tracking active" : "GPS tracking stopped"}
+                        {gpsTracking
+                          ? "GPS tracking active"
+                          : "GPS tracking stopped"}
                       </strong>
                     </div>
 
@@ -927,10 +996,15 @@ export default function DriverDashboard() {
                       <button
                         type="button"
                         onClick={startGPSTracking}
-                        disabled={gpsStarting || assignments.length === 0}
+                        disabled={
+                          gpsStarting || assignments.length === 0
+                        }
                         style={{
                           ...styles.gpsStartButton,
-                          opacity: gpsStarting || assignments.length === 0 ? 0.6 : 1,
+                          opacity:
+                            gpsStarting || assignments.length === 0
+                              ? 0.6
+                              : 1,
                         }}
                       >
                         {gpsStarting ? (
@@ -962,6 +1036,28 @@ export default function DriverDashboard() {
                     </p>
                   </div>
 
+                  {/* TWO-STAGE NAVIGATION MAP */}
+                  <DriverNavigationMap
+                    driverPosition={gpsPosition}
+                    pickup={pickup}
+                    hospital={hospital}
+                    hospitalName={assignment.hospital_name || null}
+                    navigationStage={navigationStage}
+                  />
+
+                  {navigationStage === "hospital" && (
+                    <div style={styles.hospitalJourneyNotice}>
+                      <Ambulance size={17} />
+                      <div>
+                        <strong>Hospital journey stage</strong>
+                        <p>
+                          Navigation is now directed to the assigned
+                          demonstration hospital.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {action && (
                     <button
                       type="button"
@@ -970,7 +1066,9 @@ export default function DriverDashboard() {
                         updatingAssignmentId !== null ||
                         refreshing
                       }
-                      onClick={() => void handleStatusUpdate(assignment)}
+                      onClick={() =>
+                        void handleStatusUpdate(assignment)
+                      }
                       style={{
                         ...styles.statusButton,
                         opacity:
@@ -1640,6 +1738,32 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "10px",
     lineHeight: 1.5,
     marginTop: "10px",
+  },
+  mapLoading: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "9px",
+    minHeight: "180px",
+    marginTop: "16px",
+    border: "1px solid #dbeafe",
+    borderRadius: "12px",
+    background: "#f8fafc",
+    color: "#64748b",
+    fontSize: "12px",
+  },
+  hospitalJourneyNotice: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "10px",
+    padding: "12px",
+    marginTop: "12px",
+    background: "#fff7ed",
+    border: "1px solid #fed7aa",
+    borderRadius: "9px",
+    color: "#9a3412",
+    fontSize: "12px",
+    lineHeight: 1.5,
   },
   statusButton: {
     display: "flex",
