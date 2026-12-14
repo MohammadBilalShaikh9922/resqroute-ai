@@ -40,6 +40,30 @@ type RouteResult = {
   steps: NavigationStep[];
 };
 
+type OSRMStep = {
+  distance?: number;
+  duration?: number;
+  name?: string;
+  maneuver?: {
+    type?: string;
+    modifier?: string;
+  };
+};
+
+type OSRMResponse = {
+  code?: string;
+  routes?: {
+    distance: number;
+    duration: number;
+    geometry: {
+      coordinates: [number, number][];
+    };
+    legs?: {
+      steps?: OSRMStep[];
+    }[];
+  }[];
+};
+
 const createIcon = (color: string, symbol: string) =>
   L.divIcon({
     className: "driver-navigation-marker",
@@ -67,6 +91,28 @@ const driverIcon = createIcon("#2563eb", "A");
 const pickupIcon = createIcon("#16a34a", "P");
 const hospitalIcon = createIcon("#dc2626", "H");
 
+function distanceBetween(a: Coordinate, b: Coordinate) {
+  const earthRadius = 6371000;
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+
+  const lat1 = toRadians(a.latitude);
+  const lat2 = toRadians(b.latitude);
+  const deltaLat = toRadians(b.latitude - a.latitude);
+  const deltaLng = toRadians(b.longitude - a.longitude);
+
+  const value =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(lat1) *
+      Math.cos(lat2) *
+      Math.sin(deltaLng / 2) ** 2;
+
+  return (
+    earthRadius *
+    2 *
+    Math.atan2(Math.sqrt(value), Math.sqrt(1 - value))
+  );
+}
+
 function MapUpdater({
   driverPosition,
   destination,
@@ -79,17 +125,14 @@ function MapUpdater({
   useEffect(() => {
     if (driverPosition && destination) {
       const bounds = L.latLngBounds(
-        [
-          driverPosition.latitude,
-          driverPosition.longitude,
-        ],
-        [
-          destination.latitude,
-          destination.longitude,
-        ]
+        [driverPosition.latitude, driverPosition.longitude],
+        [destination.latitude, destination.longitude]
       );
 
-      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 16 });
+      map.fitBounds(bounds, {
+        padding: [45, 45],
+        maxZoom: 16,
+      });
     } else if (driverPosition) {
       map.setView(
         [driverPosition.latitude, driverPosition.longitude],
@@ -101,7 +144,13 @@ function MapUpdater({
         14
       );
     }
-  }, [map, driverPosition, destination]);
+  }, [
+    map,
+    driverPosition?.latitude,
+    driverPosition?.longitude,
+    destination?.latitude,
+    destination?.longitude,
+  ]);
 
   return null;
 }
@@ -127,6 +176,31 @@ function formatDuration(seconds: number) {
   return `${hours} hr ${remaining} min`;
 }
 
+function describeManeuver(step: OSRMStep) {
+  const type = step.maneuver?.type;
+  const modifier = step.maneuver?.modifier;
+  const roadName = step.name?.trim();
+
+  if (type === "depart") {
+    return "Start driving";
+  }
+
+  if (type === "arrive") {
+    return "You have reached your destination";
+  }
+
+  const action =
+    modifier
+      ? modifier.charAt(0).toUpperCase() + modifier.slice(1)
+      : type === "turn"
+        ? "Turn"
+        : "Continue";
+
+  return roadName
+    ? `${action} on ${roadName}`
+    : action;
+}
+
 function DriverNavigationMap({
   driverPosition,
   pickup,
@@ -138,20 +212,34 @@ function DriverNavigationMap({
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState("");
 
-  const lastRouteRequest = useRef(0);
+  const lastRoutedPosition = useRef<Coordinate | null>(null);
+  const lastDestinationKey = useRef("");
+  const requestNumber = useRef(0);
 
   const destination = useMemo(() => {
     return navigationStage === "hospital" ? hospital : pickup;
-  }, [navigationStage, hospital, pickup]);
+  }, [
+    navigationStage,
+    hospital?.latitude,
+    hospital?.longitude,
+    pickup?.latitude,
+    pickup?.longitude,
+  ]);
 
   const destinationName =
     navigationStage === "hospital"
       ? hospitalName || "Selected demonstration hospital"
       : "Requester pickup point";
 
+  const destinationKey = destination
+    ? `${navigationStage}:${destination.latitude}:${destination.longitude}`
+    : `${navigationStage}:unavailable`;
+
   useEffect(() => {
     if (!driverPosition || !destination) {
+      requestNumber.current += 1;
       setRoute(null);
+      setRouteLoading(false);
       setRouteError(
         !driverPosition
           ? "Start GPS tracking to calculate the road route."
@@ -160,53 +248,72 @@ function DriverNavigationMap({
       return;
     }
 
-    let cancelled = false;
+    const destinationChanged =
+      lastDestinationKey.current !== destinationKey;
 
-    const now = Date.now();
+    const movedEnough =
+      !lastRoutedPosition.current ||
+      distanceBetween(
+        lastRoutedPosition.current,
+        driverPosition
+      ) >= 100;
 
-    // Avoid excessive requests while GPS updates frequently.
-    if (now - lastRouteRequest.current < 15000) {
+    if (!destinationChanged && !movedEnough) {
       return;
     }
 
-    lastRouteRequest.current = now;
+    lastDestinationKey.current = destinationKey;
+    lastRoutedPosition.current = driverPosition;
+
+    const currentRequest = ++requestNumber.current;
+    let cancelled = false;
 
     const loadRoute = async () => {
       setRouteLoading(true);
       setRouteError("");
 
+      // Do not display the old route as if it led to the new destination.
+      setRoute(null);
+
       try {
-        const start = `${driverPosition.longitude},${driverPosition.latitude}`;
-        const end = `${destination.longitude},${destination.latitude}`;
+        const start =
+          `${driverPosition.longitude},${driverPosition.latitude}`;
+
+        const end =
+          `${destination.longitude},${destination.latitude}`;
 
         const url =
-          `https://router.project-osrm.org/route/v1/driving/` +
+          "https://router.project-osrm.org/route/v1/driving/" +
           `${start};${end}` +
-          `?overview=full&geometries=geojson&steps=true`;
+          "?overview=full&geometries=geojson&steps=true";
 
         const response = await fetch(url);
 
         if (!response.ok) {
-          throw new Error("The road-routing service is unavailable.");
+          throw new Error(
+            "The road-routing service is unavailable."
+          );
         }
 
-        const data = await response.json();
+        const data: OSRMResponse = await response.json();
 
         if (
           data.code !== "Ok" ||
           !Array.isArray(data.routes) ||
           !data.routes[0]
         ) {
-          throw new Error("No road route was found for this destination.");
+          throw new Error(
+            "No road route was found for this destination."
+          );
         }
 
         const selectedRoute = data.routes[0];
 
         const coordinates: [number, number][] =
           selectedRoute.geometry.coordinates.map(
-            (point: [number, number]) => [
-              point[1],
-              point[0],
+            ([longitude, latitude]) => [
+              latitude,
+              longitude,
             ]
           );
 
@@ -214,27 +321,18 @@ function DriverNavigationMap({
 
         for (const leg of selectedRoute.legs || []) {
           for (const step of leg.steps || []) {
-            const instruction =
-              step.maneuver?.type === "depart"
-                ? "Start driving"
-                : step.maneuver?.type === "arrive"
-                  ? "You have reached your destination"
-                  : [
-                      step.maneuver?.modifier,
-                      step.name,
-                    ]
-                      .filter(Boolean)
-                      .join(" on ") || "Continue on the route";
-
             steps.push({
-              instruction,
+              instruction: describeManeuver(step),
               distance: step.distance || 0,
               duration: step.duration || 0,
             });
           }
         }
 
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          currentRequest === requestNumber.current
+        ) {
           setRoute({
             coordinates,
             distance: selectedRoute.distance,
@@ -243,7 +341,10 @@ function DriverNavigationMap({
           });
         }
       } catch (error) {
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          currentRequest === requestNumber.current
+        ) {
           setRoute(null);
           setRouteError(
             error instanceof Error
@@ -252,7 +353,10 @@ function DriverNavigationMap({
           );
         }
       } finally {
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          currentRequest === requestNumber.current
+        ) {
           setRouteLoading(false);
         }
       }
@@ -266,8 +370,7 @@ function DriverNavigationMap({
   }, [
     driverPosition?.latitude,
     driverPosition?.longitude,
-    destination?.latitude,
-    destination?.longitude,
+    destinationKey,
   ]);
 
   const initialCenter: [number, number] = driverPosition
@@ -279,20 +382,26 @@ function DriverNavigationMap({
   return (
     <section style={styles.container}>
       <div style={styles.header}>
-        <div>
-          <div style={styles.eyebrow}>DRIVER NAVIGATION</div>
+        <div style={styles.headerContent}>
+          <div style={styles.eyebrow}>
+            DRIVER NAVIGATION
+          </div>
+
           <h3 style={styles.title}>
             {navigationStage === "pickup"
               ? "Navigate to requester"
               : "Navigate to hospital"}
           </h3>
+
           <p style={styles.destination}>
             Destination: {destinationName}
           </p>
         </div>
 
         <span style={styles.stageBadge}>
-          {navigationStage === "pickup" ? "STAGE 1" : "STAGE 2"}
+          {navigationStage === "pickup"
+            ? "STAGE 1"
+            : "STAGE 2"}
         </span>
       </div>
 
@@ -321,13 +430,18 @@ function DriverNavigationMap({
               ]}
               icon={driverIcon}
             >
-              <Popup>Your current device GPS position</Popup>
+              <Popup>
+                Your current device GPS position
+              </Popup>
             </Marker>
           )}
 
           {pickup && (
             <Marker
-              position={[pickup.latitude, pickup.longitude]}
+              position={[
+                pickup.latitude,
+                pickup.longitude,
+              ]}
               icon={pickupIcon}
             >
               <Popup>Requester pickup point</Popup>
@@ -342,7 +456,9 @@ function DriverNavigationMap({
               ]}
               icon={hospitalIcon}
             >
-              <Popup>{hospitalName || "Demo hospital"}</Popup>
+              <Popup>
+                {hospitalName || "Demo hospital"}
+              </Popup>
             </Marker>
           )}
 
@@ -360,13 +476,26 @@ function DriverNavigationMap({
       </div>
 
       <div style={styles.legend}>
-        <span><i style={{ background: "#2563eb" }} /> Driver GPS</span>
-        <span><i style={{ background: "#16a34a" }} /> Pickup</span>
-        <span><i style={{ background: "#dc2626" }} /> Hospital</span>
+        <span>
+          <i style={{ background: "#2563eb" }} />
+          Driver GPS
+        </span>
+
+        <span>
+          <i style={{ background: "#16a34a" }} />
+          Pickup
+        </span>
+
+        <span>
+          <i style={{ background: "#dc2626" }} />
+          Hospital
+        </span>
       </div>
 
       {routeLoading && (
-        <p style={styles.info}>Calculating road route...</p>
+        <p style={styles.info}>
+          Calculating road route...
+        </p>
       )}
 
       {routeError && (
@@ -379,12 +508,16 @@ function DriverNavigationMap({
         <>
           <div style={styles.metrics}>
             <div style={styles.metric}>
-              <strong>{formatDistance(route.distance)}</strong>
+              <strong>
+                {formatDistance(route.distance)}
+              </strong>
               <span>Road distance</span>
             </div>
 
             <div style={styles.metric}>
-              <strong>{formatDuration(route.duration)}</strong>
+              <strong>
+                {formatDuration(route.duration)}
+              </strong>
               <span>Baseline travel estimate</span>
             </div>
           </div>
@@ -416,10 +549,12 @@ function DriverNavigationMap({
       )}
 
       <p style={styles.disclaimer}>
-        Demonstration navigation only. Routes and travel estimates use
-        OpenStreetMap data and the public OSRM routing service. They do
-        not include live traffic, emergency priority or guaranteed arrival
-        times. GPS depends on browser permission and connectivity.
+        Demonstration navigation only. Routes and travel
+        estimates use OpenStreetMap data and the public OSRM
+        routing service. They do not include live traffic,
+        emergency priority or guaranteed arrival times.
+        GPS depends on browser permission and connectivity.
+        Mobile browsers may suspend background tracking.
       </p>
     </section>
   );
@@ -443,6 +578,10 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: "wrap",
     gap: "12px",
     marginBottom: "14px",
+  },
+  headerContent: {
+    minWidth: 0,
+    flex: 1,
   },
   eyebrow: {
     color: "#2563eb",
