@@ -1401,6 +1401,7 @@ footer {
 }
 
 
+
 /* =========================================================
    27. MOBILE RESPONSIVE LAYOUT
    ========================================================= */
@@ -1414,17 +1415,28 @@ footer {
     width: 100%;
     min-height: auto;
     padding: 15px 17px;
-    display: block;
+    display: flex;
+    flex-direction: column;
   }
 
   .brand {
-    padding: 0;
+    padding: 0 0 20px;
   }
 
-  .nav-label,
-  .nav-item,
+  /* Keep navigation options visible on mobile */
+  .nav-label {
+    display: block;
+    padding: 12px 11px;
+  }
+
+  .nav-item {
+    display: flex;
+    width: 100%;
+  }
+
   .sidebar-bottom {
-    display: none;
+    display: block;
+    margin-top: 20px;
   }
 
   .main-area {
@@ -1568,6 +1580,7 @@ footer {
     font-size: 9px;
   }
 }
+
 
 
 /* =========================================================
