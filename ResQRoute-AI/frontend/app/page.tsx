@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 
 import {
   Activity,
@@ -21,6 +22,8 @@ import {
   Pencil,
   Trash2,
   X,
+  Menu,
+  Settings,
 } from "lucide-react";
 
 import DriverDashboard from "../components/DriverDashboard";
@@ -137,10 +140,6 @@ const emptyHospitalForm: FormValues = {
   specialties: "general",
 };
 
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
-).replace(/\/$/, "");
-
 function asNumber(value: string | boolean | undefined): number | null {
   if (value === undefined || value === "") return null;
   const number = Number(value);
@@ -165,6 +164,7 @@ export default function Home() {
   const [hospitals, setHospitals] = useState<HospitalRecord[]>([]);
 
   const [activeSection, setActiveSection] = useState<Section>("overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [apiStatus, setApiStatus] = useState("Checking");
   const [loading, setLoading] = useState(true);
@@ -179,6 +179,25 @@ export default function Home() {
     id: string;
     label: string;
   } | null>(null);
+
+  useEffect(() => {
+    document.body.style.overflow = mobileMenuOpen ? "hidden" : "";
+
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -513,6 +532,8 @@ export default function Home() {
     setActiveSection(section);
     setError("");
     setSuccess("");
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function recordActions(
@@ -551,7 +572,33 @@ export default function Home() {
 
   return (
     <main className="shell">
-      <aside className="sidebar">
+      {/* MOBILE MENU OVERLAY */}
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="mobile-menu-overlay"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* SIDEBAR */}
+      <aside
+        className={`sidebar ${mobileMenuOpen ? "sidebar-open" : ""}`}
+        aria-label="Main navigation"
+      >
+        <div className="mobile-sidebar-heading">
+          <span>Navigation</span>
+          <button
+            type="button"
+            className="mobile-close-button"
+            aria-label="Close navigation"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            <X size={22} />
+          </button>
+        </div>
+
         <div className="brand">
           <div className="brand-mark">
             <AmbulanceIcon size={23} />
@@ -582,6 +629,16 @@ export default function Home() {
           );
         })}
 
+        <Link
+          href="/admin/drivers"
+          className="nav-item management-nav-item"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <Settings size={18} />
+          Driver Management
+          <ArrowUpRight size={14} className="management-arrow" />
+        </Link>
+
         <div className="sidebar-bottom">
           <div className="safety-icon">
             <ShieldAlert size={18} />
@@ -593,15 +650,27 @@ export default function Home() {
 
       <section className="main-area">
         <header className="topbar">
-          <div>
-            <div className="eyebrow">
-              OPERATIONS / {activeSection.toUpperCase()}
+          <div className="topbar-title">
+            <button
+              type="button"
+              className="mobile-menu-button"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu size={23} />
+            </button>
+
+            <div>
+              <div className="eyebrow">
+                OPERATIONS / {activeSection.toUpperCase()}
+              </div>
+              <h1>{sectionTitle()}</h1>
+              <p>
+                Monitor the prototype coordination network for Pune,
+                Maharashtra.
+              </p>
             </div>
-            <h1>{sectionTitle()}</h1>
-            <p>
-              Monitor the prototype coordination network for Pune,
-              Maharashtra.
-            </p>
           </div>
 
           <div className="top-actions">
@@ -872,11 +941,7 @@ export default function Home() {
                           </span>
                         </td>
                         <td>
-                          {recordActions(
-                            "ambulance",
-                            item,
-                            item.vehicle_code
-                          )}
+                          {recordActions("ambulance", item, item.vehicle_code)}
                         </td>
                       </tr>
                     ))}
@@ -941,9 +1006,7 @@ export default function Home() {
                             {item.is_active ? "Active" : "Inactive"}
                           </span>
                         </td>
-                        <td>
-                          {recordActions("hospital", item, item.name)}
-                        </td>
+                        <td>{recordActions("hospital", item, item.name)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1035,9 +1098,7 @@ export default function Home() {
         )}
 
         {/* FIND NEAREST */}
-        {activeSection === "nearest" && (
-          <NearestFinder />
-        )}
+        {activeSection === "nearest" && <NearestFinder />}
 
         {/* MAP */}
         {activeSection === "map" && (
@@ -1067,9 +1128,7 @@ export default function Home() {
         )}
 
         {/* DRIVER DASHBOARD */}
-        {activeSection === "driver" && (
-          <DriverDashboard />
-        )}
+        {activeSection === "driver" && <DriverDashboard />}
 
         <footer>
           ResQRoute AI · Phase 1 prototype · Pune, India
@@ -1237,7 +1296,9 @@ export default function Home() {
                       value={String(form.emergency_capacity ?? "0")}
                       onChange={(e) => updateField("emergency_capacity", e.target.value)}
                     />
-                    <small>This is a stored demonstration value, not live bed availability.</small>
+                    <small>
+                      This is a stored demonstration value, not live bed availability.
+                    </small>
                   </label>
 
                   <label>
@@ -1247,7 +1308,6 @@ export default function Home() {
                       step="any"
                       value={String(form.latitude ?? "")}
                       onChange={(e) => updateField("latitude", e.target.value)}
-                      placeholder="18.5074"
                     />
                   </label>
 
@@ -1258,7 +1318,6 @@ export default function Home() {
                       step="any"
                       value={String(form.longitude ?? "")}
                       onChange={(e) => updateField("longitude", e.target.value)}
-                      placeholder="73.8077"
                     />
                   </label>
 
