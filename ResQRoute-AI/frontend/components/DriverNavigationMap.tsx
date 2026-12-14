@@ -10,6 +10,15 @@ import {
   Popup,
   useMap,
 } from "react-leaflet";
+import {
+  LocateFixed,
+  Navigation,
+  MapPin,
+  Hospital,
+  Clock3,
+  Route as RouteIcon,
+  RefreshCw,
+} from "lucide-react";
 import L from "leaflet";
 
 import "leaflet/dist/leaflet.css";
@@ -64,32 +73,38 @@ type OSRMResponse = {
   }[];
 };
 
-const createIcon = (color: string, symbol: string) =>
+const createIcon = (
+  color: string,
+  symbol: string,
+  size: number
+) =>
   L.divIcon({
-    className: "driver-navigation-marker",
+    className: "resqroute-map-marker",
     html: `
       <div style="
-        width:36px;
-        height:36px;
+        width:${size}px;
+        height:${size}px;
         border-radius:50%;
         background:${color};
-        border:3px solid white;
-        box-shadow:0 2px 9px rgba(0,0,0,.3);
+        border:4px solid #ffffff;
+        box-shadow:0 3px 12px rgba(15,23,42,.35);
         display:flex;
         align-items:center;
         justify-content:center;
-        color:white;
-        font-size:17px;
-        font-weight:bold;
+        color:#ffffff;
+        font-size:${size > 40 ? 19 : 16}px;
+        font-weight:900;
+        box-sizing:border-box;
       ">${symbol}</div>
     `,
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -(size / 2)],
   });
 
-const driverIcon = createIcon("#2563eb", "A");
-const pickupIcon = createIcon("#16a34a", "P");
-const hospitalIcon = createIcon("#dc2626", "H");
+const driverIcon = createIcon("#2563eb", "A", 46);
+const pickupIcon = createIcon("#16a34a", "P", 38);
+const hospitalIcon = createIcon("#dc2626", "H", 38);
 
 function distanceBetween(a: Coordinate, b: Coordinate) {
   const earthRadius = 6371000;
@@ -104,7 +119,7 @@ function distanceBetween(a: Coordinate, b: Coordinate) {
     Math.sin(deltaLat / 2) ** 2 +
     Math.cos(lat1) *
       Math.cos(lat2) *
-      Math.sin(deltaLng / 2) ** 2;
+      Math.sin(deltaLng / 2);
 
   return (
     earthRadius *
@@ -113,12 +128,18 @@ function distanceBetween(a: Coordinate, b: Coordinate) {
   );
 }
 
+/**
+ * Fits the map when the destination changes or GPS first becomes available.
+ * It deliberately does not reset the zoom on every GPS update.
+ */
 function MapUpdater({
   driverPosition,
   destination,
+  destinationKey,
 }: {
   driverPosition: Coordinate | null;
   destination: Coordinate | null;
+  destinationKey: string;
 }) {
   const map = useMap();
 
@@ -130,7 +151,7 @@ function MapUpdater({
       );
 
       map.fitBounds(bounds, {
-        padding: [45, 45],
+        padding: [65, 65],
         maxZoom: 16,
       });
     } else if (driverPosition) {
@@ -146,13 +167,74 @@ function MapUpdater({
     }
   }, [
     map,
-    driverPosition?.latitude,
-    driverPosition?.longitude,
+    destinationKey,
+    Boolean(driverPosition),
     destination?.latitude,
     destination?.longitude,
   ]);
 
   return null;
+}
+
+/** A manual recenter control for the driver's current GPS position. */
+function MapFollowControl({
+  driverPosition,
+}: {
+  driverPosition: Coordinate | null;
+}) {
+  const map = useMap();
+
+  return (
+    <div className="resqroute-follow-control">
+      <button
+        type="button"
+        disabled={!driverPosition}
+        onClick={() => {
+          if (!driverPosition) return;
+
+          map.flyTo(
+            [driverPosition.latitude, driverPosition.longitude],
+            16,
+            { duration: 0.8 }
+          );
+        }}
+        title="Center map on your current GPS position"
+        aria-label="Recenter map on driver"
+      >
+        <LocateFixed size={17} />
+        <span>My location</span>
+      </button>
+
+      <style jsx>{`
+        .resqroute-follow-control {
+          position: absolute;
+          z-index: 500;
+          top: 12px;
+          right: 12px;
+        }
+
+        .resqroute-follow-control button {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          border: 1px solid #cbd5e1;
+          border-radius: 9px;
+          background: #ffffff;
+          color: #1e293b;
+          padding: 10px 12px;
+          font-size: 12px;
+          font-weight: 800;
+          cursor: pointer;
+          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+        }
+
+        .resqroute-follow-control button:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+      `}</style>
+    </div>
+  );
 }
 
 function formatDistance(meters: number) {
@@ -189,16 +271,13 @@ function describeManeuver(step: OSRMStep) {
     return "You have reached your destination";
   }
 
-  const action =
-    modifier
-      ? modifier.charAt(0).toUpperCase() + modifier.slice(1)
-      : type === "turn"
-        ? "Turn"
-        : "Continue";
+  const action = modifier
+    ? modifier.charAt(0).toUpperCase() + modifier.slice(1)
+    : type === "turn"
+      ? "Turn"
+      : "Continue";
 
-  return roadName
-    ? `${action} on ${roadName}`
-    : action;
+  return roadName ? `${action} on ${roadName}` : action;
 }
 
 function DriverNavigationMap({
@@ -272,7 +351,7 @@ function DriverNavigationMap({
       setRouteLoading(true);
       setRouteError("");
 
-      // Do not display the old route as if it led to the new destination.
+      // Clear the previous route when the destination changes.
       setRoute(null);
 
       try {
@@ -384,6 +463,7 @@ function DriverNavigationMap({
       <div style={styles.header}>
         <div style={styles.headerContent}>
           <div style={styles.eyebrow}>
+            <Navigation size={14} />
             DRIVER NAVIGATION
           </div>
 
@@ -400,8 +480,8 @@ function DriverNavigationMap({
 
         <span style={styles.stageBadge}>
           {navigationStage === "pickup"
-            ? "STAGE 1"
-            : "STAGE 2"}
+            ? "STAGE 1 · PICKUP"
+            : "STAGE 2 · HOSPITAL"}
         </span>
       </div>
 
@@ -410,6 +490,7 @@ function DriverNavigationMap({
           center={initialCenter}
           zoom={14}
           scrollWheelZoom
+          zoomControl
           style={styles.map}
         >
           <TileLayer
@@ -420,7 +501,10 @@ function DriverNavigationMap({
           <MapUpdater
             driverPosition={driverPosition}
             destination={destination}
+            destinationKey={destinationKey}
           />
+
+          <MapFollowControl driverPosition={driverPosition} />
 
           {driverPosition && (
             <Marker
@@ -429,9 +513,12 @@ function DriverNavigationMap({
                 driverPosition.longitude,
               ]}
               icon={driverIcon}
+              zIndexOffset={1000}
             >
               <Popup>
-                Your current device GPS position
+                <strong>Ambulance / Driver</strong>
+                <br />
+                Current device GPS position
               </Popup>
             </Marker>
           )}
@@ -444,7 +531,11 @@ function DriverNavigationMap({
               ]}
               icon={pickupIcon}
             >
-              <Popup>Requester pickup point</Popup>
+              <Popup>
+                <strong>Pickup location</strong>
+                <br />
+                Demonstration requester point
+              </Popup>
             </Marker>
           )}
 
@@ -457,20 +548,37 @@ function DriverNavigationMap({
               icon={hospitalIcon}
             >
               <Popup>
-                {hospitalName || "Demo hospital"}
+                <strong>{hospitalName || "Demo hospital"}</strong>
+                <br />
+                Demonstration destination
               </Popup>
             </Marker>
           )}
 
           {route && (
-            <Polyline
-              positions={route.coordinates}
-              pathOptions={{
-                color: "#2563eb",
-                weight: 6,
-                opacity: 0.85,
-              }}
-            />
+            <>
+              <Polyline
+                positions={route.coordinates}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 10,
+                  opacity: 0.9,
+                  lineCap: "round",
+                  lineJoin: "round",
+                }}
+              />
+
+              <Polyline
+                positions={route.coordinates}
+                pathOptions={{
+                  color: "#2563eb",
+                  weight: 6,
+                  opacity: 1,
+                  lineCap: "round",
+                  lineJoin: "round",
+                }}
+              />
+            </>
           )}
         </MapContainer>
       </div>
@@ -492,10 +600,19 @@ function DriverNavigationMap({
         </span>
       </div>
 
+      {!driverPosition && (
+        <div style={styles.gpsNotice}>
+          <LocateFixed size={17} />
+          Start GPS tracking to display your current position
+          and calculate the road route.
+        </div>
+      )}
+
       {routeLoading && (
-        <p style={styles.info}>
+        <div style={styles.loading}>
+          <RefreshCw size={16} className="driver-spin" />
           Calculating road route...
-        </p>
+        </div>
       )}
 
       {routeError && (
@@ -508,24 +625,47 @@ function DriverNavigationMap({
         <>
           <div style={styles.metrics}>
             <div style={styles.metric}>
-              <strong>
+              <div style={styles.metricHeading}>
+                <RouteIcon size={17} />
+                ROAD DISTANCE
+              </div>
+              <strong style={styles.metricValue}>
                 {formatDistance(route.distance)}
               </strong>
-              <span>Road distance</span>
+              <span style={styles.metricDescription}>
+                Calculated road route
+              </span>
             </div>
 
             <div style={styles.metric}>
-              <strong>
+              <div style={styles.metricHeading}>
+                <Clock3 size={17} />
+                BASELINE ETA
+              </div>
+              <strong style={styles.metricValue}>
                 {formatDuration(route.duration)}
               </strong>
-              <span>Baseline travel estimate</span>
+              <span style={styles.metricDescription}>
+                Routing-service estimate
+              </span>
             </div>
           </div>
 
           <div style={styles.directions}>
-            <h4 style={styles.directionsTitle}>
-              Turn-by-turn directions
-            </h4>
+            <div style={styles.directionsHeader}>
+              <div>
+                <h4 style={styles.directionsTitle}>
+                  Turn-by-turn directions
+                </h4>
+                <p style={styles.directionsDescription}>
+                  Route instructions from the OSRM routing service
+                </p>
+              </div>
+
+              <span style={styles.stepCount}>
+                {route.steps.length} steps
+              </span>
+            </div>
 
             {route.steps.length === 0 ? (
               <p style={styles.info}>
@@ -535,11 +675,17 @@ function DriverNavigationMap({
               <ol style={styles.steps}>
                 {route.steps.map((step, index) => (
                   <li key={`${index}-${step.instruction}`}>
-                    <strong>{step.instruction}</strong>
-                    <span>
-                      {formatDistance(step.distance)} ·{" "}
-                      {formatDuration(step.duration)}
-                    </span>
+                    <div style={styles.stepNumber}>
+                      {index + 1}
+                    </div>
+
+                    <div style={styles.stepContent}>
+                      <strong>{step.instruction}</strong>
+                      <span>
+                        {formatDistance(step.distance)} ·{" "}
+                        {formatDuration(step.duration)}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ol>
@@ -549,12 +695,12 @@ function DriverNavigationMap({
       )}
 
       <p style={styles.disclaimer}>
-        Demonstration navigation only. Routes and travel
-        estimates use OpenStreetMap data and the public OSRM
-        routing service. They do not include live traffic,
-        emergency priority or guaranteed arrival times.
-        GPS depends on browser permission and connectivity.
-        Mobile browsers may suspend background tracking.
+        Demonstration navigation only. Routes and travel estimates
+        use OpenStreetMap data and the public OSRM routing service.
+        They do not include live traffic, emergency priority or
+        guaranteed arrival times. GPS depends on browser permission
+        and connectivity. Mobile browsers may suspend background
+        tracking.
       </p>
     </section>
   );
@@ -565,11 +711,12 @@ export default DriverNavigationMap;
 const styles: Record<string, React.CSSProperties> = {
   container: {
     border: "1px solid #dbeafe",
-    borderRadius: "12px",
-    padding: "16px",
+    borderRadius: "14px",
+    padding: "18px",
     background: "#ffffff",
     marginTop: "16px",
     minWidth: 0,
+    boxShadow: "0 3px 12px rgba(15, 23, 42, 0.04)",
   },
   header: {
     display: "flex",
@@ -577,43 +724,52 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "flex-start",
     flexWrap: "wrap",
     gap: "12px",
-    marginBottom: "14px",
+    marginBottom: "16px",
   },
   headerContent: {
     minWidth: 0,
     flex: 1,
   },
   eyebrow: {
+    display: "flex",
+    alignItems: "center",
+    gap: "7px",
     color: "#2563eb",
-    fontSize: "10px",
-    fontWeight: 800,
+    fontSize: "11px",
+    fontWeight: 900,
     letterSpacing: "1px",
   },
   title: {
     color: "#172033",
-    fontSize: "18px",
-    margin: "6px 0",
+    fontSize: "20px",
+    fontWeight: 800,
+    margin: "7px 0",
+    overflowWrap: "anywhere",
   },
   destination: {
     color: "#64748b",
     fontSize: "12px",
-    lineHeight: 1.5,
+    lineHeight: 1.6,
     overflowWrap: "anywhere",
+    margin: 0,
   },
   stageBadge: {
     background: "#eff6ff",
     color: "#1d4ed8",
-    padding: "7px 10px",
+    padding: "8px 11px",
     borderRadius: "20px",
     fontSize: "10px",
-    fontWeight: 800,
+    fontWeight: 900,
   },
   mapWrapper: {
-    height: "360px",
+    position: "relative",
+    height: "500px",
     width: "100%",
     overflow: "hidden",
-    borderRadius: "10px",
-    border: "1px solid #e2e8f0",
+    borderRadius: "12px",
+    border: "1px solid #cbd5e1",
+    background: "#e2e8f0",
+    isolation: "isolate",
   },
   map: {
     height: "100%",
@@ -623,60 +779,147 @@ const styles: Record<string, React.CSSProperties> = {
   legend: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "15px",
-    marginTop: "12px",
+    gap: "18px",
+    marginTop: "13px",
     color: "#475569",
     fontSize: "11px",
+    fontWeight: 700,
   },
-  info: {
-    color: "#64748b",
+  gpsNotice: {
+    display: "flex",
+    alignItems: "center",
+    gap: "9px",
+    padding: "12px",
+    marginTop: "13px",
+    background: "#eff6ff",
+    border: "1px solid #bfdbfe",
+    borderRadius: "9px",
+    color: "#1e40af",
     fontSize: "12px",
     lineHeight: 1.5,
+  },
+  loading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    marginTop: "13px",
+    color: "#2563eb",
+    fontSize: "12px",
+    fontWeight: 700,
   },
   error: {
     background: "#fff7ed",
     color: "#9a3412",
     border: "1px solid #fed7aa",
     borderRadius: "8px",
-    padding: "11px",
+    padding: "12px",
     fontSize: "12px",
-    marginTop: "12px",
+    lineHeight: 1.5,
+    marginTop: "13px",
   },
   metrics: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: "10px",
-    marginTop: "15px",
+    gap: "12px",
+    marginTop: "16px",
   },
   metric: {
     display: "grid",
-    gap: "5px",
-    padding: "13px",
+    gap: "7px",
+    padding: "16px",
     background: "#eff6ff",
-    borderRadius: "9px",
+    border: "1px solid #dbeafe",
+    borderRadius: "11px",
     minWidth: 0,
   },
+  metricHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "7px",
+    color: "#1d4ed8",
+    fontSize: "10px",
+    fontWeight: 900,
+    letterSpacing: "0.5px",
+  },
+  metricValue: {
+    color: "#172033",
+    fontSize: "27px",
+    fontWeight: 900,
+    overflowWrap: "anywhere",
+  },
+  metricDescription: {
+    color: "#64748b",
+    fontSize: "11px",
+  },
   directions: {
-    marginTop: "18px",
-    borderTop: "1px solid #e2e8f0",
-    paddingTop: "15px",
+    marginTop: "19px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "11px",
+    padding: "15px",
+    background: "#ffffff",
+  },
+  directionsHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "10px",
+    marginBottom: "14px",
   },
   directionsTitle: {
-    fontSize: "14px",
-    margin: "0 0 12px",
+    fontSize: "15px",
+    margin: 0,
     color: "#172033",
+    fontWeight: 800,
+  },
+  directionsDescription: {
+    color: "#64748b",
+    fontSize: "11px",
+    margin: "5px 0 0",
+    lineHeight: 1.5,
+  },
+  stepCount: {
+    color: "#1d4ed8",
+    background: "#eff6ff",
+    borderRadius: "20px",
+    padding: "6px 10px",
+    fontSize: "10px",
+    fontWeight: 800,
   },
   steps: {
     display: "grid",
-    gap: "12px",
-    paddingLeft: "23px",
-    color: "#334155",
+    gap: "0",
+    padding: 0,
+    margin: 0,
+    listStyle: "none",
+  },
+  stepNumber: {
+    display: "grid",
+    placeItems: "center",
+    width: "25px",
+    height: "25px",
+    borderRadius: "50%",
+    background: "#eff6ff",
+    color: "#1d4ed8",
+    fontSize: "11px",
+    fontWeight: 900,
+    flexShrink: 0,
+  },
+  stepContent: {
+    display: "grid",
+    gap: "5px",
+    minWidth: 0,
+    paddingBottom: "15px",
+  },
+  info: {
+    color: "#64748b",
     fontSize: "12px",
+    lineHeight: 1.5,
   },
   disclaimer: {
-    marginTop: "16px",
+    marginTop: "17px",
     color: "#94a3b8",
     fontSize: "10px",
-    lineHeight: 1.6,
+    lineHeight: 1.7,
   },
 };
