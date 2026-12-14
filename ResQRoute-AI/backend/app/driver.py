@@ -17,12 +17,25 @@ router = APIRouter(
 )
 
 
+ACTIVE_ASSIGNMENT_STATUSES = (
+    "assigned",
+    "en_route",
+    "arrived",
+    "transporting",
+)
+
+
 class AcceptRequestPayload(BaseModel):
     ambulance_id: UUID
 
 
 class AssignmentStatusPayload(BaseModel):
-    status: Literal["en_route", "arrived", "completed"]
+    status: Literal[
+        "en_route",
+        "arrived",
+        "transporting",
+        "completed",
+    ]
 
 
 class GPSLocationPayload(BaseModel):
@@ -180,8 +193,8 @@ def get_driver_requests(driver: dict = Depends(get_current_driver)):
 @router.get("/assignments")
 def get_driver_assignments(driver: dict = Depends(get_current_driver)):
     """
-    List active simulated assignments with pickup and hospital navigation
-    coordinates.
+    List active simulated assignments with pickup and hospital
+    navigation coordinates.
     """
 
     try:
@@ -241,7 +254,7 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                         ) AS hospital_specialties,
 
                         CASE
-                            WHEN da.status = 'arrived'
+                            WHEN da.status = 'transporting'
                                 THEN 'hospital'
                             ELSE 'pickup'
                         END AS navigation_stage
@@ -294,7 +307,8 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                       AND da.status IN (
                           'assigned',
                           'en_route',
-                          'arrived'
+                          'arrived',
+                          'transporting'
                       )
                       AND er.is_demo = TRUE
                       AND a.is_demo = TRUE
@@ -360,7 +374,8 @@ def accept_demo_request(
                       AND status IN (
                           'assigned',
                           'en_route',
-                          'arrived'
+                          'arrived',
+                          'transporting'
                       )
                     LIMIT 1
                 """, (driver["id"],))
@@ -436,18 +451,13 @@ def accept_demo_request(
                         detail="This ambulance is no longer available.",
                     )
 
-                # Select the nearest eligible demonstration hospital.
                 hospital = select_nearest_demo_hospital(
                     cursor,
                     emergency["latitude"],
                     emergency["longitude"],
                 )
 
-                hospital_id = (
-                    hospital["id"]
-                    if hospital
-                    else None
-                )
+                hospital_id = hospital["id"] if hospital else None
 
                 cursor.execute("""
                     INSERT INTO dispatch_assignments (
@@ -547,10 +557,8 @@ def update_driver_gps_location(
     driver: dict = Depends(get_current_driver),
 ):
     """
-    Save a GPS update for the ambulance assigned to the authenticated
-    driver. The client cannot choose an ambulance ID.
-
-    Only active demo assignments can submit GPS updates.
+    Save GPS updates for the ambulance assigned to the authenticated
+    driver. Only active demo assignments can submit GPS updates.
     """
 
     try:
@@ -578,7 +586,8 @@ def update_driver_gps_location(
                       AND da.status IN (
                           'assigned',
                           'en_route',
-                          'arrived'
+                          'arrived',
+                          'transporting'
                       )
                       AND a.is_demo = TRUE
                       AND er.is_demo = TRUE
@@ -673,14 +682,15 @@ def update_assignment_status(
     """
     Advance a simulated assignment through its permitted lifecycle.
 
-    Completing an assignment marks its demo request completed and
-    releases its demo ambulance. No real-world action is performed.
+    The ambulance is released only after the hospital journey is completed.
+    No real-world dispatch action is performed.
     """
 
     allowed_transitions = {
         "assigned": "en_route",
         "en_route": "arrived",
-        "arrived": "completed",
+        "arrived": "transporting",
+        "transporting": "completed",
     }
 
     try:
@@ -700,7 +710,11 @@ def update_assignment_status(
 
                         a.vehicle_code,
                         a.status AS ambulance_status,
-                        a.is_demo AS ambulance_is_demo
+                        a.is_demo AS ambulance_is_demo,
+
+                        h.id AS hospital_id,
+                        h.latitude AS hospital_latitude,
+                        h.longitude AS hospital_longitude
 
                     FROM dispatch_assignments da
 
@@ -709,6 +723,11 @@ def update_assignment_status(
 
                     INNER JOIN ambulances a
                         ON a.id = da.ambulance_id
+
+                    LEFT JOIN public.hospitals h
+                        ON h.id = da.hospital_id
+                       AND h.is_demo = TRUE
+                       AND h.is_active = TRUE
 
                     WHERE da.id = %s
                       AND da.driver_id = %s
@@ -735,7 +754,10 @@ def update_assignment_status(
                 ):
                     raise HTTPException(
                         status_code=403,
-                        detail="Only demonstration assignments can be updated.",
+                        detail=(
+                            "Only demonstration assignments "
+                            "can be updated."
+                        ),
                     )
 
                 current_status = assignment["assignment_status"]
@@ -752,6 +774,21 @@ def update_assignment_status(
                             f"is '{expected_status}'."
                         ),
                     )
+
+                if next_status == "transporting":
+                    if (
+                        assignment["hospital_id"] is None
+                        or assignment["hospital_latitude"] is None
+                        or assignment["hospital_longitude"] is None
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=(
+                                "A valid assigned demonstration hospital "
+                                "with coordinates is required before "
+                                "starting the hospital journey."
+                            ),
+                        )
 
                 cursor.execute("""
                     UPDATE dispatch_assignments
@@ -789,6 +826,7 @@ def update_assignment_status(
                         SET status = 'available',
                             updated_at = NOW()
                         WHERE id = %s
+                          AND is_demo = TRUE
                     """, (str(assignment["ambulance_id"]),))
 
                 return {
@@ -801,6 +839,11 @@ def update_assignment_status(
                     "assignment": updated_assignment,
                     "previous_status": current_status,
                     "new_status": next_status,
+                    "navigation_stage": (
+                        "hospital"
+                        if next_status == "transporting"
+                        else "pickup"
+                    ),
                     "ambulance_released": next_status == "completed",
                     "dispatch_triggered": False,
                     "real_world_action": False,
