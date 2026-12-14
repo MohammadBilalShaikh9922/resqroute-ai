@@ -85,6 +85,7 @@ def select_nearest_demo_hospital(
         FROM public.hospitals
         WHERE is_demo = TRUE
           AND is_active = TRUE
+          AND 'general' = ANY(specialties)
           AND latitude IS NOT NULL
           AND longitude IS NOT NULL
     """)
@@ -271,6 +272,7 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
 
                         WHERE h.is_demo = TRUE
                           AND h.is_active = TRUE
+                          AND 'general' = ANY(h.specialties)
                           AND h.latitude IS NOT NULL
                           AND h.longitude IS NOT NULL
                           AND er.latitude IS NOT NULL
