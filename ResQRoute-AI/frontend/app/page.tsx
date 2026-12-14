@@ -1130,11 +1130,26 @@ export default function Home() {
         {/* DRIVER DASHBOARD */}
         {activeSection === "driver" && <DriverDashboard />}
 
-        <footer>
-          ResQRoute AI · Phase 1 prototype · Pune, India
-          <span>Built for demonstration and development only</span>
-        </footer>
-      </section>
+        <footer className="site-footer">
+          <div className="footer-brand">
+            <AmbulanceIcon size={19} />
+            <strong>ResQRoute AI</strong>
+          </div>
+        
+          <p className="footer-credit">
+            Designed & Developed by{" "}
+            <strong>Mohammad Bilal Shaikh</strong>
+          </p>
+        
+          <p className="footer-description">
+            Smart Ambulance Coordination & Routing Simulation
+          </p>
+        
+          <div className="footer-bottom">
+            <span>© 2026 ResQRoute AI. All rights reserved.</span>
+            <span>Academic Research & Demonstration Prototype · Pune, India</span>
+          </div>
+      </footer>
 
       {/* CREATE / EDIT MODAL */}
       {editor && (
@@ -1207,7 +1222,7 @@ export default function Home() {
 
                   <label>
                     Status
-                    <select
+                    <selectt
                       value={String(form.status ?? "available")}
                       onChange={(e) => updateField("status", e.target.value)}
                     >
