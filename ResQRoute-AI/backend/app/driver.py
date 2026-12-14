@@ -1,4 +1,5 @@
 
+import math
 from typing import Literal
 from uuid import UUID
 
@@ -27,6 +28,83 @@ class AssignmentStatusPayload(BaseModel):
 class GPSLocationPayload(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
+
+
+def calculate_distance_km(
+    latitude1: float,
+    longitude1: float,
+    latitude2: float,
+    longitude2: float,
+) -> float:
+    """Calculate approximate straight-line distance using Haversine."""
+
+    earth_radius_km = 6371.0
+
+    lat1 = math.radians(latitude1)
+    lat2 = math.radians(latitude2)
+
+    delta_lat = math.radians(latitude2 - latitude1)
+    delta_lon = math.radians(longitude2 - longitude1)
+
+    value = (
+        math.sin(delta_lat / 2) ** 2
+        + math.cos(lat1)
+        * math.cos(lat2)
+        * math.sin(delta_lon / 2) ** 2
+    )
+
+    return (
+        2
+        * earth_radius_km
+        * math.atan2(math.sqrt(value), math.sqrt(1 - value))
+    )
+
+
+def select_nearest_demo_hospital(
+    cursor,
+    latitude,
+    longitude,
+):
+    """
+    Select the nearest active demonstration hospital with coordinates.
+
+    This uses straight-line distance, not road distance or live traffic.
+    """
+
+    if latitude is None or longitude is None:
+        return None
+
+    cursor.execute("""
+        SELECT
+            id,
+            name,
+            address,
+            latitude,
+            longitude,
+            specialties
+        FROM public.hospitals
+        WHERE is_demo = TRUE
+          AND is_active = TRUE
+          AND latitude IS NOT NULL
+          AND longitude IS NOT NULL
+    """)
+
+    hospitals = cursor.fetchall()
+
+    if not hospitals:
+        return None
+
+    nearest_hospital = min(
+        hospitals,
+        key=lambda hospital: calculate_distance_km(
+            float(latitude),
+            float(longitude),
+            float(hospital["latitude"]),
+            float(hospital["longitude"]),
+        ),
+    )
+
+    return nearest_hospital
 
 
 @router.get("/requests")
@@ -100,11 +178,15 @@ def get_driver_requests(driver: dict = Depends(get_current_driver)):
 
 @router.get("/assignments")
 def get_driver_assignments(driver: dict = Depends(get_current_driver)):
-    """List active simulated assignments belonging to this driver."""
+    """
+    List active simulated assignments with pickup and hospital navigation
+    coordinates.
+    """
 
     try:
         with get_connection() as connection:
             with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+
                 cursor.execute("""
                     SELECT
                         da.id::text AS assignment_id,
@@ -116,6 +198,8 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
 
                         er.caller_name,
                         er.pickup_address,
+                        er.latitude AS pickup_latitude,
+                        er.longitude AS pickup_longitude,
                         er.emergency_type,
                         er.priority,
                         er.status AS request_status,
@@ -123,7 +207,43 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                         a.vehicle_code,
                         a.operator_name,
                         a.vehicle_type,
-                        a.status AS ambulance_status
+                        a.status AS ambulance_status,
+
+                        COALESCE(
+                            assigned_hospital.id,
+                            nearest_hospital.id
+                        )::text AS hospital_id,
+
+                        COALESCE(
+                            assigned_hospital.name,
+                            nearest_hospital.name
+                        ) AS hospital_name,
+
+                        COALESCE(
+                            assigned_hospital.address,
+                            nearest_hospital.address
+                        ) AS hospital_address,
+
+                        COALESCE(
+                            assigned_hospital.latitude,
+                            nearest_hospital.latitude
+                        ) AS hospital_latitude,
+
+                        COALESCE(
+                            assigned_hospital.longitude,
+                            nearest_hospital.longitude
+                        ) AS hospital_longitude,
+
+                        COALESCE(
+                            assigned_hospital.specialties,
+                            nearest_hospital.specialties
+                        ) AS hospital_specialties,
+
+                        CASE
+                            WHEN da.status = 'arrived'
+                                THEN 'hospital'
+                            ELSE 'pickup'
+                        END AS navigation_stage
 
                     FROM dispatch_assignments da
 
@@ -132,6 +252,41 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
 
                     INNER JOIN ambulances a
                         ON a.id = da.ambulance_id
+
+                    LEFT JOIN public.hospitals assigned_hospital
+                        ON assigned_hospital.id = da.hospital_id
+                       AND assigned_hospital.is_demo = TRUE
+                       AND assigned_hospital.is_active = TRUE
+
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            h.id,
+                            h.name,
+                            h.address,
+                            h.latitude,
+                            h.longitude,
+                            h.specialties
+
+                        FROM public.hospitals h
+
+                        WHERE h.is_demo = TRUE
+                          AND h.is_active = TRUE
+                          AND h.latitude IS NOT NULL
+                          AND h.longitude IS NOT NULL
+                          AND er.latitude IS NOT NULL
+                          AND er.longitude IS NOT NULL
+
+                        ORDER BY
+                            POWER(h.latitude - er.latitude, 2)
+                            +
+                            POWER(
+                                (h.longitude - er.longitude)
+                                * COS(RADIANS(er.latitude)),
+                                2
+                            )
+
+                        LIMIT 1
+                    ) nearest_hospital ON TRUE
 
                     WHERE da.driver_id = %s
                       AND da.status IN (
@@ -155,9 +310,9 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                     "assignments": assignments,
                     "dispatch_triggered": False,
                     "message": (
-                        "These are active simulated assignments "
-                        "belonging to the logged-in driver. "
-                        "No real dispatch or vehicle movement is performed."
+                        "Assignments include pickup and suggested hospital "
+                        "coordinates for demonstration navigation. "
+                        "Hospital capacity is not live availability."
                     ),
                 }
 
@@ -174,7 +329,7 @@ def accept_demo_request(
     payload: AcceptRequestPayload,
     driver: dict = Depends(get_current_driver),
 ):
-    """Accept a pending demo request using an available demo ambulance."""
+    """Accept a pending demo request and select a nearby demo hospital."""
 
     try:
         with get_connection() as connection:
@@ -228,6 +383,8 @@ def accept_demo_request(
                         emergency_type,
                         priority,
                         status,
+                        latitude,
+                        longitude,
                         is_demo
                     FROM emergency_requests
                     WHERE id = %s
@@ -277,25 +434,41 @@ def accept_demo_request(
                         detail="This ambulance is no longer available.",
                     )
 
+                # Select the nearest eligible demonstration hospital.
+                hospital = select_nearest_demo_hospital(
+                    cursor,
+                    emergency["latitude"],
+                    emergency["longitude"],
+                )
+
+                hospital_id = (
+                    hospital["id"]
+                    if hospital
+                    else None
+                )
+
                 cursor.execute("""
                     INSERT INTO dispatch_assignments (
                         emergency_request_id,
                         ambulance_id,
                         driver_id,
+                        hospital_id,
                         status
                     )
-                    VALUES (%s, %s, %s, 'assigned')
+                    VALUES (%s, %s, %s, %s, 'assigned')
                     RETURNING
                         id::text AS id,
                         emergency_request_id::text AS emergency_request_id,
                         ambulance_id::text AS ambulance_id,
                         driver_id::text AS driver_id,
+                        hospital_id::text AS hospital_id,
                         status,
                         assigned_at
                 """, (
                     str(request_id),
                     str(payload.ambulance_id),
                     driver["id"],
+                    hospital_id,
                 ))
 
                 assignment = dict(cursor.fetchone())
@@ -320,13 +493,35 @@ def accept_demo_request(
 
                 updated_ambulance = dict(cursor.fetchone())
 
+                hospital_response = None
+
+                if hospital:
+                    hospital_response = {
+                        "id": str(hospital["id"]),
+                        "name": hospital["name"],
+                        "address": hospital["address"],
+                        "latitude": hospital["latitude"],
+                        "longitude": hospital["longitude"],
+                        "specialties": hospital["specialties"],
+                    }
+
                 return {
                     "success": True,
                     "mode": "simulation",
                     "message": "Demonstration request accepted successfully.",
                     "assignment": assignment,
-                    "request": updated_request,
+                    "request": {
+                        **updated_request,
+                        "pickup_latitude": emergency["latitude"],
+                        "pickup_longitude": emergency["longitude"],
+                    },
                     "ambulance": updated_ambulance,
+                    "hospital": hospital_response,
+                    "hospital_selection": (
+                        "nearest_active_demo_hospital"
+                        if hospital
+                        else "unavailable_coordinates_or_hospitals"
+                    ),
                     "dispatch_triggered": False,
                     "real_world_action": False,
                 }
@@ -360,7 +555,6 @@ def update_driver_gps_location(
         with get_connection() as connection:
             with connection.cursor(cursor_factory=RealDictCursor) as cursor:
 
-                # Find and lock the active assignment belonging to this driver.
                 cursor.execute("""
                     SELECT
                         da.id AS assignment_id,
@@ -405,7 +599,6 @@ def update_driver_gps_location(
 
                 ambulance_id = assignment["ambulance_id"]
 
-                # Save the location history.
                 cursor.execute("""
                     INSERT INTO ambulance_locations (
                         ambulance_id,
@@ -427,8 +620,6 @@ def update_driver_gps_location(
 
                 location = dict(cursor.fetchone())
 
-                # Update the latest stored coordinates used by the
-                # existing ambulance dashboard/map.
                 cursor.execute("""
                     UPDATE ambulances
                     SET
