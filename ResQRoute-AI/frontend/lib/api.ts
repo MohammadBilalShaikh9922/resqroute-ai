@@ -283,22 +283,40 @@ export type DriverAcceptResponse = {
   real_world_action: false;
 };
 
+
 export type DriverAssignment = {
   assignment_id: string;
+  driver_id?: string;
   request_id: string;
   ambulance_id: string;
+
   assignment_status: string;
   assigned_at: string;
+
   caller_name: string;
   pickup_address: string;
+  pickup_latitude: number | null;
+  pickup_longitude: number | null;
+
   emergency_type: string;
   priority: string;
   request_status: string;
+
   vehicle_code: string;
   operator_name: string;
   vehicle_type: string;
   ambulance_status: AmbulanceStatus;
+
+  hospital_id: string | null;
+  hospital_name: string | null;
+  hospital_address: string | null;
+  hospital_latitude: number | null;
+  hospital_longitude: number | null;
+  hospital_specialties: string[] | null;
+
+  navigation_stage: "pickup" | "hospital";
 };
+
 
 export type DriverAssignmentsResponse = {
   mode: "simulation" | string;
