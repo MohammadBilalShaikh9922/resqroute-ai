@@ -549,6 +549,7 @@ def root():
 
 
 @app.get("/health")
+@app.head("/health")
 def health():
     try:
         row = fetch_one("SELECT NOW() AS database_time")
