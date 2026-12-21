@@ -1259,6 +1259,65 @@ export default function DriverDashboard() {
                       </strong>
                     </div>
 
+                    {phoneMovementWarning?.assignmentId ===
+                      assignment.assignment_id &&
+                      isWithVehicle && (
+                        <div style={styles.phoneMovementWarning}>
+                          <AlertTriangle size={19} />
+                    
+                          <div style={{ flex: 1 }}>
+                            <strong>Phone movement detected</strong>
+                    
+                            <p>
+                              Your phone has moved approximately{" "}
+                              <strong>{phoneMovementWarning.distance} metres</strong>{" "}
+                              from its starting GPS position. This exceeds the
+                              30-metre threshold.
+                            </p>
+                    
+                            <p>
+                              Please confirm whether you are still with the
+                              ambulance.
+                            </p>
+                    
+                            <div style={styles.presenceButtons}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleVehiclePresenceChange(
+                                    assignment,
+                                    "away_from_vehicle"
+                                  )
+                                }
+                                disabled={presenceUpdating}
+                                style={styles.awayVehicleButton}
+                              >
+                                <UserRound size={15} />
+                                I'm Away From Vehicle
+                              </button>
+                    
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (gpsPosition) {
+                                    gpsReferencePosition.current = {
+                                      assignmentId: assignment.assignment_id,
+                                      position: gpsPosition,
+                                    };
+                                  }
+                    
+                                  setPhoneMovementWarning(null);
+                                }}
+                                style={styles.withVehicleButton}
+                              >
+                                <CheckCircle2 size={15} />
+                                I'm Still With Vehicle
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                     {assignment.vehicle_presence_confirmed_at && (
                       <p style={styles.presenceTimestamp}>
                         Last confirmed:{" "}
@@ -2136,6 +2195,20 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "9px",
     marginTop: "12px",
     fontSize: "10px",
+    lineHeight: 1.5,
+  },
+
+  phoneMovementWarning: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "10px",
+    background: "#fff7ed",
+    border: "1px solid #fdba74",
+    color: "#9a3412",
+    borderRadius: "8px",
+    padding: "12px",
+    marginTop: "12px",
+    fontSize: "12px",
     lineHeight: 1.5,
   },
 
