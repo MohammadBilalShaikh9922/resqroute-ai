@@ -21,6 +21,8 @@ import {
   LocateFixed,
   Radio,
   Square,
+  CarFront,
+  UserRound,
 } from "lucide-react";
 
 import {
@@ -39,7 +41,6 @@ import {
   type DriverEmergencyRequest,
   type DriverAssignment,
   type DriverAssignmentStatus,
-  type DriverVehiclePresenceStatus,
 } from "../lib/api";
 
 const DriverNavigationMap = dynamic(
@@ -65,6 +66,11 @@ type GPSPosition = {
   latitude: number;
   longitude: number;
 };
+
+type VehiclePresenceStatus =
+  | "with_vehicle"
+  | "away_from_vehicle"
+  | "unconfirmed";
 
 const priorityColor: Record<string, string> = {
   critical: "#dc2626",
@@ -117,6 +123,12 @@ function getCoordinate(
   return { latitude, longitude };
 }
 
+function getPresenceLabel(status: VehiclePresenceStatus) {
+  if (status === "with_vehicle") return "WITH VEHICLE";
+  if (status === "away_from_vehicle") return "AWAY FROM VEHICLE";
+  return "UNCONFIRMED";
+}
+
 export default function DriverDashboard() {
   const [driver, setDriver] = useState<CurrentDriver | null>(null);
   const [username, setUsername] = useState("");
@@ -128,6 +140,9 @@ export default function DriverDashboard() {
   const [requests, setRequests] = useState<DriverEmergencyRequest[]>([]);
   const [ambulances, setAmbulances] = useState<DriverAvailableAmbulance[]>([]);
   const [assignments, setAssignments] = useState<DriverAssignment[]>([]);
+  const [presenceUpdatingId, setPresenceUpdatingId] = useState<string | null>(
+    null
+  );
 
   const [selectedAmbulances, setSelectedAmbulances] = useState<
     Record<string, string>
@@ -154,6 +169,8 @@ export default function DriverDashboard() {
   const gpsWatchId = useRef<number | null>(null);
   const gpsSending = useRef(false);
   const gpsLastSentAt = useRef(0);
+  const gpsAllowed = useRef(false);
+  const gpsAssignmentId = useRef<string | null>(null);
 
   const stopGPSTracking = useCallback(() => {
     if (
@@ -172,60 +189,166 @@ export default function DriverDashboard() {
     setGpsStarting(false);
   }, []);
 
-  const loadDashboard = useCallback(async (showLoader = true) => {
-    if (showLoader) {
-      setLoading(true);
-    } else {
-      setRefreshing(true);
-    }
+  const loadDashboard = useCallback(
+    async (showLoader = true) => {
+      if (showLoader) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
+      }
 
-    setError("");
+      setError("");
 
-    try {
-      const [requestResult, assignmentResult] = await Promise.all([
-        getDriverRequests(),
-        getDriverAssignments(),
-      ]);
+      try {
+        const [requestResult, assignmentResult] = await Promise.all([
+          getDriverRequests(),
+          getDriverAssignments(),
+        ]);
 
-      setRequests(requestResult.requests);
-      setAmbulances(requestResult.available_ambulances);
-      setAssignments(assignmentResult.assignments);
+        const currentAssignments = assignmentResult.assignments;
 
-      setSelectedAmbulances((previous) => {
-        const next: Record<string, string> = {};
+        setRequests(requestResult.requests);
+        setAmbulances(requestResult.available_ambulances);
+        setAssignments(currentAssignments);
 
-        requestResult.requests.forEach((request) => {
-          const previousSelection = previous[request.id];
+        setSelectedAmbulances((previous) => {
+          const next: Record<string, string> = {};
 
-          const stillAvailable =
-            requestResult.available_ambulances.some(
-              (ambulance) => ambulance.id === previousSelection
-            );
+          requestResult.requests.forEach((request) => {
+            const previousSelection = previous[request.id];
 
-          if (stillAvailable && previousSelection) {
-            next[request.id] = previousSelection;
-          } else if (requestResult.available_ambulances.length > 0) {
-            next[request.id] = requestResult.available_ambulances[0].id;
-          }
+            const stillAvailable =
+              requestResult.available_ambulances.some(
+                (ambulance) => ambulance.id === previousSelection
+              );
+
+            if (stillAvailable && previousSelection) {
+              next[request.id] = previousSelection;
+            } else if (requestResult.available_ambulances.length > 0) {
+              next[request.id] = requestResult.available_ambulances[0].id;
+            }
+          });
+
+          return next;
         });
 
-        return next;
-      });
+        const activeAssignment = currentAssignments.find(
+          (assignment) =>
+            assignment.assignment_status !== "completed" &&
+            assignment.assignment_status !== "cancelled"
+        );
 
-      if (assignmentResult.assignments.length === 0) {
+        if (
+          !activeAssignment ||
+          activeAssignment.vehicle_presence_status !== "with_vehicle"
+        ) {
+          gpsAllowed.current = false;
+          gpsAssignmentId.current = null;
+          stopGPSTracking();
+          setGpsPosition(null);
+          setGpsLastUpdated("");
+        } else {
+          gpsAllowed.current = true;
+          gpsAssignmentId.current = activeAssignment.assignment_id;
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load the driver dashboard."
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [stopGPSTracking]
+  );
+
+  const handleVehiclePresenceChange = async (
+    assignment: DriverAssignment,
+    presenceStatus: "with_vehicle" | "away_from_vehicle"
+  ) => {
+    const assignmentId = assignment.assignment_id;
+
+    if (presenceUpdatingId === assignmentId) return;
+
+    if (presenceStatus === "away_from_vehicle") {
+      // Block new GPS callbacks before making the API request.
+      gpsAllowed.current = false;
+      gpsAssignmentId.current = null;
+
+      stopGPSTracking();
+
+      setGpsPosition(null);
+      setGpsLastUpdated("");
+      setGpsError("");
+    }
+
+    setPresenceUpdatingId(assignmentId);
+    setError("");
+    setSuccess(null);
+    setStatusSuccess("");
+
+    try {
+      const response = await updateDriverVehiclePresence(
+        assignmentId,
+        presenceStatus
+      );
+
+      setAssignments((current) =>
+        current.map((item) =>
+          item.assignment_id === assignmentId
+            ? {
+                ...item,
+                vehicle_presence_status: response.presence_status,
+                vehicle_presence_confirmed_at: response.last_confirmed_at,
+                vehicle_presence_updated_at: response.updated_at,
+              }
+            : item
+        )
+      );
+
+      if (response.presence_status === "with_vehicle") {
+        gpsAllowed.current = true;
+        gpsAssignmentId.current = assignmentId;
+
+        setGpsError("");
+        setStatusSuccess(
+          "Vehicle presence confirmed. You can now start GPS tracking."
+        );
+      } else {
+        gpsAllowed.current = false;
+        gpsAssignmentId.current = null;
+
         stopGPSTracking();
+        setGpsPosition(null);
+        setGpsLastUpdated("");
+
+        setStatusSuccess(
+          "Marked as away from vehicle. GPS tracking has been stopped."
+        );
       }
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Could not load the driver dashboard."
+          : "Unable to update vehicle presence."
       );
+
+      // Do not automatically resume GPS after a failed away update.
+      if (presenceStatus === "away_from_vehicle") {
+        gpsAllowed.current = false;
+        gpsAssignmentId.current = null;
+        stopGPSTracking();
+        setGpsPosition(null);
+      }
+
+      await loadDashboard(false);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      setPresenceUpdatingId(null);
     }
-  }, [stopGPSTracking]);
+  };
 
   useEffect(() => {
     return () => {
@@ -315,6 +438,9 @@ export default function DriverDashboard() {
   };
 
   const handleLogout = async () => {
+    gpsAllowed.current = false;
+    gpsAssignmentId.current = null;
+
     stopGPSTracking();
 
     setLogoutLoading(true);
@@ -346,12 +472,26 @@ export default function DriverDashboard() {
       return;
     }
 
-    if (assignments.length === 0) {
-      setGpsError(
-        "Accept a demonstration request before starting GPS tracking."
-      );
+    const activeAssignment = assignments.find(
+      (assignment) =>
+        assignment.assignment_status !== "completed" &&
+        assignment.assignment_status !== "cancelled"
+    );
+
+    if (!activeAssignment) {
+      setGpsError("No active assignment is available.");
       return;
     }
+
+    if (activeAssignment.vehicle_presence_status !== "with_vehicle") {
+      gpsAllowed.current = false;
+      gpsAssignmentId.current = null;
+      setGpsError("Confirm With Vehicle before starting GPS tracking.");
+      return;
+    }
+
+    gpsAllowed.current = true;
+    gpsAssignmentId.current = activeAssignment.assignment_id;
 
     if (
       typeof window === "undefined" ||
@@ -378,6 +518,14 @@ export default function DriverDashboard() {
     try {
       const watchId = navigator.geolocation.watchPosition(
         async (position) => {
+          // Ignore callbacks from an old or disabled tracking session.
+          if (
+            !gpsAllowed.current ||
+            gpsAssignmentId.current !== activeAssignment.assignment_id
+          ) {
+            return;
+          }
+
           const latitude = position.coords.latitude;
           const longitude = position.coords.longitude;
 
@@ -396,26 +544,54 @@ export default function DriverDashboard() {
           gpsLastSentAt.current = now;
 
           try {
+            // Check again immediately before sending.
+            if (
+              !gpsAllowed.current ||
+              gpsAssignmentId.current !== activeAssignment.assignment_id
+            ) {
+              return;
+            }
+
             await updateDriverGPSLocation({
               latitude,
               longitude,
             });
+
+            // Do not update the UI from a stale request.
+            if (
+              !gpsAllowed.current ||
+              gpsAssignmentId.current !== activeAssignment.assignment_id
+            ) {
+              return;
+            }
 
             setGpsLastUpdated(
               new Date().toLocaleTimeString("en-IN")
             );
             setGpsError("");
           } catch (err) {
-            setGpsError(
-              err instanceof Error
-                ? err.message
-                : "Could not send the GPS update to the server."
-            );
+            if (
+              gpsAllowed.current &&
+              gpsAssignmentId.current === activeAssignment.assignment_id
+            ) {
+              setGpsError(
+                err instanceof Error
+                  ? err.message
+                  : "Could not send the GPS update to the server."
+              );
+            }
           } finally {
             gpsSending.current = false;
           }
         },
         (positionError) => {
+          if (
+            !gpsAllowed.current ||
+            gpsAssignmentId.current !== activeAssignment.assignment_id
+          ) {
+            return;
+          }
+
           let message = "Unable to retrieve your device location.";
 
           if (positionError.code === positionError.PERMISSION_DENIED) {
@@ -432,6 +608,8 @@ export default function DriverDashboard() {
           }
 
           setGpsError(message);
+          gpsAllowed.current = false;
+          gpsAssignmentId.current = null;
           stopGPSTracking();
         },
         {
@@ -445,6 +623,8 @@ export default function DriverDashboard() {
       setGpsTracking(true);
       setGpsStarting(false);
     } catch {
+      gpsAllowed.current = false;
+      gpsAssignmentId.current = null;
       setGpsStarting(false);
       setGpsTracking(false);
       setGpsError("Could not start browser location tracking.");
@@ -516,6 +696,14 @@ export default function DriverDashboard() {
         assignment.assignment_id,
         transition.status
       );
+
+      if (transition.status === "completed") {
+        gpsAllowed.current = false;
+        gpsAssignmentId.current = null;
+        stopGPSTracking();
+        setGpsPosition(null);
+        setGpsLastUpdated("");
+      }
 
       setStatusSuccess(result.message);
 
@@ -721,7 +909,8 @@ export default function DriverDashboard() {
             disabled={
               refreshing ||
               loading ||
-              updatingAssignmentId !== null
+              updatingAssignmentId !== null ||
+              presenceUpdatingId !== null
             }
             style={styles.refreshButton}
           >
@@ -794,7 +983,7 @@ export default function DriverDashboard() {
         <div role="status" style={styles.success}>
           <CheckCircle2 size={19} />
           <div>
-            <strong>Assignment status updated</strong>
+            <strong>Assignment updated</strong>
             <p>{statusSuccess}</p>
             <small>
               Simulation only — no real-world action performed.
@@ -877,6 +1066,15 @@ export default function DriverDashboard() {
               const updating =
                 updatingAssignmentId === assignment.assignment_id;
 
+              const presenceUpdating =
+                presenceUpdatingId === assignment.assignment_id;
+
+              const presenceStatus: VehiclePresenceStatus =
+                assignment.vehicle_presence_status || "unconfirmed";
+
+              const isWithVehicle = presenceStatus === "with_vehicle";
+              const isAway = presenceStatus === "away_from_vehicle";
+
               const pickup = getCoordinate(
                 assignment.pickup_latitude,
                 assignment.pickup_longitude
@@ -892,6 +1090,10 @@ export default function DriverDashboard() {
                 assignment.navigation_stage === "hospital"
                   ? "hospital"
                   : "pickup";
+
+              const visibleGPSPosition = isWithVehicle
+                ? gpsPosition
+                : null;
 
               return (
                 <article
@@ -944,6 +1146,110 @@ export default function DriverDashboard() {
                     </div>
                   </div>
 
+                  {/* VEHICLE PRESENCE CONFIRMATION */}
+                  <div style={styles.presencePanel}>
+                    <div style={styles.presenceHeading}>
+                      <CarFront size={18} />
+                      Vehicle Presence Check
+                    </div>
+
+                    <p style={styles.presenceDescription}>
+                      Confirm whether you are currently with your assigned
+                      ambulance. GPS updates are enabled only after you
+                      confirm With Vehicle.
+                    </p>
+
+                    <div style={styles.presenceStatusRow}>
+                      <span
+                        style={{
+                          ...styles.presenceIndicator,
+                          background: isWithVehicle
+                            ? "#16a34a"
+                            : isAway
+                              ? "#dc2626"
+                              : "#d97706",
+                        }}
+                      />
+
+                      <strong
+                        style={{
+                          color: isWithVehicle
+                            ? "#166534"
+                            : isAway
+                              ? "#b91c1c"
+                              : "#92400e",
+                        }}
+                      >
+                        {getPresenceLabel(presenceStatus)}
+                      </strong>
+                    </div>
+
+                    {assignment.vehicle_presence_confirmed_at && (
+                      <p style={styles.presenceTimestamp}>
+                        Last confirmed:{" "}
+                        {formatDate(
+                          assignment.vehicle_presence_confirmed_at
+                        )}
+                      </p>
+                    )}
+
+                    <div style={styles.presenceButtons}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleVehiclePresenceChange(
+                            assignment,
+                            "with_vehicle"
+                          )
+                        }
+                        disabled={presenceUpdating || isWithVehicle}
+                        style={{
+                          ...styles.withVehicleButton,
+                          opacity:
+                            presenceUpdating || isWithVehicle ? 0.55 : 1,
+                        }}
+                      >
+                        {presenceUpdating ? (
+                          <RefreshCw size={15} />
+                        ) : (
+                          <CheckCircle2 size={15} />
+                        )}
+                        With Vehicle
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleVehiclePresenceChange(
+                            assignment,
+                            "away_from_vehicle"
+                          )
+                        }
+                        disabled={presenceUpdating || isAway}
+                        style={{
+                          ...styles.awayVehicleButton,
+                          opacity:
+                            presenceUpdating || isAway ? 0.55 : 1,
+                        }}
+                      >
+                        {presenceUpdating ? (
+                          <RefreshCw size={15} />
+                        ) : (
+                          <UserRound size={15} />
+                        )}
+                        Away From Vehicle
+                      </button>
+                    </div>
+
+                    <div style={styles.presenceDisclaimer}>
+                      <ShieldAlert size={14} />
+                      <span>
+                        This is a driver self-report. It does not physically
+                        verify the driver's distance from the ambulance.
+                      </span>
+                    </div>
+                  </div>
+
                   {/* DEVICE GPS TRACKING */}
                   <div style={styles.gpsPanel}>
                     <div style={styles.gpsHeading}>
@@ -960,28 +1266,37 @@ export default function DriverDashboard() {
                       <span
                         style={{
                           ...styles.gpsIndicator,
-                          background: gpsTracking ? "#16a34a" : "#94a3b8",
+                          background: gpsTracking
+                            ? "#16a34a"
+                            : "#94a3b8",
                         }}
                       />
+
                       <strong>
-                        {gpsTracking
-                          ? "GPS tracking active"
-                          : "GPS tracking stopped"}
+                        {!isWithVehicle
+                          ? isAway
+                            ? "GPS stopped — driver away from vehicle"
+                            : "GPS disabled — presence unconfirmed"
+                          : gpsTracking
+                            ? "GPS tracking active"
+                            : "GPS tracking stopped"}
                       </strong>
                     </div>
 
-                    {gpsPosition && (
+                    {visibleGPSPosition && (
                       <div style={styles.gpsCoordinates}>
                         <span>
-                          Latitude: {gpsPosition.latitude.toFixed(6)}
+                          Latitude:{" "}
+                          {visibleGPSPosition.latitude.toFixed(6)}
                         </span>
                         <span>
-                          Longitude: {gpsPosition.longitude.toFixed(6)}
+                          Longitude:{" "}
+                          {visibleGPSPosition.longitude.toFixed(6)}
                         </span>
                       </div>
                     )}
 
-                    {gpsLastUpdated && (
+                    {isWithVehicle && gpsLastUpdated && (
                       <p style={styles.gpsTimestamp}>
                         Last server update: {gpsLastUpdated}
                       </p>
@@ -994,18 +1309,29 @@ export default function DriverDashboard() {
                       </div>
                     )}
 
+                    {!isWithVehicle && (
+                      <div style={styles.gpsPresenceWarning}>
+                        <ShieldAlert size={15} />
+                        Confirm With Vehicle above to enable GPS updates.
+                      </div>
+                    )}
+
                     {!gpsTracking ? (
                       <button
                         type="button"
                         onClick={startGPSTracking}
                         disabled={
-                          gpsStarting || assignments.length === 0
+                          gpsStarting ||
+                          !isWithVehicle ||
+                          assignments.length === 0
                         }
                         style={{
                           ...styles.gpsStartButton,
                           opacity:
-                            gpsStarting || assignments.length === 0
-                              ? 0.6
+                            gpsStarting ||
+                            !isWithVehicle ||
+                            assignments.length === 0
+                              ? 0.5
                               : 1,
                         }}
                       >
@@ -1024,7 +1350,11 @@ export default function DriverDashboard() {
                     ) : (
                       <button
                         type="button"
-                        onClick={stopGPSTracking}
+                        onClick={() => {
+                          gpsAllowed.current = false;
+                          gpsAssignmentId.current = null;
+                          stopGPSTracking();
+                        }}
                         style={styles.gpsStopButton}
                       >
                         <Square size={15} />
@@ -1033,14 +1363,15 @@ export default function DriverDashboard() {
                     )}
 
                     <p style={styles.gpsDisclaimer}>
-                      Simulation only. Location accuracy depends on your
+                      Simulation only. Device location is not independent
+                      proof of ambulance location. Accuracy depends on your
                       device and browser. Background tracking is not guaranteed.
                     </p>
                   </div>
 
                   {/* TWO-STAGE NAVIGATION MAP */}
                   <DriverNavigationMap
-                    driverPosition={gpsPosition}
+                    driverPosition={visibleGPSPosition}
                     pickup={pickup}
                     hospital={hospital}
                     hospitalName={assignment.hospital_name || null}
@@ -1066,7 +1397,8 @@ export default function DriverDashboard() {
                       disabled={
                         updating ||
                         updatingAssignmentId !== null ||
-                        refreshing
+                        refreshing ||
+                        presenceUpdating
                       }
                       onClick={() =>
                         void handleStatusUpdate(assignment)
@@ -1076,7 +1408,8 @@ export default function DriverDashboard() {
                         opacity:
                           updating ||
                           updatingAssignmentId !== null ||
-                          refreshing
+                          refreshing ||
+                          presenceUpdating
                             ? 0.6
                             : 1,
                       }}
@@ -1641,6 +1974,96 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: "9px",
     overflowWrap: "anywhere",
   },
+
+  // Vehicle presence styles.
+  presencePanel: {
+    background: "#f0fdf4",
+    border: "1px solid #bbf7d0",
+    borderRadius: "9px",
+    padding: "14px",
+    marginTop: "15px",
+    minWidth: 0,
+  },
+  presenceHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    color: "#166534",
+    fontSize: "13px",
+    fontWeight: 800,
+  },
+  presenceDescription: {
+    color: "#64748b",
+    fontSize: "11px",
+    lineHeight: 1.6,
+    margin: "9px 0",
+  },
+  presenceStatusRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    fontSize: "12px",
+    margin: "11px 0",
+  },
+  presenceIndicator: {
+    width: "9px",
+    height: "9px",
+    borderRadius: "50%",
+    flexShrink: 0,
+  },
+  presenceTimestamp: {
+    color: "#64748b",
+    fontSize: "10px",
+    margin: "7px 0",
+  },
+  presenceButtons: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+    gap: "8px",
+    marginTop: "12px",
+  },
+  withVehicleButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "7px",
+    border: "none",
+    borderRadius: "7px",
+    padding: "10px 8px",
+    background: "#15803d",
+    color: "#ffffff",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontSize: "11px",
+  },
+  awayVehicleButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "7px",
+    border: "none",
+    borderRadius: "7px",
+    padding: "10px 8px",
+    background: "#dc2626",
+    color: "#ffffff",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontSize: "11px",
+  },
+  presenceDisclaimer: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "7px",
+    color: "#92400e",
+    background: "#fffbeb",
+    border: "1px solid #fde68a",
+    borderRadius: "7px",
+    padding: "9px",
+    marginTop: "12px",
+    fontSize: "10px",
+    lineHeight: 1.5,
+  },
+
   gpsPanel: {
     background: "#f8fafc",
     border: "1px solid #cbd5e1",
@@ -1702,6 +2125,19 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "11px",
     lineHeight: 1.5,
     marginTop: "10px",
+  },
+  gpsPresenceWarning: {
+    display: "flex",
+    alignItems: "center",
+    gap: "7px",
+    color: "#92400e",
+    background: "#fffbeb",
+    border: "1px solid #fde68a",
+    borderRadius: "7px",
+    padding: "9px",
+    marginTop: "10px",
+    fontSize: "11px",
+    lineHeight: 1.5,
   },
   gpsStartButton: {
     display: "flex",
