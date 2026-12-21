@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import DriverDashboard from "../components/DriverDashboard";
+import InstallAppButton from "../components/InstallAppButton";
 
 import {
   createAmbulance,
@@ -690,7 +691,9 @@ export default function Home() {
               <span />
               API {apiStatus}
             </div>
-
+          
+            <InstallAppButton />
+          
             <button
               type="button"
               className="icon-button"
