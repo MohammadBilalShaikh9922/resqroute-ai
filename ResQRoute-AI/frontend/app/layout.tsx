@@ -1,11 +1,34 @@
-import type { Metadata } from "next";
+
+import type { Metadata, Viewport } from "next";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./map.css";
 
 export const metadata: Metadata = {
   title: "ResQRoute AI | Emergency Coordination",
-  description: "A prototype for smart ambulance coordination in Pune.",
+  description:
+    "A prototype for smart ambulance coordination in Pune.",
+
+  applicationName: "ResQRoute AI",
+
+  manifest: "/manifest.webmanifest",
+
+  appleWebApp: {
+    capable: true,
+    title: "ResQRoute AI",
+    statusBarStyle: "default",
+  },
+
+  formatDetection: {
+    telephone: false,
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  themeColor: "#07130e",
 };
 
 export default function RootLayout({
