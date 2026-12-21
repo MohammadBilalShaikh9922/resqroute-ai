@@ -43,6 +43,13 @@ class GPSLocationPayload(BaseModel):
     longitude: float = Field(ge=-180, le=180)
 
 
+class VehiclePresencePayload(BaseModel):
+    presence_status: Literal[
+        "with_vehicle",
+        "away_from_vehicle",
+    ]
+
+
 def calculate_distance_km(
     latitude1: float,
     longitude1: float,
@@ -108,7 +115,7 @@ def select_nearest_demo_hospital(
     if not hospitals:
         return None
 
-    nearest_hospital = min(
+    return min(
         hospitals,
         key=lambda hospital: calculate_distance_km(
             float(latitude),
@@ -118,8 +125,10 @@ def select_nearest_demo_hospital(
         ),
     )
 
-    return nearest_hospital
 
+# --------------------------------------------------
+# 1. DRIVER: GET PENDING REQUESTS
+# --------------------------------------------------
 
 @router.get("/requests")
 def get_driver_requests(driver: dict = Depends(get_current_driver)):
@@ -190,11 +199,15 @@ def get_driver_requests(driver: dict = Depends(get_current_driver)):
         )
 
 
+# --------------------------------------------------
+# 2. DRIVER: GET ACTIVE ASSIGNMENTS
+# --------------------------------------------------
+
 @router.get("/assignments")
 def get_driver_assignments(driver: dict = Depends(get_current_driver)):
     """
-    List active simulated assignments with pickup and hospital
-    navigation coordinates.
+    List active simulated assignments with pickup, hospital navigation,
+    and persisted vehicle-presence information.
     """
 
     try:
@@ -222,6 +235,19 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                         a.operator_name,
                         a.vehicle_type,
                         a.status AS ambulance_status,
+                        a.latitude AS ambulance_latitude,
+                        a.longitude AS ambulance_longitude,
+
+                        COALESCE(
+                            vp.presence_status,
+                            'unconfirmed'
+                        ) AS vehicle_presence_status,
+
+                        vp.last_confirmed_at
+                            AS vehicle_presence_confirmed_at,
+
+                        vp.updated_at
+                            AS vehicle_presence_updated_at,
 
                         COALESCE(
                             assigned_hospital.id,
@@ -266,6 +292,11 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
 
                     INNER JOIN ambulances a
                         ON a.id = da.ambulance_id
+
+                    LEFT JOIN public.ambulance_vehicle_presence vp
+                        ON vp.ambulance_id = da.ambulance_id
+                       AND vp.assignment_id = da.id
+                       AND vp.driver_id = da.driver_id
 
                     LEFT JOIN public.hospitals assigned_hospital
                         ON assigned_hospital.id = da.hospital_id
@@ -328,7 +359,8 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                     "message": (
                         "Assignments include pickup and suggested hospital "
                         "coordinates for demonstration navigation. "
-                        "Hospital capacity is not live availability."
+                        "Vehicle presence is driver-reported, not physically "
+                        "verified. Hospital capacity is not live availability."
                     ),
                 }
 
@@ -338,6 +370,10 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
             detail="Could not load demonstration assignments.",
         )
 
+
+# --------------------------------------------------
+# 3. DRIVER: ACCEPT REQUEST
+# --------------------------------------------------
 
 @router.post("/requests/{request_id}/accept", status_code=201)
 def accept_demo_request(
@@ -380,9 +416,7 @@ def accept_demo_request(
                     LIMIT 1
                 """, (driver["id"],))
 
-                existing_assignment = cursor.fetchone()
-
-                if existing_assignment:
+                if cursor.fetchone():
                     raise HTTPException(
                         status_code=409,
                         detail=(
@@ -485,6 +519,37 @@ def accept_demo_request(
 
                 assignment = dict(cursor.fetchone())
 
+                # Every new assignment starts unconfirmed.
+                cursor.execute("""
+                    INSERT INTO public.ambulance_vehicle_presence (
+                        ambulance_id,
+                        driver_id,
+                        assignment_id,
+                        presence_status,
+                        last_confirmed_at,
+                        updated_at
+                    )
+                    VALUES (
+                        %s,
+                        %s,
+                        %s,
+                        'unconfirmed',
+                        NULL,
+                        NOW()
+                    )
+                    ON CONFLICT (ambulance_id)
+                    DO UPDATE SET
+                        driver_id = EXCLUDED.driver_id,
+                        assignment_id = EXCLUDED.assignment_id,
+                        presence_status = 'unconfirmed',
+                        last_confirmed_at = NULL,
+                        updated_at = NOW()
+                """, (
+                    str(payload.ambulance_id),
+                    driver["id"],
+                    assignment["id"],
+                ))
+
                 cursor.execute("""
                     UPDATE emergency_requests
                     SET status = 'assigned',
@@ -520,7 +585,11 @@ def accept_demo_request(
                 return {
                     "success": True,
                     "mode": "simulation",
-                    "message": "Demonstration request accepted successfully.",
+                    "message": (
+                        "Demonstration request accepted. "
+                        "Please confirm vehicle presence before sharing "
+                        "GPS as an ambulance location."
+                    ),
                     "assignment": assignment,
                     "request": {
                         **updated_request,
@@ -529,6 +598,7 @@ def accept_demo_request(
                     },
                     "ambulance": updated_ambulance,
                     "hospital": hospital_response,
+                    "vehicle_presence_status": "unconfirmed",
                     "hospital_selection": (
                         "nearest_active_demo_hospital"
                         if hospital
@@ -551,14 +621,133 @@ def accept_demo_request(
         )
 
 
+# --------------------------------------------------
+# 4. DRIVER: REPORT VEHICLE PRESENCE
+# --------------------------------------------------
+
+@router.patch("/assignments/{assignment_id}/vehicle-presence")
+def update_vehicle_presence(
+    assignment_id: UUID,
+    payload: VehiclePresencePayload,
+    driver: dict = Depends(get_current_driver),
+):
+    """
+    Save the driver's self-reported relationship with the assigned vehicle.
+
+    This is not physical verification of the driver's location.
+    """
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+
+                cursor.execute("""
+                    SELECT
+                        da.id,
+                        da.ambulance_id,
+                        da.status AS assignment_status,
+                        a.vehicle_code
+                    FROM dispatch_assignments da
+                    INNER JOIN ambulances a
+                        ON a.id = da.ambulance_id
+                    INNER JOIN emergency_requests er
+                        ON er.id = da.emergency_request_id
+                    WHERE da.id = %s
+                      AND da.driver_id = %s
+                      AND da.status IN (
+                          'assigned',
+                          'en_route',
+                          'arrived',
+                          'transporting'
+                      )
+                      AND a.is_demo = TRUE
+                      AND er.is_demo = TRUE
+                    FOR UPDATE OF da, a
+                """, (
+                    str(assignment_id),
+                    driver["id"],
+                ))
+
+                assignment = cursor.fetchone()
+
+                if not assignment:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=(
+                            "Active demonstration assignment not found "
+                            "for this driver."
+                        ),
+                    )
+
+                cursor.execute("""
+                    INSERT INTO public.ambulance_vehicle_presence (
+                        ambulance_id,
+                        driver_id,
+                        assignment_id,
+                        presence_status,
+                        last_confirmed_at,
+                        updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, NOW(), NOW())
+                    ON CONFLICT (ambulance_id)
+                    DO UPDATE SET
+                        driver_id = EXCLUDED.driver_id,
+                        assignment_id = EXCLUDED.assignment_id,
+                        presence_status = EXCLUDED.presence_status,
+                        last_confirmed_at = NOW(),
+                        updated_at = NOW()
+                    RETURNING
+                        ambulance_id::text AS ambulance_id,
+                        driver_id::text AS driver_id,
+                        assignment_id::text AS assignment_id,
+                        presence_status,
+                        last_confirmed_at,
+                        updated_at
+                """, (
+                    str(assignment["ambulance_id"]),
+                    driver["id"],
+                    str(assignment_id),
+                    payload.presence_status,
+                ))
+
+                presence = dict(cursor.fetchone())
+
+                return {
+                    "success": True,
+                    "mode": "simulation",
+                    "message": (
+                        "Vehicle presence updated. This is a "
+                        "driver-reported status, not physical verification."
+                    ),
+                    "vehicle_presence": presence,
+                    "gps_location_updates_allowed": (
+                        payload.presence_status == "with_vehicle"
+                    ),
+                    "dispatch_triggered": False,
+                }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not update vehicle-presence status.",
+        )
+
+
+# --------------------------------------------------
+# 5. DRIVER: SUBMIT GPS LOCATION
+# --------------------------------------------------
+
 @router.post("/gps/location")
 def update_driver_gps_location(
     payload: GPSLocationPayload,
     driver: dict = Depends(get_current_driver),
 ):
     """
-    Save GPS updates for the ambulance assigned to the authenticated
-    driver. Only active demo assignments can submit GPS updates.
+    Save a driver-reported GPS position as an ambulance location only
+    while the driver has explicitly confirmed being with the vehicle.
     """
 
     try:
@@ -571,8 +760,7 @@ def update_driver_gps_location(
                         da.ambulance_id,
                         da.status AS assignment_status,
                         a.vehicle_code,
-                        a.is_demo AS ambulance_is_demo,
-                        er.is_demo AS request_is_demo
+                        vp.presence_status
 
                     FROM dispatch_assignments da
 
@@ -581,6 +769,11 @@ def update_driver_gps_location(
 
                     INNER JOIN emergency_requests er
                         ON er.id = da.emergency_request_id
+
+                    LEFT JOIN public.ambulance_vehicle_presence vp
+                        ON vp.ambulance_id = da.ambulance_id
+                       AND vp.assignment_id = da.id
+                       AND vp.driver_id = da.driver_id
 
                     WHERE da.driver_id = %s
                       AND da.status IN (
@@ -605,6 +798,16 @@ def update_driver_gps_location(
                         detail=(
                             "GPS sharing requires an active simulated "
                             "assignment belonging to this driver."
+                        ),
+                    )
+
+                if assignment["presence_status"] != "with_vehicle":
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Ambulance GPS updates are disabled because "
+                            "vehicle presence has not been confirmed. "
+                            "Report With Vehicle before sharing GPS."
                         ),
                     )
 
@@ -656,8 +859,13 @@ def update_driver_gps_location(
                 return {
                     "success": True,
                     "mode": "simulation",
-                    "message": "Driver GPS location received successfully.",
+                    "message": (
+                        "Driver-reported GPS location saved while "
+                        "vehicle presence was marked With Vehicle."
+                    ),
                     "assignment_id": str(assignment["assignment_id"]),
+                    "vehicle_presence_status": "with_vehicle",
+                    "location_source": "driver_phone_gps_self_reported",
                     "ambulance": updated_ambulance,
                     "location": location,
                     "real_world_dispatch": False,
@@ -672,6 +880,10 @@ def update_driver_gps_location(
             detail="Could not save the driver GPS location.",
         )
 
+
+# --------------------------------------------------
+# 6. DRIVER: UPDATE ASSIGNMENT STATUS
+# --------------------------------------------------
 
 @router.patch("/assignments/{assignment_id}/status")
 def update_assignment_status(
@@ -828,6 +1040,23 @@ def update_assignment_status(
                         WHERE id = %s
                           AND is_demo = TRUE
                     """, (str(assignment["ambulance_id"]),))
+
+                    # A completed assignment no longer has an active
+                    # driver-to-vehicle presence confirmation.
+                    cursor.execute("""
+                        UPDATE public.ambulance_vehicle_presence
+                        SET
+                            presence_status = 'unconfirmed',
+                            last_confirmed_at = NULL,
+                            updated_at = NOW()
+                        WHERE ambulance_id = %s
+                          AND assignment_id = %s
+                          AND driver_id = %s
+                    """, (
+                        str(assignment["ambulance_id"]),
+                        str(assignment_id),
+                        driver["id"],
+                    ))
 
                 return {
                     "success": True,
