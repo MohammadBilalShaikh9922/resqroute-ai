@@ -354,6 +354,10 @@ export type DriverAssignment = {
   vehicle_type: string;
   ambulance_status: AmbulanceStatus;
 
+  // Last recorded ambulance coordinates (driver-phone GPS in this prototype).
+  ambulance_latitude: number | null;
+  ambulance_longitude: number | null;
+
   hospital_id: string | null;
   hospital_name: string | null;
   hospital_address: string | null;
