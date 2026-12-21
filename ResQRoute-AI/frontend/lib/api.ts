@@ -1051,3 +1051,97 @@ export const getAdminGPSLocations = async (
 
   return result as AdminGPSLocationsResponse;
 };
+
+
+// --------------------------------------------------
+// 24. ADMIN AMBULANCE QR MANAGEMENT API
+// --------------------------------------------------
+
+export type AdminAmbulanceQRResponse = {
+  success: boolean;
+  message: string;
+  ambulance?: {
+    ambulance_id?: string;
+    vehicle_code?: string;
+    qr_token?: string;
+    qr_payload?: string;
+    [key: string]: unknown;
+  };
+  qr_token?: string;
+  qr_payload?: string;
+};
+
+export type AdminAmbulanceQRRevokeResponse = {
+  success: boolean;
+  message: string;
+  ambulance?: {
+    ambulance_id?: string;
+    vehicle_code?: string;
+    [key: string]: unknown;
+  };
+};
+
+// Generate or regenerate an ambulance QR token.
+export const adminGenerateAmbulanceQR = async (
+  adminPassword: string,
+  ambulanceId: string
+): Promise<AdminAmbulanceQRResponse> => {
+  const response = await fetch(
+    `/api/admin/ambulances/${encodeURIComponent(ambulanceId)}/qr`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      body: JSON.stringify({
+        adminPassword,
+      }),
+    }
+  );
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result?.detail ||
+      result?.message ||
+      "Could not generate the ambulance QR code."
+    );
+  }
+
+  return result as AdminAmbulanceQRResponse;
+};
+
+// Revoke an ambulance QR token.
+export const adminRevokeAmbulanceQR = async (
+  adminPassword: string,
+  ambulanceId: string
+): Promise<AdminAmbulanceQRRevokeResponse> => {
+  const response = await fetch(
+    `/api/admin/ambulances/${encodeURIComponent(ambulanceId)}/qr`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      body: JSON.stringify({
+        adminPassword,
+      }),
+    }
+  );
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result?.detail ||
+      result?.message ||
+      "Could not revoke the ambulance QR code."
+    );
+  }
+
+  return result as AdminAmbulanceQRRevokeResponse;
+};
+
