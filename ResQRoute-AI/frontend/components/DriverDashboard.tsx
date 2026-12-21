@@ -1259,64 +1259,7 @@ export default function DriverDashboard() {
                       </strong>
                     </div>
 
-                    {phoneMovementWarning?.assignmentId ===
-                      assignment.assignment_id &&
-                      isWithVehicle && (
-                        <div style={styles.phoneMovementWarning}>
-                          <AlertTriangle size={19} />
                     
-                          <div style={{ flex: 1 }}>
-                            <strong>Phone movement detected</strong>
-                    
-                            <p>
-                              Your phone has moved approximately{" "}
-                              <strong>{phoneMovementWarning.distance} metres</strong>{" "}
-                              from its starting GPS position. This exceeds the
-                              30-metre threshold.
-                            </p>
-                    
-                            <p>
-                              Please confirm whether you are still with the
-                              ambulance.
-                            </p>
-                    
-                            <div style={styles.presenceButtons}>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleVehiclePresenceChange(
-                                    assignment,
-                                    "away_from_vehicle"
-                                  )
-                                }
-                                disabled={presenceUpdating}
-                                style={styles.awayVehicleButton}
-                              >
-                                <UserRound size={15} />
-                                I'm Away From Vehicle
-                              </button>
-                    
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (gpsPosition) {
-                                    gpsReferencePosition.current = {
-                                      assignmentId: assignment.assignment_id,
-                                      position: gpsPosition,
-                                    };
-                                  }
-                    
-                                  setPhoneMovementWarning(null);
-                                }}
-                                style={styles.withVehicleButton}
-                              >
-                                <CheckCircle2 size={15} />
-                                I'm Still With Vehicle
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
 
                     {assignment.vehicle_presence_confirmed_at && (
                       <p style={styles.presenceTimestamp}>
@@ -1721,6 +1664,265 @@ export default function DriverDashboard() {
           </div>
         )}
       </section>
+
+      {/* PHONE MOVEMENT ALERT POPUP */}
+      {phoneMovementWarning &&
+        assignments.some(
+          (assignment) =>
+            assignment.assignment_id ===
+              phoneMovementWarning.assignmentId &&
+            assignment.vehicle_presence_status === "with_vehicle"
+        ) && (
+          <div
+            style={styles.movementModalOverlay}
+            role="presentation"
+          >
+            <div
+              style={styles.movementModal}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="movement-alert-title"
+              aria-describedby="movement-alert-description"
+            >
+              <div style={styles.movementModalIcon}>
+                <AlertTriangle size={32} />
+              </div>
+      
+              <span style={styles.movementModalBadge}>
+                VEHICLE PRESENCE WARNING
+              </span>
+      
+              <h2
+                id="movement-alert-title"
+                style={styles.movementModalTitle}
+              >
+                Phone Movement Detected!
+              </h2>
+      
+              <p
+                id="movement-alert-description"
+                style={styles.movementModalDescription}
+              >
+                Your phone has moved approximately{" "}
+                <strong>
+                  {phoneMovementWarning.distance} metres
+                </strong>{" "}
+                from its starting GPS position.
+              </p>
+      
+              <div style={styles.movementDistance}>
+                <span>Movement detected</span>
+                <strong>
+                  {phoneMovementWarning.distance} m
+                </strong>
+                <small>Maximum threshold: 30 metres</small>
+              </div>
+      
+              <p style={styles.movementModalQuestion}>
+                Are you still with your assigned ambulance?
+              </p>
+      
+              <div style={styles.movementModalButtons}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const assignment = assignments.find(
+                      (item) =>
+                        item.assignment_id ===
+                        phoneMovementWarning.assignmentId
+                    );
+      
+                    if (assignment) {
+                      void handleVehiclePresenceChange(
+                        assignment,
+                        "away_from_vehicle"
+                      );
+                    }
+                  }}
+                  disabled={
+                    presenceUpdatingId ===
+                    phoneMovementWarning.assignmentId
+                  }
+                  style={styles.movementAwayButton}
+                >
+                  <UserRound size={17} />
+                  I'm Away From Vehicle
+                </button>
+      
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (gpsPosition) {
+                      gpsReferencePosition.current = {
+                        assignmentId:
+                          phoneMovementWarning.assignmentId,
+                        position: gpsPosition,
+                      };
+                    }
+      
+                    setPhoneMovementWarning(null);
+                  }}
+                  style={styles.movementConfirmButton}
+                >
+                  <CheckCircle2 size={17} />
+                  I'm Still With Vehicle
+                </button>
+              </div>
+      
+              <p style={styles.movementModalDisclaimer}>
+                <ShieldAlert size={14} />
+                This warning detects phone movement, not the driver's
+                actual distance from the ambulance.
+              </p>
+            </div>
+          </div>
+        )}
+        // Phone movement alert popup.
+      movementModalOverlay: {
+        position: "fixed",
+        inset: 0,
+        zIndex: 99999,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "20px",
+        background: "rgba(15, 23, 42, 0.78)",
+        backdropFilter: "blur(6px)",
+      },
+    
+      movementModal: {
+        width: "100%",
+        maxWidth: "440px",
+        maxHeight: "90vh",
+        overflowY: "auto",
+        background: "#ffffff",
+        border: "1px solid #fecaca",
+        borderRadius: "18px",
+        padding: "28px",
+        boxShadow: "0 25px 80px rgba(0, 0, 0, 0.3)",
+        textAlign: "center",
+        animation: "movementPopupAppear 0.25s ease-out",
+      },
+    
+      movementModalIcon: {
+        display: "grid",
+        placeItems: "center",
+        width: "65px",
+        height: "65px",
+        borderRadius: "50%",
+        background: "#fee2e2",
+        color: "#dc2626",
+        margin: "0 auto 15px",
+      },
+    
+      movementModalBadge: {
+        display: "inline-block",
+        background: "#fef2f2",
+        color: "#b91c1c",
+        borderRadius: "20px",
+        padding: "6px 11px",
+        fontSize: "10px",
+        fontWeight: 800,
+        letterSpacing: "0.8px",
+      },
+    
+      movementModalTitle: {
+        color: "#991b1b",
+        fontSize: "23px",
+        fontWeight: 800,
+        margin: "16px 0 10px",
+      },
+    
+      movementModalDescription: {
+        color: "#475569",
+        fontSize: "13px",
+        lineHeight: 1.7,
+        margin: "0 0 17px",
+      },
+    
+      movementDistance: {
+        display: "grid",
+        gap: "5px",
+        background: "#fff7ed",
+        border: "1px solid #fed7aa",
+        borderRadius: "12px",
+        padding: "15px",
+        color: "#9a3412",
+      },
+    
+      movementDistanceLabel: {
+        fontSize: "11px",
+      },
+    
+      movementModalQuestion: {
+        color: "#172033",
+        fontSize: "14px",
+        fontWeight: 700,
+        margin: "20px 0 12px",
+      },
+    
+      movementModalButtons: {
+        display: "grid",
+        gap: "10px",
+      },
+    
+      movementAwayButton: {
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        gap: "8px",
+        width: "100%",
+        border: "none",
+        borderRadius: "9px",
+        padding: "13px",
+        background: "#dc2626",
+        color: "#ffffff",
+        fontSize: "13px",
+        fontWeight: 700,
+        cursor: "pointer",
+      },
+    
+      movementConfirmButton: {
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        gap: "8px",
+        width: "100%",
+        border: "none",
+        borderRadius: "9px",
+        padding: "13px",
+        background: "#15803d",
+        color: "#ffffff",
+        fontSize: "13px",
+        fontWeight: 700,
+        cursor: "pointer",
+      },
+    
+      movementModalDisclaimer: {
+        display: "flex",
+        alignItems: "flex-start",
+        gap: "7px",
+        textAlign: "left",
+        color: "#92400e",
+        background: "#fffbeb",
+        border: "1px solid #fde68a",
+        borderRadius: "8px",
+        padding: "10px",
+        marginTop: "16px",
+        fontSize: "10px",
+        lineHeight: 1.5,
+      },
+
+      @keyframes movementPopupAppear {
+        from {
+          opacity: 0;
+          transform: translateY(12px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
 
       <footer style={styles.footer}>
         ResQRoute AI · Driver Dashboard · Demonstration environment
