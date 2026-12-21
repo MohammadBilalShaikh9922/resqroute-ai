@@ -316,6 +316,21 @@ export type DriverAcceptResponse = {
   real_world_action: false;
 };
 
+export type DriverVehiclePresenceStatus =
+  | "with_vehicle"
+  | "away_from_vehicle"
+  | "unconfirmed";
+
+export type DriverVehiclePresenceResponse = {
+  success: boolean;
+  message: string;
+  ambulance_id: string;
+  assignment_id: string;
+  presence_status: DriverVehiclePresenceStatus;
+  last_confirmed_at: string | null;
+  updated_at: string;
+};
+
 export type DriverAssignment = {
   assignment_id: string;
   driver_id?: string;
@@ -345,6 +360,10 @@ export type DriverAssignment = {
   hospital_latitude: number | null;
   hospital_longitude: number | null;
   hospital_specialties: string[] | null;
+  
+  vehicle_presence_status: DriverVehiclePresenceStatus;
+  vehicle_presence_confirmed_at: string | null;
+  vehicle_presence_updated_at: string | null;
 
   navigation_stage: DriverNavigationStage;
 };
@@ -794,6 +813,25 @@ export const updateDriverAssignmentStatus = (
     {
       method: "PATCH",
       body: JSON.stringify({ status }),
+    },
+    true
+  );
+
+// --------------------------------------------------
+// DRIVER VEHICLE PRESENCE API
+// --------------------------------------------------
+
+export const updateDriverVehiclePresence = (
+  assignmentId: string,
+  presence_status: "with_vehicle" | "away_from_vehicle"
+) =>
+  request<DriverVehiclePresenceResponse>(
+    `/api/v1/driver/assignments/${encodeURIComponent(
+      assignmentId
+    )}/vehicle-presence`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ presence_status }),
     },
     true
   );
