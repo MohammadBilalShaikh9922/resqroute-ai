@@ -1,7 +1,10 @@
+
 import type { Metadata, Viewport } from "next";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./map.css";
+
+import PWARegister from "./PWARegister";
 
 export const metadata: Metadata = {
   title: "ResQRoute AI | Emergency Coordination",
@@ -59,7 +62,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <PWARegister />
+        {children}
+      </body>
     </html>
   );
 }
