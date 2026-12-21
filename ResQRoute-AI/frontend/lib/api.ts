@@ -329,6 +329,30 @@ export type DriverVehiclePresenceResponse = {
   presence_status: DriverVehiclePresenceStatus;
   last_confirmed_at: string | null;
   updated_at: string;
+  qr_checked_at?: string | null;
+};
+
+// --------------------------------------------------
+// 6A. AMBULANCE QR CHECK-IN TYPES
+// --------------------------------------------------
+
+export type DriverQRCheckInPayload = {
+  qr_token: string;
+};
+
+export type DriverQRCheckInResponse = {
+  success: boolean;
+  mode: "simulation" | string;
+  qr_check_in_success: boolean;
+  message: string;
+  ambulance_id: string;
+  assignment_id: string;
+  vehicle_code: string;
+  presence_status: DriverVehiclePresenceStatus;
+  qr_checked_at: string;
+  updated_at: string;
+  dispatch_triggered: false;
+  real_world_action: false;
 };
 
 export type DriverAssignment = {
@@ -364,10 +388,11 @@ export type DriverAssignment = {
   hospital_latitude: number | null;
   hospital_longitude: number | null;
   hospital_specialties: string[] | null;
-  
+
   vehicle_presence_status: DriverVehiclePresenceStatus;
   vehicle_presence_confirmed_at: string | null;
   vehicle_presence_updated_at: string | null;
+  vehicle_presence_qr_checked_at: string | null;
 
   navigation_stage: DriverNavigationStage;
 };
@@ -822,7 +847,7 @@ export const updateDriverAssignmentStatus = (
   );
 
 // --------------------------------------------------
-// DRIVER VEHICLE PRESENCE API
+// 20. DRIVER VEHICLE PRESENCE API
 // --------------------------------------------------
 
 export const updateDriverVehiclePresence = (
@@ -841,7 +866,28 @@ export const updateDriverVehiclePresence = (
   );
 
 // --------------------------------------------------
-// 20. DRIVER LIVE GPS API
+// 20A. DRIVER AMBULANCE QR CHECK-IN API
+// --------------------------------------------------
+
+export const checkInWithAmbulanceQR = (
+  assignmentId: string,
+  qrToken: string
+) =>
+  request<DriverQRCheckInResponse>(
+    `/api/v1/driver/assignments/${encodeURIComponent(
+      assignmentId
+    )}/qr-check-in`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        qr_token: qrToken.trim(),
+      }),
+    },
+    true
+  );
+
+// --------------------------------------------------
+// 21. DRIVER LIVE GPS API
 // --------------------------------------------------
 
 export type DriverGPSLocationPayload = {
@@ -883,7 +929,7 @@ export const updateDriverGPSLocation = (
   );
 
 // --------------------------------------------------
-// 21. ADMIN DRIVER MANAGEMENT API
+// 22. ADMIN DRIVER MANAGEMENT API
 // --------------------------------------------------
 
 export const getAdminDrivers = async (
@@ -965,7 +1011,7 @@ export const adminDisableDriver = async (
 };
 
 // --------------------------------------------------
-// 22. ADMIN LIVE GPS LOCATIONS API
+// 23. ADMIN LIVE GPS LOCATIONS API
 // --------------------------------------------------
 
 export type AdminGPSLocation = {
