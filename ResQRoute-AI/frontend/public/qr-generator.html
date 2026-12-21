@@ -1,0 +1,234 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ResQRoute AI | Ambulance QR Generator</title>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: #080d12;
+      color: #f1f5f9;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+      padding: 32px;
+      background: #111b25;
+      border: 1px solid #263746;
+      border-radius: 18px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 25px;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      font-size: 13px;
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+
+    label {
+      display: block;
+      text-align: left;
+      margin-bottom: 9px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      background: #080d12;
+      color: white;
+      outline: none;
+      font-size: 13px;
+    }
+
+    button {
+      width: 100%;
+      padding: 13px;
+      margin-top: 14px;
+      border: none;
+      border-radius: 9px;
+      background: #16a34a;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    button:hover {
+      background: #15803d;
+    }
+
+    #qr-container {
+      display: none;
+      margin: 25px auto 15px;
+      padding: 18px;
+      width: fit-content;
+      background: white;
+      border-radius: 12px;
+    }
+
+    #qr-container img,
+    #qr-container canvas {
+      display: block;
+      margin: auto;
+    }
+
+    #status {
+      margin-top: 15px;
+      font-size: 13px;
+      color: #86efac;
+      line-height: 1.5;
+    }
+
+    .warning {
+      margin-top: 24px;
+      padding: 13px;
+      background: #332414;
+      border: 1px solid #854d0e;
+      border-radius: 9px;
+      color: #fde68a;
+      font-size: 11px;
+      line-height: 1.6;
+      text-align: left;
+    }
+
+    .download {
+      display: none;
+      background: #2563eb;
+    }
+
+    .download:hover {
+      background: #1d4ed8;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>🚑 ResQRoute AI</h1>
+
+    <p class="subtitle">
+      Secure Ambulance QR Code Generator<br>
+      Vehicle: PUN-DEMO-01
+    </p>
+
+    <label for="token">Private QR Payload</label>
+
+    <input
+      type="password"
+      id="token"
+      placeholder="Paste your new QR payload here"
+      autocomplete="off"
+      spellcheck="false"
+    >
+
+    <button id="generateButton" onclick="generateQR()">
+      Generate Ambulance QR
+    </button>
+
+    <div id="qr-container"></div>
+
+    <button
+      id="downloadButton"
+      class="download"
+      onclick="downloadQR()"
+    >
+      Download QR Image
+    </button>
+
+    <div id="status"></div>
+
+    <div class="warning">
+      <strong>Security notice:</strong><br>
+      Keep this QR code private and restrict physical access.
+      Do not publish the token or commit it to GitHub.
+      Scanning proves that the QR payload was scanned, not
+      that the driver is physically inside the ambulance.
+    </div>
+  </main>
+
+  <script>
+    let qrCode = null;
+
+    function generateQR() {
+      const token = document.getElementById("token").value.trim();
+      const container = document.getElementById("qr-container");
+      const status = document.getElementById("status");
+      const downloadButton = document.getElementById("downloadButton");
+
+      if (!token) {
+        status.textContent = "Please enter your private QR payload.";
+        return;
+      }
+
+      if (typeof QRCode === "undefined") {
+        status.textContent = "QR library could not load. Check your internet connection.";
+        return;
+      }
+
+      container.innerHTML = "";
+      container.style.display = "block";
+      downloadButton.style.display = "block";
+
+      qrCode = new QRCode(container, {
+        text: token,
+        width: 280,
+        height: 280,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      status.textContent =
+        "QR code generated. Download and store it securely.";
+    }
+
+    function downloadQR() {
+      const container = document.getElementById("qr-container");
+      const canvas = container.querySelector("canvas");
+
+      if (!canvas) {
+        const image = container.querySelector("img");
+
+        if (!image) return;
+
+        const link = document.createElement("a");
+        link.href = image.src;
+        link.download = "PUN-DEMO-01-ambulance-QR.png";
+        link.click();
+        return;
+      }
+
+      const link = document.createElement("a");
+      link.download = "PUN-DEMO-01-ambulance-QR.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    }
+  </script>
+</body>
+</html>
