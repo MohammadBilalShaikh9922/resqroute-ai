@@ -9,8 +9,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
+from psycopg2.extras import RealDictCursor
 
-from .db import execute_returning, fetch_all, fetch_one
+from .db import execute_returning, fetch_all, fetch_one, get_connection
 
 
 router = APIRouter(tags=["Ambulance GPS Tracking"])
@@ -104,8 +105,6 @@ def generate_driver_token(
                 detail="Ambulance not found."
             )
 
-        # Generate a secure token.
-        # The plain token is returned only once.
         plain_token = secrets.token_urlsafe(32)
         token_hash = hash_tracking_token(plain_token)
 
@@ -199,7 +198,7 @@ def revoke_driver_token(
 
 
 # --------------------------------------------------
-# 5. DRIVER: SUBMIT GPS LOCATION
+# 5. DRIVER: SUBMIT GPS LOCATION USING TRACKING TOKEN
 # --------------------------------------------------
 
 @router.post("/api/v1/tracking/location")
@@ -207,56 +206,136 @@ def submit_driver_location(
     payload: GPSLocationUpdate,
     authorization: Optional[str] = Header(default=None)
 ):
+    """
+    Accept token-based GPS only when the ambulance has an active
+    assignment and its driver has reported With Vehicle.
+
+    Presence is self-reported, not physically verified.
+    """
+
     token = extract_driver_token(authorization)
     token_hash = hash_tracking_token(token)
 
     try:
-        credential = fetch_one("""
-            SELECT
-                ambulance_id::text AS ambulance_id
-            FROM public.ambulance_tracking_credentials
-            WHERE token_hash = %s
-              AND revoked_at IS NULL
-        """, (token_hash,))
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
 
-        if not credential:
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid or revoked driver tracking token."
-            )
+                cursor.execute("""
+                    SELECT
+                        c.id AS credential_id,
+                        c.ambulance_id,
+                        a.vehicle_code,
+                        da.id AS assignment_id,
+                        vp.presence_status
 
-        location = execute_returning("""
-            INSERT INTO public.ambulance_locations (
-                ambulance_id,
-                latitude,
-                longitude,
-                recorded_at
-            )
-            VALUES (%s, %s, %s, NOW())
-            RETURNING
-                id::text AS id,
-                ambulance_id::text AS ambulance_id,
-                latitude,
-                longitude,
-                recorded_at
-        """, (
-            credential["ambulance_id"],
-            payload.latitude,
-            payload.longitude,
-        ))
+                    FROM public.ambulance_tracking_credentials c
 
-        execute_returning("""
-            UPDATE public.ambulance_tracking_credentials
-            SET last_used_at = NOW()
-            WHERE token_hash = %s
-              AND revoked_at IS NULL
-            RETURNING id::text AS id
-        """, (token_hash,))
+                    INNER JOIN public.ambulances a
+                        ON a.id = c.ambulance_id
 
-        return {
-            "message": "GPS location received.",
-            "location": location,
-        }
+                    INNER JOIN public.ambulance_vehicle_presence vp
+                        ON vp.ambulance_id = a.id
+
+                    INNER JOIN public.dispatch_assignments da
+                        ON da.id = vp.assignment_id
+                       AND da.ambulance_id = a.id
+                       AND da.driver_id = vp.driver_id
+
+                    INNER JOIN public.emergency_requests er
+                        ON er.id = da.emergency_request_id
+
+                    WHERE c.token_hash = %s
+                      AND c.revoked_at IS NULL
+                      AND a.is_demo = TRUE
+                      AND er.is_demo = TRUE
+                      AND vp.presence_status = 'with_vehicle'
+                      AND da.status IN (
+                          'assigned',
+                          'en_route',
+                          'arrived',
+                          'transporting'
+                      )
+
+                    LIMIT 1
+                    FOR UPDATE OF c, a, vp
+                """, (token_hash,))
+
+                credential = cursor.fetchone()
+
+                if not credential:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "GPS submission is not permitted. The ambulance "
+                            "must have an active demonstration assignment "
+                            "and its driver must confirm With Vehicle."
+                        )
+                    )
+
+                ambulance_id = credential["ambulance_id"]
+
+                cursor.execute("""
+                    INSERT INTO public.ambulance_locations (
+                        ambulance_id,
+                        latitude,
+                        longitude,
+                        recorded_at
+                    )
+                    VALUES (%s, %s, %s, NOW())
+                    RETURNING
+                        id::text AS id,
+                        ambulance_id::text AS ambulance_id,
+                        latitude,
+                        longitude,
+                        recorded_at
+                """, (
+                    ambulance_id,
+                    payload.latitude,
+                    payload.longitude,
+                ))
+
+                location = dict(cursor.fetchone())
+
+                cursor.execute("""
+                    UPDATE public.ambulances
+                    SET
+                        latitude = %s,
+                        longitude = %s,
+                        updated_at = NOW()
+                    WHERE id = %s
+                      AND is_demo = TRUE
+                    RETURNING
+                        id::text AS ambulance_id,
+                        vehicle_code,
+                        latitude,
+                        longitude,
+                        updated_at
+                """, (
+                    payload.latitude,
+                    payload.longitude,
+                    ambulance_id,
+                ))
+
+                ambulance = dict(cursor.fetchone())
+
+                cursor.execute("""
+                    UPDATE public.ambulance_tracking_credentials
+                    SET last_used_at = NOW()
+                    WHERE id = %s
+                """, (credential["credential_id"],))
+
+                return {
+                    "message": (
+                        "Driver-reported GPS location received while "
+                        "vehicle presence is marked With Vehicle."
+                    ),
+                    "location": location,
+                    "ambulance": ambulance,
+                    "assignment_id": str(credential["assignment_id"]),
+                    "vehicle_presence_status": "with_vehicle",
+                    "location_source": "driver_phone_gps_self_reported",
+                    "real_world_dispatch": False,
+                }
 
     except HTTPException:
         raise
@@ -269,7 +348,7 @@ def submit_driver_location(
 
 
 # --------------------------------------------------
-# 6. DASHBOARD: GET LATEST VALID GPS LOCATIONS
+# 6. DASHBOARD: GET LATEST GPS LOCATIONS
 # --------------------------------------------------
 
 @router.get("/api/v1/tracking/locations")
@@ -288,24 +367,56 @@ def get_live_ambulance_locations(
                 a.vehicle_code,
                 a.vehicle_type,
                 a.status,
+
                 l.latitude,
                 l.longitude,
                 l.recorded_at,
+
+                COALESCE(
+                    vp.presence_status,
+                    'unconfirmed'
+                ) AS vehicle_presence_status,
+
+                vp.last_confirmed_at
+                    AS vehicle_presence_confirmed_at,
+
+                vp.updated_at
+                    AS vehicle_presence_updated_at,
+
+                CASE
+                    WHEN vp.presence_status = 'with_vehicle'
+                        THEN 'driver_reported_with_vehicle'
+                    WHEN vp.presence_status = 'away_from_vehicle'
+                        THEN 'driver_reported_away_from_vehicle'
+                    ELSE 'unconfirmed'
+                END AS location_presence_context,
+
+                'driver_phone_gps_self_reported'
+                    AS location_source,
+
                 NULL::timestamptz AS last_used_at
+
             FROM public.ambulances a
+
             INNER JOIN public.ambulance_locations l
                 ON l.ambulance_id = a.id
+
+            LEFT JOIN public.ambulance_vehicle_presence vp
+                ON vp.ambulance_id = a.id
+
             WHERE a.is_demo = TRUE
+
             ORDER BY
                 a.id,
                 l.recorded_at DESC
         """)
 
-    except Exception as exc:
+    except Exception:
+        logging.exception("Admin ambulance location retrieval failed.")
         raise HTTPException(
             status_code=503,
             detail="Could not retrieve ambulance GPS locations."
-        ) from exc
+        )
 
 
 # --------------------------------------------------
@@ -330,7 +441,10 @@ def tracking_database_check(
                 current_setting('search_path') AS search_path,
                 to_regclass(
                     'public.ambulance_tracking_credentials'
-                ) AS tracking_table
+                ) AS tracking_table,
+                to_regclass(
+                    'public.ambulance_vehicle_presence'
+                ) AS vehicle_presence_table
         """)
     except Exception:
         logging.exception("Tracking database diagnostic failed.")
