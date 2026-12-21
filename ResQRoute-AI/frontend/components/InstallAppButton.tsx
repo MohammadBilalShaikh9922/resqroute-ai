@@ -20,16 +20,22 @@ export default function InstallAppButton() {
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const checkInstalled = () => {
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean })
+          .standalone === true;
 
-    setInstalled(standalone);
+      setInstalled(standalone);
+    };
+
+    checkInstalled();
 
     const userAgent = window.navigator.userAgent;
     const ios =
       /iPad|iPhone|iPod/.test(userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      (navigator.platform === "MacIntel" &&
+        navigator.maxTouchPoints > 1);
 
     setIsIOS(ios);
 
@@ -43,19 +49,42 @@ export default function InstallAppButton() {
       setInstallPrompt(null);
     };
 
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        checkInstalled();
+      }
+    };
+
     window.addEventListener(
       "beforeinstallprompt",
       handleBeforeInstall
     );
 
     window.addEventListener("appinstalled", handleInstalled);
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
+
+    window.addEventListener("focus", checkInstalled);
 
     return () => {
       window.removeEventListener(
         "beforeinstallprompt",
         handleBeforeInstall
       );
-      window.removeEventListener("appinstalled", handleInstalled);
+
+      window.removeEventListener(
+        "appinstalled",
+        handleInstalled
+      );
+
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
+
+      window.removeEventListener("focus", checkInstalled);
     };
   }, []);
 
@@ -74,20 +103,23 @@ export default function InstallAppButton() {
     }
 
     if (installPrompt) {
-      await installPrompt.prompt();
+      try {
+        await installPrompt.prompt();
 
-      const choice = await installPrompt.userChoice;
+        await installPrompt.userChoice;
 
-      if (choice.outcome === "accepted") {
-        setInstalled(true);
+        // Do not mark installed here.
+        // The appinstalled event confirms successful installation.
+        setInstallPrompt(null);
+      } catch (error) {
+        console.error("Installation request failed:", error);
       }
 
-      setInstallPrompt(null);
       return;
     }
 
     window.alert(
-      "If your browser supports installation, open its menu and select Install app or Add to Home screen. You can also try Google Chrome on Android."
+      "To install ResQRoute AI, open Chrome's menu and select Install app or Add to Home screen."
     );
   }
 
