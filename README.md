@@ -8,6 +8,9 @@ https://resqroute-ai.vercel.app/
 # DRIVER ACCOUNT CREATION PAGE LINK:::::
 https://resqroute-ai.vercel.app/admin/drivers
 
+# QR GENERATION LIVE LINK:::::
+https://resqroute-ai.vercel.app/qr-generator.html
+
 ResQRoute AI is a web-based research and simulation prototype designed to demonstrate how technology can support emergency ambulance coordination through ambulance availability management, emergency request handling, location tracking, route visualization, and hospital destination selection.
 
 The project provides separate interfaces for administrators and ambulance drivers, supported by a FastAPI backend and a PostgreSQL database.
