@@ -469,6 +469,7 @@ def disable_driver_account(
 # --------------------------------------------------
 
 @router.post("/admin/ambulances/{ambulance_id}/qr", status_code=201)
+
 def register_ambulance_qr(
     ambulance_id: UUID,
     admin_secret: Optional[str] = Header(
@@ -493,7 +494,7 @@ def register_ambulance_qr(
             id::text AS ambulance_id,
             vehicle_code,
             is_demo,
-            is_active
+            status
         FROM public.ambulances
         WHERE id = %s
         """,
@@ -512,16 +513,16 @@ def register_ambulance_qr(
             detail="QR registration is restricted to demo ambulances.",
         )
 
-    if not ambulance["is_active"]:
+    if ambulance["status"] == "maintenance":
         raise HTTPException(
             status_code=409,
-            detail="This ambulance is inactive.",
+            detail="This ambulance is under maintenance.",
         )
 
     # Generate a cryptographically random QR token.
     qr_token = secrets.token_urlsafe(32)
 
-    # Store only the SHA-256 hash, never the raw token.
+    # Store only the SHA-256 hash.
     qr_token_hash = hashlib.sha256(
         qr_token.encode("utf-8")
     ).hexdigest()
