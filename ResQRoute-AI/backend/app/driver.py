@@ -621,6 +621,7 @@ def accept_demo_request(
         )
 
 
+
 # --------------------------------------------------
 # 4. DRIVER: REPORT VEHICLE PRESENCE
 # --------------------------------------------------
@@ -712,16 +713,26 @@ def update_vehicle_presence(
 
                 presence = dict(cursor.fetchone())
 
+                # Return the fields at the top level because the
+                # frontend reads response.presence_status directly.
                 return {
                     "success": True,
-                    "mode": "simulation",
                     "message": (
-                        "Vehicle presence updated. This is a "
-                        "driver-reported status, not physical verification."
+                        "Vehicle presence updated successfully. "
+                        "This is a driver-reported status, not "
+                        "physical verification."
                     ),
+                    "ambulance_id": presence["ambulance_id"],
+                    "assignment_id": presence["assignment_id"],
+                    "presence_status": presence["presence_status"],
+                    "last_confirmed_at": presence["last_confirmed_at"],
+                    "updated_at": presence["updated_at"],
+
+                    # Retain the nested object for compatibility.
                     "vehicle_presence": presence,
+
                     "gps_location_updates_allowed": (
-                        payload.presence_status == "with_vehicle"
+                        presence["presence_status"] == "with_vehicle"
                     ),
                     "dispatch_triggered": False,
                 }
@@ -734,6 +745,7 @@ def update_vehicle_presence(
             status_code=503,
             detail="Could not update vehicle-presence status.",
         )
+
 
 
 # --------------------------------------------------
