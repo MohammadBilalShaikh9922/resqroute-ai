@@ -123,6 +123,38 @@ function getCoordinate(
   return { latitude, longitude };
 }
 
+const MAX_PHONE_DISTANCE_METRES = 30;
+
+function calculateDistanceMetres(
+  first: GPSPosition,
+  second: GPSPosition
+): number {
+  const earthRadius = 6371000;
+  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+
+  const latitudeDifference = toRadians(
+    second.latitude - first.latitude
+  );
+
+  const longitudeDifference = toRadians(
+    second.longitude - first.longitude
+  );
+
+  const firstLatitude = toRadians(first.latitude);
+  const secondLatitude = toRadians(second.latitude);
+
+  const a =
+    Math.sin(latitudeDifference / 2) ** 2 +
+    Math.cos(firstLatitude) *
+      Math.cos(secondLatitude) *
+      Math.sin(longitudeDifference / 2) ** 2;
+
+  return earthRadius * 2 * Math.atan2(
+    Math.sqrt(a),
+    Math.sqrt(1 - a)
+  );
+}
+
 function getPresenceLabel(status: VehiclePresenceStatus) {
   if (status === "with_vehicle") return "WITH VEHICLE";
   if (status === "away_from_vehicle") return "AWAY FROM VEHICLE";
@@ -172,6 +204,16 @@ export default function DriverDashboard() {
   const gpsAllowed = useRef(false);
   const gpsAssignmentId = useRef<string | null>(null);
 
+  const [phoneMovementWarning, setPhoneMovementWarning] = useState<{
+    assignmentId: string;
+    distance: number;
+  } | null>(null);
+  
+  const gpsReferencePosition = useRef<{
+    assignmentId: string;
+    position: GPSPosition;
+  } | null>(null);
+
   const stopGPSTracking = useCallback(() => {
     if (
       gpsWatchId.current !== null &&
@@ -187,6 +229,8 @@ export default function DriverDashboard() {
 
     setGpsTracking(false);
     setGpsStarting(false);
+    gpsReferencePosition.current = null;
+    setPhoneMovementWarning(null);
   }, []);
 
   const loadDashboard = useCallback(
@@ -528,8 +572,39 @@ export default function DriverDashboard() {
 
           const latitude = position.coords.latitude;
           const longitude = position.coords.longitude;
-
-          setGpsPosition({ latitude, longitude });
+          
+          const currentPosition: GPSPosition = {
+            latitude,
+            longitude,
+          };
+          
+          // Capture the first GPS position as this session's reference.
+          if (
+            !gpsReferencePosition.current ||
+            gpsReferencePosition.current.assignmentId !==
+              activeAssignment.assignment_id
+          ) {
+            gpsReferencePosition.current = {
+              assignmentId: activeAssignment.assignment_id,
+              position: currentPosition,
+            };
+          
+            setPhoneMovementWarning(null);
+          } else {
+            const distance = calculateDistanceMetres(
+              gpsReferencePosition.current.position,
+              currentPosition
+            );
+          
+            if (distance > MAX_PHONE_DISTANCE_METRES) {
+              setPhoneMovementWarning({
+                assignmentId: activeAssignment.assignment_id,
+                distance: Math.round(distance),
+              });
+            }
+          }
+          
+          setGpsPosition(currentPosition);
 
           const now = Date.now();
 
