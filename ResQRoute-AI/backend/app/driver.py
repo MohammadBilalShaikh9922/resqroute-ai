@@ -1,4 +1,5 @@
 
+import hashlib
 import math
 from typing import Literal
 from uuid import UUID
@@ -48,6 +49,10 @@ class VehiclePresencePayload(BaseModel):
         "with_vehicle",
         "away_from_vehicle",
     ]
+
+
+class QRCheckInPayload(BaseModel):
+    qr_token: str = Field(min_length=20, max_length=200)
 
 
 def calculate_distance_km(
@@ -248,6 +253,9 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
 
                         vp.updated_at
                             AS vehicle_presence_updated_at,
+
+                        vp.qr_checked_at
+                            AS vehicle_presence_qr_checked_at,
 
                         COALESCE(
                             assigned_hospital.id,
@@ -520,6 +528,7 @@ def accept_demo_request(
                 assignment = dict(cursor.fetchone())
 
                 # Every new assignment starts unconfirmed.
+                # A previous assignment's QR check-in is never reused.
                 cursor.execute("""
                     INSERT INTO public.ambulance_vehicle_presence (
                         ambulance_id,
@@ -527,6 +536,7 @@ def accept_demo_request(
                         assignment_id,
                         presence_status,
                         last_confirmed_at,
+                        qr_checked_at,
                         updated_at
                     )
                     VALUES (
@@ -534,6 +544,7 @@ def accept_demo_request(
                         %s,
                         %s,
                         'unconfirmed',
+                        NULL,
                         NULL,
                         NOW()
                     )
@@ -543,6 +554,7 @@ def accept_demo_request(
                         assignment_id = EXCLUDED.assignment_id,
                         presence_status = 'unconfirmed',
                         last_confirmed_at = NULL,
+                        qr_checked_at = NULL,
                         updated_at = NOW()
                 """, (
                     str(payload.ambulance_id),
@@ -587,8 +599,9 @@ def accept_demo_request(
                     "mode": "simulation",
                     "message": (
                         "Demonstration request accepted. "
-                        "Please confirm vehicle presence before sharing "
-                        "GPS as an ambulance location."
+                        "Please scan the ambulance QR code and confirm "
+                        "vehicle presence before sharing GPS as an "
+                        "ambulance location."
                     ),
                     "assignment": assignment,
                     "request": {
@@ -599,6 +612,7 @@ def accept_demo_request(
                     "ambulance": updated_ambulance,
                     "hospital": hospital_response,
                     "vehicle_presence_status": "unconfirmed",
+                    "vehicle_presence_qr_checked_at": None,
                     "hospital_selection": (
                         "nearest_active_demo_hospital"
                         if hospital
@@ -621,9 +635,162 @@ def accept_demo_request(
         )
 
 
+# --------------------------------------------------
+# 4. DRIVER: VERIFY AMBULANCE QR CHECK-IN
+# --------------------------------------------------
+
+@router.post("/assignments/{assignment_id}/qr-check-in")
+def check_in_with_ambulance_qr(
+    assignment_id: UUID,
+    payload: QRCheckInPayload,
+    driver: dict = Depends(get_current_driver),
+):
+    """
+    Validate the QR token against the driver's exact active assignment.
+
+    Only the token hash is stored in the database.
+    A successful scan records a check-in but does not prove
+    that the driver remains physically inside the ambulance.
+    """
+
+    token_hash = hashlib.sha256(
+        payload.qr_token.encode("utf-8")
+    ).hexdigest()
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+
+                cursor.execute("""
+                    SELECT
+                        da.id AS assignment_id,
+                        da.ambulance_id,
+                        da.status AS assignment_status,
+                        a.vehicle_code
+                    FROM public.dispatch_assignments da
+                    INNER JOIN public.ambulances a
+                        ON a.id = da.ambulance_id
+                    INNER JOIN public.emergency_requests er
+                        ON er.id = da.emergency_request_id
+                    WHERE da.id = %s
+                      AND da.driver_id = %s
+                      AND da.status IN (
+                          'assigned',
+                          'en_route',
+                          'arrived',
+                          'transporting'
+                      )
+                      AND a.is_demo = TRUE
+                      AND er.is_demo = TRUE
+                    FOR UPDATE OF da, a
+                """, (
+                    str(assignment_id),
+                    driver["id"],
+                ))
+
+                assignment = cursor.fetchone()
+
+                if not assignment:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=(
+                            "Active demonstration assignment not found "
+                            "for this driver."
+                        ),
+                    )
+
+                # The scanned token must belong to this exact ambulance.
+                cursor.execute("""
+                    SELECT ambulance_id
+                    FROM public.ambulance_presence_qr
+                    WHERE ambulance_id = %s
+                      AND qr_token_hash = %s
+                      AND is_active = TRUE
+                    FOR UPDATE
+                """, (
+                    str(assignment["ambulance_id"]),
+                    token_hash,
+                ))
+
+                valid_qr = cursor.fetchone()
+
+                if not valid_qr:
+                    raise HTTPException(
+                        status_code=403,
+                        detail=(
+                            "Invalid, inactive, or mismatched ambulance "
+                            "QR code. Scan the QR code belonging to "
+                            "your assigned ambulance."
+                        ),
+                    )
+
+                cursor.execute("""
+                    UPDATE public.ambulance_vehicle_presence
+                    SET
+                        qr_checked_at = NOW(),
+                        updated_at = NOW()
+                    WHERE ambulance_id = %s
+                      AND driver_id = %s
+                      AND assignment_id = %s
+                    RETURNING
+                        ambulance_id::text AS ambulance_id,
+                        driver_id::text AS driver_id,
+                        assignment_id::text AS assignment_id,
+                        presence_status,
+                        qr_checked_at,
+                        updated_at
+                """, (
+                    str(assignment["ambulance_id"]),
+                    driver["id"],
+                    str(assignment_id),
+                ))
+
+                presence_row = cursor.fetchone()
+
+                if not presence_row:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Vehicle-presence record is unavailable. "
+                            "Reload the assignment and try again."
+                        ),
+                    )
+
+                presence = dict(presence_row)
+
+                return {
+                    "success": True,
+                    "mode": "simulation",
+                    "qr_check_in_success": True,
+                    "message": (
+                        "Ambulance QR check-in successful. "
+                        "This confirms that the QR token was scanned; "
+                        "it does not independently verify physical "
+                        "occupancy or the identity of the person "
+                        "holding the phone."
+                    ),
+                    "ambulance_id": presence["ambulance_id"],
+                    "assignment_id": presence["assignment_id"],
+                    "vehicle_code": assignment["vehicle_code"],
+                    "presence_status": presence["presence_status"],
+                    "qr_checked_at": presence["qr_checked_at"],
+                    "updated_at": presence["updated_at"],
+                    "dispatch_triggered": False,
+                    "real_world_action": False,
+                }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not verify the ambulance QR check-in.",
+        )
+
 
 # --------------------------------------------------
-# 4. DRIVER: REPORT VEHICLE PRESENCE
+# 5. DRIVER: REPORT VEHICLE PRESENCE
 # --------------------------------------------------
 
 @router.patch("/assignments/{assignment_id}/vehicle-presence")
@@ -636,6 +803,7 @@ def update_vehicle_presence(
     Save the driver's self-reported relationship with the assigned vehicle.
 
     This is not physical verification of the driver's location.
+    QR check-in is recorded separately.
     """
 
     try:
@@ -703,7 +871,8 @@ def update_vehicle_presence(
                         assignment_id::text AS assignment_id,
                         presence_status,
                         last_confirmed_at,
-                        updated_at
+                        updated_at,
+                        qr_checked_at
                 """, (
                     str(assignment["ambulance_id"]),
                     driver["id"],
@@ -713,8 +882,6 @@ def update_vehicle_presence(
 
                 presence = dict(cursor.fetchone())
 
-                # Return the fields at the top level because the
-                # frontend reads response.presence_status directly.
                 return {
                     "success": True,
                     "message": (
@@ -727,10 +894,8 @@ def update_vehicle_presence(
                     "presence_status": presence["presence_status"],
                     "last_confirmed_at": presence["last_confirmed_at"],
                     "updated_at": presence["updated_at"],
-
-                    # Retain the nested object for compatibility.
+                    "qr_checked_at": presence["qr_checked_at"],
                     "vehicle_presence": presence,
-
                     "gps_location_updates_allowed": (
                         presence["presence_status"] == "with_vehicle"
                     ),
@@ -747,9 +912,8 @@ def update_vehicle_presence(
         )
 
 
-
 # --------------------------------------------------
-# 5. DRIVER: SUBMIT GPS LOCATION
+# 6. DRIVER: SUBMIT GPS LOCATION
 # --------------------------------------------------
 
 @router.post("/gps/location")
@@ -894,7 +1058,7 @@ def update_driver_gps_location(
 
 
 # --------------------------------------------------
-# 6. DRIVER: UPDATE ASSIGNMENT STATUS
+# 7. DRIVER: UPDATE ASSIGNMENT STATUS
 # --------------------------------------------------
 
 @router.patch("/assignments/{assignment_id}/status")
@@ -1054,12 +1218,13 @@ def update_assignment_status(
                     """, (str(assignment["ambulance_id"]),))
 
                     # A completed assignment no longer has an active
-                    # driver-to-vehicle presence confirmation.
+                    # driver-to-vehicle presence or QR confirmation.
                     cursor.execute("""
                         UPDATE public.ambulance_vehicle_presence
                         SET
                             presence_status = 'unconfirmed',
                             last_confirmed_at = NULL,
+                            qr_checked_at = NULL,
                             updated_at = NOW()
                         WHERE ambulance_id = %s
                           AND assignment_id = %s
