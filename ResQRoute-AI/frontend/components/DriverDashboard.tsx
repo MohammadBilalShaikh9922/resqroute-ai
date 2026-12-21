@@ -1777,152 +1777,7 @@ export default function DriverDashboard() {
             </div>
           </div>
         )}
-        // Phone movement alert popup.
-      movementModalOverlay: {
-        position: "fixed",
-        inset: 0,
-        zIndex: 99999,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "20px",
-        background: "rgba(15, 23, 42, 0.78)",
-        backdropFilter: "blur(6px)",
-      },
-    
-      movementModal: {
-        width: "100%",
-        maxWidth: "440px",
-        maxHeight: "90vh",
-        overflowY: "auto",
-        background: "#ffffff",
-        border: "1px solid #fecaca",
-        borderRadius: "18px",
-        padding: "28px",
-        boxShadow: "0 25px 80px rgba(0, 0, 0, 0.3)",
-        textAlign: "center",
-        animation: "movementPopupAppear 0.25s ease-out",
-      },
-    
-      movementModalIcon: {
-        display: "grid",
-        placeItems: "center",
-        width: "65px",
-        height: "65px",
-        borderRadius: "50%",
-        background: "#fee2e2",
-        color: "#dc2626",
-        margin: "0 auto 15px",
-      },
-    
-      movementModalBadge: {
-        display: "inline-block",
-        background: "#fef2f2",
-        color: "#b91c1c",
-        borderRadius: "20px",
-        padding: "6px 11px",
-        fontSize: "10px",
-        fontWeight: 800,
-        letterSpacing: "0.8px",
-      },
-    
-      movementModalTitle: {
-        color: "#991b1b",
-        fontSize: "23px",
-        fontWeight: 800,
-        margin: "16px 0 10px",
-      },
-    
-      movementModalDescription: {
-        color: "#475569",
-        fontSize: "13px",
-        lineHeight: 1.7,
-        margin: "0 0 17px",
-      },
-    
-      movementDistance: {
-        display: "grid",
-        gap: "5px",
-        background: "#fff7ed",
-        border: "1px solid #fed7aa",
-        borderRadius: "12px",
-        padding: "15px",
-        color: "#9a3412",
-      },
-    
-      movementDistanceLabel: {
-        fontSize: "11px",
-      },
-    
-      movementModalQuestion: {
-        color: "#172033",
-        fontSize: "14px",
-        fontWeight: 700,
-        margin: "20px 0 12px",
-      },
-    
-      movementModalButtons: {
-        display: "grid",
-        gap: "10px",
-      },
-    
-      movementAwayButton: {
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        gap: "8px",
-        width: "100%",
-        border: "none",
-        borderRadius: "9px",
-        padding: "13px",
-        background: "#dc2626",
-        color: "#ffffff",
-        fontSize: "13px",
-        fontWeight: 700,
-        cursor: "pointer",
-      },
-    
-      movementConfirmButton: {
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        gap: "8px",
-        width: "100%",
-        border: "none",
-        borderRadius: "9px",
-        padding: "13px",
-        background: "#15803d",
-        color: "#ffffff",
-        fontSize: "13px",
-        fontWeight: 700,
-        cursor: "pointer",
-      },
-    
-      movementModalDisclaimer: {
-        display: "flex",
-        alignItems: "flex-start",
-        gap: "7px",
-        textAlign: "left",
-        color: "#92400e",
-        background: "#fffbeb",
-        border: "1px solid #fde68a",
-        borderRadius: "8px",
-        padding: "10px",
-        marginTop: "16px",
-        fontSize: "10px",
-        lineHeight: 1.5,
-      },
-
-      @keyframes movementPopupAppear {
-        from {
-          opacity: 0;
-          transform: translateY(12px) scale(0.97);
-        }
-        to {
-          opacity: 1;
-          transform: translateY(0) scale(1);
-        }
-      }
+       
 
       <footer style={styles.footer}>
         ResQRoute AI · Driver Dashboard · Demonstration environment
@@ -2637,6 +2492,125 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "45px 15px",
     color: "#64748b",
     textAlign: "center",
+  },
+    // Phone movement alert popup styles.
+  movementModalOverlay: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 99999,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "20px",
+    background: "rgba(15, 23, 42, 0.78)",
+    backdropFilter: "blur(6px)",
+  },
+  movementModal: {
+    width: "100%",
+    maxWidth: "440px",
+    maxHeight: "90vh",
+    overflowY: "auto",
+    background: "#ffffff",
+    border: "1px solid #fecaca",
+    borderRadius: "18px",
+    padding: "28px",
+    boxShadow: "0 25px 80px rgba(0, 0, 0, 0.3)",
+    textAlign: "center",
+  },
+  movementModalIcon: {
+    display: "grid",
+    placeItems: "center",
+    width: "65px",
+    height: "65px",
+    borderRadius: "50%",
+    background: "#fee2e2",
+    color: "#dc2626",
+    margin: "0 auto 15px",
+  },
+  movementModalBadge: {
+    display: "inline-block",
+    background: "#fef2f2",
+    color: "#b91c1c",
+    borderRadius: "20px",
+    padding: "6px 11px",
+    fontSize: "10px",
+    fontWeight: 800,
+    letterSpacing: "0.8px",
+  },
+  movementModalTitle: {
+    color: "#991b1b",
+    fontSize: "23px",
+    fontWeight: 800,
+    margin: "16px 0 10px",
+  },
+  movementModalDescription: {
+    color: "#475569",
+    fontSize: "13px",
+    lineHeight: 1.7,
+    margin: "0 0 17px",
+  },
+  movementDistance: {
+    display: "grid",
+    gap: "5px",
+    background: "#fff7ed",
+    border: "1px solid #fed7aa",
+    borderRadius: "12px",
+    padding: "15px",
+    color: "#9a3412",
+  },
+  movementModalQuestion: {
+    color: "#172033",
+    fontSize: "14px",
+    fontWeight: 700,
+    margin: "20px 0 12px",
+  },
+  movementModalButtons: {
+    display: "grid",
+    gap: "10px",
+  },
+  movementAwayButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    border: "none",
+    borderRadius: "9px",
+    padding: "13px",
+    background: "#dc2626",
+    color: "#ffffff",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  movementConfirmButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    border: "none",
+    borderRadius: "9px",
+    padding: "13px",
+    background: "#15803d",
+    color: "#ffffff",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  movementModalDisclaimer: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "7px",
+    textAlign: "left",
+    color: "#92400e",
+    background: "#fffbeb",
+    border: "1px solid #fde68a",
+    borderRadius: "8px",
+    padding: "10px",
+    marginTop: "16px",
+    fontSize: "10px",
+    lineHeight: 1.5,
   },
   footer: {
     textAlign: "center",
