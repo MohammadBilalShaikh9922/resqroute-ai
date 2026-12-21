@@ -208,7 +208,7 @@ export default function DriverDashboard() {
     assignmentId: string;
     distance: number;
   } | null>(null);
-  
+
   const gpsReferencePosition = useRef<{
     assignmentId: string;
     position: GPSPosition;
@@ -318,7 +318,6 @@ export default function DriverDashboard() {
     if (presenceUpdatingId === assignmentId) return;
 
     if (presenceStatus === "away_from_vehicle") {
-      // Block new GPS callbacks before making the API request.
       gpsAllowed.current = false;
       gpsAssignmentId.current = null;
 
@@ -380,7 +379,6 @@ export default function DriverDashboard() {
           : "Unable to update vehicle presence."
       );
 
-      // Do not automatically resume GPS after a failed away update.
       if (presenceStatus === "away_from_vehicle") {
         gpsAllowed.current = false;
         gpsAssignmentId.current = null;
@@ -562,7 +560,6 @@ export default function DriverDashboard() {
     try {
       const watchId = navigator.geolocation.watchPosition(
         async (position) => {
-          // Ignore callbacks from an old or disabled tracking session.
           if (
             !gpsAllowed.current ||
             gpsAssignmentId.current !== activeAssignment.assignment_id
@@ -572,13 +569,12 @@ export default function DriverDashboard() {
 
           const latitude = position.coords.latitude;
           const longitude = position.coords.longitude;
-          
+
           const currentPosition: GPSPosition = {
             latitude,
             longitude,
           };
-          
-          // Capture the first GPS position as this session's reference.
+
           if (
             !gpsReferencePosition.current ||
             gpsReferencePosition.current.assignmentId !==
@@ -588,14 +584,14 @@ export default function DriverDashboard() {
               assignmentId: activeAssignment.assignment_id,
               position: currentPosition,
             };
-          
+
             setPhoneMovementWarning(null);
           } else {
             const distance = calculateDistanceMetres(
               gpsReferencePosition.current.position,
               currentPosition
             );
-          
+
             if (distance > MAX_PHONE_DISTANCE_METRES) {
               setPhoneMovementWarning({
                 assignmentId: activeAssignment.assignment_id,
@@ -603,7 +599,7 @@ export default function DriverDashboard() {
               });
             }
           }
-          
+
           setGpsPosition(currentPosition);
 
           const now = Date.now();
@@ -619,7 +615,6 @@ export default function DriverDashboard() {
           gpsLastSentAt.current = now;
 
           try {
-            // Check again immediately before sending.
             if (
               !gpsAllowed.current ||
               gpsAssignmentId.current !== activeAssignment.assignment_id
@@ -632,7 +627,6 @@ export default function DriverDashboard() {
               longitude,
             });
 
-            // Do not update the UI from a stale request.
             if (
               !gpsAllowed.current ||
               gpsAssignmentId.current !== activeAssignment.assignment_id
@@ -1259,8 +1253,6 @@ export default function DriverDashboard() {
                       </strong>
                     </div>
 
-                    
-
                     {assignment.vehicle_presence_confirmed_at && (
                       <p style={styles.presenceTimestamp}>
                         Last confirmed:{" "}
@@ -1687,18 +1679,18 @@ export default function DriverDashboard() {
               <div style={styles.movementModalIcon}>
                 <AlertTriangle size={32} />
               </div>
-      
+
               <span style={styles.movementModalBadge}>
                 VEHICLE PRESENCE WARNING
               </span>
-      
+
               <h2
                 id="movement-alert-title"
                 style={styles.movementModalTitle}
               >
                 Phone Movement Detected!
               </h2>
-      
+
               <p
                 id="movement-alert-description"
                 style={styles.movementModalDescription}
@@ -1709,7 +1701,7 @@ export default function DriverDashboard() {
                 </strong>{" "}
                 from its starting GPS position.
               </p>
-      
+
               <div style={styles.movementDistance}>
                 <span>Movement detected</span>
                 <strong>
@@ -1717,11 +1709,11 @@ export default function DriverDashboard() {
                 </strong>
                 <small>Maximum threshold: 30 metres</small>
               </div>
-      
+
               <p style={styles.movementModalQuestion}>
                 Are you still with your assigned ambulance?
               </p>
-      
+
               <div style={styles.movementModalButtons}>
                 <button
                   type="button"
@@ -1731,7 +1723,7 @@ export default function DriverDashboard() {
                         item.assignment_id ===
                         phoneMovementWarning.assignmentId
                     );
-      
+
                     if (assignment) {
                       void handleVehiclePresenceChange(
                         assignment,
@@ -1748,7 +1740,7 @@ export default function DriverDashboard() {
                   <UserRound size={17} />
                   I'm Away From Vehicle
                 </button>
-      
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1759,7 +1751,7 @@ export default function DriverDashboard() {
                         position: gpsPosition,
                       };
                     }
-      
+
                     setPhoneMovementWarning(null);
                   }}
                   style={styles.movementConfirmButton}
@@ -1768,7 +1760,7 @@ export default function DriverDashboard() {
                   I'm Still With Vehicle
                 </button>
               </div>
-      
+
               <p style={styles.movementModalDisclaimer}>
                 <ShieldAlert size={14} />
                 This warning detects phone movement, not the driver's
@@ -1777,7 +1769,6 @@ export default function DriverDashboard() {
             </div>
           </div>
         )}
-       
 
       <footer style={styles.footer}>
         ResQRoute AI · Driver Dashboard · Demonstration environment
@@ -2254,7 +2245,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "10px",
     lineHeight: 1.5,
   },
-
   phoneMovementWarning: {
     display: "flex",
     alignItems: "flex-start",
@@ -2268,7 +2258,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "12px",
     lineHeight: 1.5,
   },
-
   gpsPanel: {
     background: "#f8fafc",
     border: "1px solid #cbd5e1",
@@ -2493,7 +2482,8 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#64748b",
     textAlign: "center",
   },
-    // Phone movement alert popup styles.
+
+  // Phone movement alert popup styles.
   movementModalOverlay: {
     position: "fixed",
     inset: 0,
