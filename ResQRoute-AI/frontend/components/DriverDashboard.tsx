@@ -25,6 +25,7 @@ import {
   UserRound,
 } from "lucide-react";
 
+import AmbulanceQRScanner from "./AmbulanceQRScanner";
 import {
   acceptDriverRequest,
   getDriverRequests,
@@ -390,6 +391,28 @@ export default function DriverDashboard() {
     } finally {
       setPresenceUpdatingId(null);
     }
+  };
+
+  const handleQRCheckInSuccess = (
+    assignmentId: string,
+    qrCheckedAt: string | null
+  ) => {
+    setAssignments((current) =>
+      current.map((item) =>
+        item.assignment_id === assignmentId
+          ? {
+              ...item,
+              vehicle_presence_qr_checked_at: qrCheckedAt,
+            }
+          : item
+      )
+    );
+  
+    setStatusSuccess(
+      "Ambulance QR check-in recorded successfully. Vehicle presence still requires separate driver confirmation."
+    );
+  
+    setError("");
   };
 
   useEffect(() => {
@@ -1318,6 +1341,43 @@ export default function DriverDashboard() {
                       </span>
                     </div>
                   </div>
+
+                  {assignment.assignment_status !== "completed" &&
+                    assignment.assignment_status !== "cancelled" && (
+                      <AmbulanceQRScanner
+                        assignmentId={assignment.assignment_id}
+                        vehicleCode={assignment.vehicle_code}
+                        onSuccess={(result) => {
+                          handleQRCheckInSuccess(
+                            assignment.assignment_id,
+                            result.qr_checked_at
+                          );
+                        }}
+                      />
+                    )}
+                  
+                  {assignment.vehicle_presence_qr_checked_at && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: "8px",
+                        padding: "10px",
+                        marginTop: "10px",
+                        borderRadius: "8px",
+                        background: "#dcfce7",
+                        color: "#166534",
+                        fontSize: "11px",
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <CheckCircle2 size={16} />
+                      <span>
+                        Ambulance QR check-in recorded at{" "}
+                        {formatDate(assignment.vehicle_presence_qr_checked_at)}.
+                      </span>
+                    </div>
+                  )}
 
                   {/* DEVICE GPS TRACKING */}
                   <div style={styles.gpsPanel}>
