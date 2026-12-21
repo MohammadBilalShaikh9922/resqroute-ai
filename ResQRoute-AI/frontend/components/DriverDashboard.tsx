@@ -29,6 +29,7 @@ import {
   getDriverAssignments,
   updateDriverAssignmentStatus,
   updateDriverGPSLocation,
+  updateDriverVehiclePresence,
   loginDriver,
   getCurrentDriver,
   logoutDriver,
@@ -38,6 +39,7 @@ import {
   type DriverEmergencyRequest,
   type DriverAssignment,
   type DriverAssignmentStatus,
+  type DriverVehiclePresenceStatus,
 } from "../lib/api";
 
 const DriverNavigationMap = dynamic(
