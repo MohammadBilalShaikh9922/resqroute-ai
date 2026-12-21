@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import QRCode from "qrcode";
 import {
   ShieldCheck,
   UserPlus,
@@ -13,6 +14,10 @@ import {
   RefreshCw,
   UserX,
   UserCheck,
+  QrCode,
+  Download,
+  Ban,
+  Ambulance as AmbulanceIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -20,7 +25,11 @@ import {
   adminCreateDriver,
   getAdminDrivers,
   adminDisableDriver,
+  getAmbulances,
+  adminGenerateAmbulanceQR,
+  adminRevokeAmbulanceQR,
   type AdminDriver,
+  type Ambulance,
 } from "../../../lib/api";
 
 export default function AdminDriverRegistrationPage() {
@@ -37,8 +46,28 @@ export default function AdminDriverRegistrationPage() {
   const [listLoading, setListLoading] = useState(false);
   const [disablingId, setDisablingId] = useState("");
 
+  const [ambulances, setAmbulances] = useState<Ambulance[]>([]);
+  const [selectedAmbulanceId, setSelectedAmbulanceId] = useState("");
+  const [ambulanceLoading, setAmbulanceLoading] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrRevoking, setQrRevoking] = useState(false);
+
+  const [qrImage, setQrImage] = useState("");
+  const [qrVehicleCode, setQrVehicleCode] = useState("");
+  const [qrPayload, setQrPayload] = useState("");
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const selectedAmbulance = ambulances.find(
+    (ambulance) => ambulance.id === selectedAmbulanceId
+  );
+
+  const clearQR = () => {
+    setQrImage("");
+    setQrPayload("");
+    setQrVehicleCode("");
+  };
 
   const handleBack = () => {
     if (window.history.length > 1) {
@@ -154,6 +183,185 @@ export default function AdminDriverRegistrationPage() {
     }
   };
 
+  // --------------------------------------------------
+  // LOAD DEMONSTRATION AMBULANCES
+  // --------------------------------------------------
+
+  const handleLoadAmbulances = async () => {
+    setError("");
+    setSuccess("");
+    setAmbulanceLoading(true);
+    clearQR();
+    setSelectedAmbulanceId("");
+
+    try {
+      const result = await getAmbulances();
+
+      // Only show records explicitly marked as demonstrations.
+      const demoAmbulances = result.filter(
+        (ambulance) =>
+          ambulance.is_demo === true &&
+          ambulance.status !== "maintenance"
+      );
+
+      setAmbulances(demoAmbulances);
+
+      if (demoAmbulances.length === 0) {
+        setSuccess(
+          "No eligible demonstration ambulances were found."
+        );
+      } else {
+        setSuccess(
+          `${demoAmbulances.length} demonstration ambulance(s) loaded.`
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load demonstration ambulances."
+      );
+    } finally {
+      setAmbulanceLoading(false);
+    }
+  };
+
+  // --------------------------------------------------
+  // GENERATE AMBULANCE QR CODE
+  // --------------------------------------------------
+
+  const handleGenerateQR = async () => {
+    setError("");
+    setSuccess("");
+
+    if (!adminPassword) {
+      setError("Enter the administrator password first.");
+      return;
+    }
+
+    if (!selectedAmbulance) {
+      setError("Select an ambulance first.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Generate or regenerate the QR code for ${selectedAmbulance.vehicle_code}?\n\nRegenerating will invalidate its previous QR token.`
+    );
+
+    if (!confirmed) return;
+
+    setQrLoading(true);
+    clearQR();
+
+    try {
+      const result = await adminGenerateAmbulanceQR(
+        adminPassword,
+        selectedAmbulance.id
+      );
+
+      const payload =
+        result.qr_payload ||
+        result.qr_token ||
+        result.ambulance?.qr_payload ||
+        result.ambulance?.qr_token;
+
+      if (!payload || typeof payload !== "string") {
+        throw new Error(
+          "The backend did not return a valid QR token."
+        );
+      }
+
+      const image = await QRCode.toDataURL(payload, {
+        errorCorrectionLevel: "H",
+        margin: 2,
+        width: 380,
+      });
+
+      setQrPayload(payload);
+      setQrImage(image);
+      setQrVehicleCode(
+        result.ambulance?.vehicle_code ||
+          selectedAmbulance.vehicle_code
+      );
+
+      setSuccess(
+        result.message ||
+          `QR code generated for ${selectedAmbulance.vehicle_code}.`
+      );
+    } catch (err) {
+      clearQR();
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not generate the ambulance QR code."
+      );
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
+  // --------------------------------------------------
+  // REVOKE AMBULANCE QR CODE
+  // --------------------------------------------------
+
+  const handleRevokeQR = async () => {
+    if (!adminPassword || !selectedAmbulance) {
+      setError(
+        "Administrator authorization and ambulance selection are required."
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Revoke the QR token for ${selectedAmbulance.vehicle_code}?\n\nThe currently displayed QR code will no longer be valid.`
+    );
+
+    if (!confirmed) return;
+
+    setError("");
+    setSuccess("");
+    setQrRevoking(true);
+
+    try {
+      const result = await adminRevokeAmbulanceQR(
+        adminPassword,
+        selectedAmbulance.id
+      );
+
+      clearQR();
+
+      setSuccess(
+        result.message ||
+          `QR token revoked for ${selectedAmbulance.vehicle_code}.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not revoke the ambulance QR code."
+      );
+    } finally {
+      setQrRevoking(false);
+    }
+  };
+
+  // --------------------------------------------------
+  // DOWNLOAD QR IMAGE
+  // --------------------------------------------------
+
+  const handleDownloadQR = () => {
+    if (!qrImage) return;
+
+    const link = document.createElement("a");
+    link.href = qrImage;
+    link.download = `ResQRoute-${qrVehicleCode}-QR.png`;
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <main style={styles.page}>
       <div style={styles.container}>
@@ -170,13 +378,16 @@ export default function AdminDriverRegistrationPage() {
           <div style={styles.headerIcon}>
             <ShieldCheck size={28} />
           </div>
+
           <div>
             <div style={styles.eyebrow}>
               RESQROUTE AI / ADMINISTRATION
             </div>
+
             <h1 style={styles.title}>Driver Management</h1>
+
             <p style={styles.subtitle}>
-              Manage demonstration driver accounts.
+              Manage demonstration drivers and ambulance QR codes.
             </p>
           </div>
         </header>
@@ -195,6 +406,8 @@ export default function AdminDriverRegistrationPage() {
           </div>
         )}
 
+        {/* ADMINISTRATOR AUTHORIZATION */}
+
         <section style={styles.card}>
           <h2 style={styles.sectionTitle}>
             <ShieldCheck size={19} />
@@ -203,7 +416,8 @@ export default function AdminDriverRegistrationPage() {
 
           <p style={styles.description}>
             Enter your administrator panel password to load or manage
-            driver accounts. The password is not saved in browser storage.
+            driver accounts and ambulance QR codes. The password is
+            not saved in browser storage.
           </p>
 
           <label style={styles.label} htmlFor="admin-password">
@@ -234,9 +448,189 @@ export default function AdminDriverRegistrationPage() {
             ) : (
               <RefreshCw size={17} />
             )}
+
             {listLoading ? "Loading..." : "Load Driver Accounts"}
           </button>
         </section>
+
+        {/* AMBULANCE QR MANAGEMENT */}
+
+        <section style={styles.card}>
+          <h2 style={styles.sectionTitle}>
+            <QrCode size={20} />
+            Ambulance QR Management
+          </h2>
+
+          <p style={styles.description}>
+            Generate a unique QR token for an eligible demonstration
+            ambulance. Drivers can scan the code from their assigned
+            ambulance using the driver dashboard.
+          </p>
+
+          <button
+            type="button"
+            onClick={handleLoadAmbulances}
+            disabled={ambulanceLoading || !adminPassword}
+            style={{
+              ...styles.secondaryButton,
+              opacity:
+                ambulanceLoading || !adminPassword ? 0.6 : 1,
+            }}
+          >
+            {ambulanceLoading ? (
+              <Loader2 size={17} />
+            ) : (
+              <RefreshCw size={17} />
+            )}
+
+            {ambulanceLoading
+              ? "Loading Ambulances..."
+              : "Load Demonstration Ambulances"}
+          </button>
+
+          <label style={styles.label} htmlFor="ambulance-select">
+            Select Ambulance
+          </label>
+
+          <select
+            id="ambulance-select"
+            value={selectedAmbulanceId}
+            onChange={(event) => {
+              setSelectedAmbulanceId(event.target.value);
+              clearQR();
+              setError("");
+              setSuccess("");
+            }}
+            style={styles.input}
+            disabled={ambulances.length === 0 || qrLoading}
+          >
+            <option value="">
+              {ambulances.length === 0
+                ? "Load ambulances first"
+                : "Choose an ambulance"}
+            </option>
+
+            {ambulances.map((ambulance) => (
+              <option key={ambulance.id} value={ambulance.id}>
+                {ambulance.vehicle_code} — {ambulance.status}
+              </option>
+            ))}
+          </select>
+
+          {selectedAmbulance && (
+            <div style={styles.selectedAmbulance}>
+              <AmbulanceIcon size={20} />
+
+              <div>
+                <strong>{selectedAmbulance.vehicle_code}</strong>
+                <p style={styles.selectedAmbulanceText}>
+                  {selectedAmbulance.vehicle_type} ·{" "}
+                  {selectedAmbulance.status}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleGenerateQR}
+            disabled={
+              !selectedAmbulance ||
+              !adminPassword ||
+              qrLoading ||
+              qrRevoking
+            }
+            style={{
+              ...styles.primaryButton,
+              opacity:
+                !selectedAmbulance ||
+                !adminPassword ||
+                qrLoading ||
+                qrRevoking
+                  ? 0.6
+                  : 1,
+            }}
+          >
+            {qrLoading ? (
+              <Loader2 size={18} />
+            ) : (
+              <QrCode size={18} />
+            )}
+
+            {qrLoading
+              ? "Generating QR Code..."
+              : qrImage
+                ? "Regenerate QR Code"
+                : "Generate QR Code"}
+          </button>
+
+          {qrImage && (
+            <div style={styles.qrResult}>
+              <div style={styles.qrHeading}>
+                <CheckCircle2 size={19} />
+                QR Code Generated
+              </div>
+
+              <p style={styles.qrVehicle}>
+                Ambulance: {qrVehicleCode}
+              </p>
+
+              <div style={styles.qrImageContainer}>
+                <img
+                  src={qrImage}
+                  alt={`Ambulance QR code for ${qrVehicleCode}`}
+                  style={styles.qrImage}
+                />
+              </div>
+
+              <p style={styles.qrInstruction}>
+                Download this QR image and place it at the
+                corresponding demonstration ambulance for driver
+                scanning.
+              </p>
+
+              <button
+                type="button"
+                onClick={handleDownloadQR}
+                style={styles.downloadButton}
+              >
+                <Download size={17} />
+                Download QR Code PNG
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRevokeQR}
+                disabled={qrRevoking}
+                style={{
+                  ...styles.revokeButton,
+                  opacity: qrRevoking ? 0.6 : 1,
+                }}
+              >
+                {qrRevoking ? (
+                  <Loader2 size={17} />
+                ) : (
+                  <Ban size={17} />
+                )}
+
+                {qrRevoking ? "Revoking..." : "Revoke QR Code"}
+              </button>
+            </div>
+          )}
+
+          <div style={styles.qrDisclaimer}>
+            <AlertTriangle size={16} />
+            <span>
+              A successful QR scan confirms that the QR token was
+              scanned. It does not independently verify physical
+              occupancy or the identity of the person holding the
+              phone. Keep generated QR codes private and regenerate
+              them if compromised.
+            </span>
+          </div>
+        </section>
+
+        {/* CREATE DRIVER ACCOUNT */}
 
         <section style={styles.card}>
           <h2 style={styles.sectionTitle}>
@@ -303,10 +697,15 @@ export default function AdminDriverRegistrationPage() {
               ) : (
                 <UserPlus size={18} />
               )}
-              {loading ? "Creating Account..." : "Create Driver Account"}
+
+              {loading
+                ? "Creating Account..."
+                : "Create Driver Account"}
             </button>
           </form>
         </section>
+
+        {/* REGISTERED DRIVERS */}
 
         <section style={styles.card}>
           <div style={styles.listHeader}>
@@ -315,6 +714,7 @@ export default function AdminDriverRegistrationPage() {
                 <Users size={19} />
                 Registered Drivers
               </h2>
+
               <p style={styles.description}>
                 Total registered accounts: <strong>{total}</strong>
               </p>
@@ -354,6 +754,7 @@ export default function AdminDriverRegistrationPage() {
                       <h3 style={styles.driverName}>
                         {driver.full_name}
                       </h3>
+
                       <p style={styles.username}>
                         @{driver.username}
                       </p>
@@ -390,6 +791,7 @@ export default function AdminDriverRegistrationPage() {
                       ) : (
                         <UserX size={16} />
                       )}
+
                       {disablingId === driver.id
                         ? "Disabling..."
                         : "Disable Account"}
@@ -554,6 +956,113 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "13px",
     fontWeight: 700,
     cursor: "pointer",
+  },
+  selectedAmbulance: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    padding: "14px",
+    marginTop: "16px",
+    border: "1px solid #bfdbfe",
+    borderRadius: "10px",
+    background: "#eff6ff",
+    color: "#1d4ed8",
+    fontSize: "13px",
+  },
+  selectedAmbulanceText: {
+    margin: "5px 0 0",
+    color: "#64748b",
+    fontSize: "11px",
+  },
+  qrResult: {
+    marginTop: "22px",
+    padding: "20px",
+    border: "1px solid #bbf7d0",
+    borderRadius: "12px",
+    background: "#f0fdf4",
+    textAlign: "center",
+  },
+  qrHeading: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    color: "#166534",
+    fontSize: "15px",
+    fontWeight: 800,
+  },
+  qrVehicle: {
+    color: "#334155",
+    fontSize: "13px",
+    fontWeight: 700,
+    margin: "10px 0",
+  },
+  qrImageContainer: {
+    display: "flex",
+    justifyContent: "center",
+    padding: "12px",
+    margin: "14px auto",
+    width: "fit-content",
+    maxWidth: "100%",
+    background: "#ffffff",
+    border: "1px solid #e2e8f0",
+    borderRadius: "12px",
+  },
+  qrImage: {
+    display: "block",
+    width: "min(280px, 65vw)",
+    height: "auto",
+  },
+  qrInstruction: {
+    color: "#64748b",
+    fontSize: "12px",
+    lineHeight: 1.6,
+    margin: "12px 0",
+  },
+  downloadButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    padding: "12px",
+    marginTop: "14px",
+    border: "none",
+    borderRadius: "9px",
+    background: "#16a34a",
+    color: "#ffffff",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  revokeButton: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    padding: "11px",
+    marginTop: "10px",
+    border: "1px solid #fecaca",
+    borderRadius: "9px",
+    background: "#fff7f7",
+    color: "#b91c1c",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  qrDisclaimer: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "9px",
+    padding: "13px",
+    marginTop: "18px",
+    border: "1px solid #fde68a",
+    borderRadius: "9px",
+    background: "#fffbeb",
+    color: "#92400e",
+    fontSize: "11px",
+    lineHeight: 1.6,
   },
   listHeader: {
     display: "flex",
