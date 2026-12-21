@@ -8,6 +8,7 @@ import re
 import secrets
 import time
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -221,6 +222,10 @@ def _verify_admin_secret(
         )
 
 
+# --------------------------------------------------
+# 1. DRIVER LOGIN
+# --------------------------------------------------
+
 @router.post("/login")
 def driver_login(payload: DriverLoginPayload):
     username = _normalize_username(payload.username)
@@ -274,6 +279,10 @@ def driver_login(payload: DriverLoginPayload):
     }
 
 
+# --------------------------------------------------
+# 2. CURRENT DRIVER
+# --------------------------------------------------
+
 @router.get("/me")
 def current_driver(
     driver: dict = Depends(get_current_driver),
@@ -286,6 +295,10 @@ def current_driver(
         }
     }
 
+
+# --------------------------------------------------
+# 3. DRIVER LOGOUT
+# --------------------------------------------------
 
 @router.post("/logout")
 def driver_logout(
@@ -307,6 +320,10 @@ def driver_logout(
         "message": "Driver session signed out."
     }
 
+
+# --------------------------------------------------
+# 4. ADMIN: CREATE DRIVER
+# --------------------------------------------------
 
 @router.post("/admin/drivers", status_code=201)
 def create_driver_account(
@@ -372,6 +389,10 @@ def create_driver_account(
         )
 
 
+# --------------------------------------------------
+# 5. ADMIN: LIST DRIVERS
+# --------------------------------------------------
+
 @router.get("/admin/drivers")
 def list_driver_accounts(
     admin_secret: Optional[str] = Header(
@@ -400,6 +421,10 @@ def list_driver_accounts(
         "drivers": drivers,
     }
 
+
+# --------------------------------------------------
+# 6. ADMIN: DISABLE DRIVER
+# --------------------------------------------------
 
 @router.patch("/admin/drivers/{driver_id}/disable")
 def disable_driver_account(
@@ -438,3 +463,186 @@ def disable_driver_account(
         "message": "Driver account disabled.",
         "driver": updated,
     }
+
+
+# --------------------------------------------------
+# 7. ADMIN: REGISTER / REGENERATE AMBULANCE QR
+# --------------------------------------------------
+
+@router.post("/admin/ambulances/{ambulance_id}/qr", status_code=201)
+def register_ambulance_qr(
+    ambulance_id: UUID,
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Driver-Admin-Secret",
+    ),
+):
+    """
+    Generate a unique QR token for a demonstration ambulance.
+
+    Only the SHA-256 hash is stored in the database.
+    The raw token is returned once for QR image generation.
+
+    Calling this endpoint again replaces the previous token.
+    """
+
+    _verify_admin_secret(admin_secret)
+
+    ambulance = fetch_one(
+        """
+        SELECT
+            id::text AS ambulance_id,
+            vehicle_code,
+            is_demo,
+            is_active
+        FROM public.ambulances
+        WHERE id = %s
+        """,
+        (str(ambulance_id),),
+    )
+
+    if not ambulance:
+        raise HTTPException(
+            status_code=404,
+            detail="Ambulance not found.",
+        )
+
+    if not ambulance["is_demo"]:
+        raise HTTPException(
+            status_code=403,
+            detail="QR registration is restricted to demo ambulances.",
+        )
+
+    if not ambulance["is_active"]:
+        raise HTTPException(
+            status_code=409,
+            detail="This ambulance is inactive.",
+        )
+
+    # Generate a cryptographically random QR token.
+    qr_token = secrets.token_urlsafe(32)
+
+    # Store only the SHA-256 hash, never the raw token.
+    qr_token_hash = hashlib.sha256(
+        qr_token.encode("utf-8")
+    ).hexdigest()
+
+    try:
+        registered = execute_returning(
+            """
+            INSERT INTO public.ambulance_presence_qr (
+                ambulance_id,
+                qr_token_hash,
+                is_active,
+                created_at,
+                updated_at
+            )
+            VALUES (%s, %s, TRUE, NOW(), NOW())
+
+            ON CONFLICT (ambulance_id)
+            DO UPDATE SET
+                qr_token_hash = EXCLUDED.qr_token_hash,
+                is_active = TRUE,
+                updated_at = NOW()
+
+            RETURNING
+                ambulance_id::text AS ambulance_id,
+                is_active,
+                created_at,
+                updated_at
+            """,
+            (
+                str(ambulance_id),
+                qr_token_hash,
+            ),
+        )
+
+        if not registered:
+            raise HTTPException(
+                status_code=503,
+                detail="Could not register the ambulance QR code.",
+            )
+
+        return {
+            "success": True,
+            "message": (
+                "Ambulance QR token generated. "
+                "The previous token, if any, is no longer valid."
+            ),
+            "ambulance": {
+                "ambulance_id": ambulance["ambulance_id"],
+                "vehicle_code": ambulance["vehicle_code"],
+            },
+            "qr_token": qr_token,
+            "qr_payload": qr_token,
+            "qr_registration": registered,
+            "security_notice": (
+                "The raw QR token is returned only during generation. "
+                "Store or print the QR code securely. "
+                "Generating another QR code invalidates the previous one."
+            ),
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not register the ambulance QR code.",
+        )
+
+
+# --------------------------------------------------
+# 8. ADMIN: REVOKE AMBULANCE QR
+# --------------------------------------------------
+
+@router.patch("/admin/ambulances/{ambulance_id}/qr/revoke")
+def revoke_ambulance_qr(
+    ambulance_id: UUID,
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Driver-Admin-Secret",
+    ),
+):
+    """Deactivate an ambulance QR token."""
+
+    _verify_admin_secret(admin_secret)
+
+    try:
+        revoked = execute_returning(
+            """
+            UPDATE public.ambulance_presence_qr
+            SET
+                is_active = FALSE,
+                updated_at = NOW()
+            WHERE ambulance_id = %s
+              AND is_active = TRUE
+            RETURNING
+                ambulance_id::text AS ambulance_id,
+                is_active,
+                updated_at
+            """,
+            (str(ambulance_id),),
+        )
+
+        if not revoked:
+            raise HTTPException(
+                status_code=404,
+                detail="No active QR registration was found for this ambulance.",
+            )
+
+        return {
+            "success": True,
+            "message": "Ambulance QR registration has been revoked.",
+            "qr_registration": revoked,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not revoke the ambulance QR registration.",
+        )
