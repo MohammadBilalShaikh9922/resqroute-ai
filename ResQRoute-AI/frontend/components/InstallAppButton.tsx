@@ -12,6 +12,8 @@ interface BeforeInstallPromptEvent extends Event {
   }>;
 }
 
+const INSTALL_KEY = "resqroute-pwa-installed";
+
 export default function InstallAppButton() {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -25,27 +27,31 @@ export default function InstallAppButton() {
   );
 
   useEffect(() => {
-    const checkInstalled = () => {
-      const standalone =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (navigator as Navigator & { standalone?: boolean })
-          .standalone === true;
+    const isStandalone = () =>
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean })
+        .standalone === true;
 
-      if (standalone) {
+    const checkInstalled = () => {
+      if (isStandalone()) {
+        localStorage.setItem(INSTALL_KEY, "true");
         setInstalled(true);
         setInstalling(false);
+        return;
       }
+
+      setInstalled(localStorage.getItem(INSTALL_KEY) === "true");
     };
 
     checkInstalled();
 
-    const userAgent = window.navigator.userAgent;
-    const ios =
-      /iPad|iPhone|iPod/.test(userAgent) ||
-      (navigator.platform === "MacIntel" &&
-        navigator.maxTouchPoints > 1);
+    const userAgent = navigator.userAgent;
 
-    setIsIOS(ios);
+    setIsIOS(
+      /iPad|iPhone|iPod/.test(userAgent) ||
+        (navigator.platform === "MacIntel" &&
+          navigator.maxTouchPoints > 1)
+    );
 
     const handleBeforeInstall = (event: Event) => {
       event.preventDefault();
@@ -53,29 +59,32 @@ export default function InstallAppButton() {
     };
 
     const handleInstalled = () => {
+      localStorage.setItem(INSTALL_KEY, "true");
+      setInstalled(true);
+      setInstalling(false);
+      setInstallPrompt(null);
+
       if (installTimeout.current) {
         clearTimeout(installTimeout.current);
         installTimeout.current = null;
       }
-
-      setInstalled(true);
-      setInstalling(false);
-      setInstallPrompt(null);
     };
 
     const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        checkInstalled();
-      }
+      if (!document.hidden) checkInstalled();
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === INSTALL_KEY) checkInstalled();
     };
 
     window.addEventListener(
       "beforeinstallprompt",
       handleBeforeInstall
     );
-
     window.addEventListener("appinstalled", handleInstalled);
     window.addEventListener("focus", checkInstalled);
+    window.addEventListener("storage", handleStorage);
 
     document.addEventListener(
       "visibilitychange",
@@ -87,9 +96,9 @@ export default function InstallAppButton() {
         "beforeinstallprompt",
         handleBeforeInstall
       );
-
       window.removeEventListener("appinstalled", handleInstalled);
       window.removeEventListener("focus", checkInstalled);
+      window.removeEventListener("storage", handleStorage);
 
       document.removeEventListener(
         "visibilitychange",
@@ -103,7 +112,6 @@ export default function InstallAppButton() {
   }, []);
 
   async function handleInstall() {
-    // Prevent accidental repeated taps.
     if (installed || installing) return;
 
     if (isIOS) {
@@ -117,38 +125,35 @@ export default function InstallAppButton() {
       return;
     }
 
-    if (installPrompt) {
-      setInstalling(true);
-
-      try {
-        await installPrompt.prompt();
-
-        const choice = await installPrompt.userChoice;
-
-        setInstallPrompt(null);
-
-        if (choice.outcome === "dismissed") {
-          setInstalling(false);
-          return;
-        }
-
-        // Wait for the browser's installation confirmation.
-        // Do not report success just because the prompt was accepted.
-        installTimeout.current = setTimeout(() => {
-          setInstalling(false);
-          installTimeout.current = null;
-        }, 60000);
-      } catch (error) {
-        console.error("Installation request failed:", error);
-        setInstalling(false);
-      }
-
+    if (!installPrompt) {
+      window.alert(
+        "To install ResQRoute AI, open Chrome's menu and select Install app."
+      );
       return;
     }
 
-    window.alert(
-      "To install ResQRoute AI, open Chrome's menu and select Install app."
-    );
+    setInstalling(true);
+
+    try {
+      await installPrompt.prompt();
+
+      const choice = await installPrompt.userChoice;
+
+      setInstallPrompt(null);
+
+      if (choice.outcome === "dismissed") {
+        setInstalling(false);
+        return;
+      }
+
+      installTimeout.current = setTimeout(() => {
+        setInstalling(false);
+        installTimeout.current = null;
+      }, 60000);
+    } catch (error) {
+      console.error("Installation request failed:", error);
+      setInstalling(false);
+    }
   }
 
   return (
@@ -160,7 +165,7 @@ export default function InstallAppButton() {
         installed
           ? "ResQRoute AI is installed"
           : installing
-            ? "ResQRoute AI installation in progress"
+            ? "Installation in progress"
             : "Install ResQRoute AI"
       }
       style={{
