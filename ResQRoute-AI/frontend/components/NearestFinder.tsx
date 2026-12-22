@@ -417,7 +417,7 @@ export default function NearestFinder() {
     ) ?? null;
 
   return (
-    <div style={{ display: "grid", gap: "18px" }}>
+    <div className="resq-nearest-root">
       <section className="panel">
         <div className="panel-heading">
           <div>
@@ -1148,6 +1148,123 @@ export default function NearestFinder() {
           </p>
         </div>
       </div>
+      
+      <style jsx global>{`
+        .resq-nearest-root {
+          display: grid !important;
+          grid-template-columns: minmax(0, 1fr) !important;
+          gap: 18px !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          overflow-x: clip !important;
+          box-sizing: border-box !important;
+        }
+
+        .resq-nearest-root,
+        .resq-nearest-root * {
+          box-sizing: border-box !important;
+        }
+
+        .resq-nearest-root > * {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+        }
+
+        .resq-nearest-root .panel {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          overflow-wrap: anywhere !important;
+        }
+
+        .resq-nearest-root .panel-heading {
+          min-width: 0 !important;
+          max-width: 100% !important;
+          flex-wrap: wrap !important;
+          gap: 12px !important;
+        }
+
+        .resq-nearest-root .panel-heading > div {
+          min-width: 0 !important;
+          flex: 1 1 180px !important;
+        }
+
+        .resq-nearest-root button,
+        .resq-nearest-root input,
+        .resq-nearest-root select,
+        .resq-nearest-root textarea {
+          max-width: 100% !important;
+          min-width: 0 !important;
+        }
+
+        .resq-nearest-root .table-wrap {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          overflow-x: auto !important;
+          -webkit-overflow-scrolling: touch !important;
+        }
+
+        .resq-nearest-root table {
+          min-width: 600px !important;
+          width: 100% !important;
+        }
+
+        .resq-nearest-root .resqroute-map-empty,
+        .resq-nearest-root .leaflet-container {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+        }
+
+        @media (max-width: 600px) {
+          .resq-nearest-root {
+            gap: 14px !important;
+          }
+
+          .resq-nearest-root .panel {
+            padding: 15px !important;
+            border-radius: 16px !important;
+          }
+
+          .resq-nearest-root [style*="repeat(auto-fit"] {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+
+          .resq-nearest-root .panel-heading h2 {
+            font-size: 19px !important;
+            line-height: 1.35 !important;
+            overflow-wrap: anywhere !important;
+          }
+
+          .resq-nearest-root .panel-heading p {
+            font-size: 12px !important;
+            line-height: 1.6 !important;
+            overflow-wrap: anywhere !important;
+          }
+
+          .resq-nearest-root .primary-button,
+          .resq-nearest-root .secondary-button {
+            min-height: 44px !important;
+            max-width: 100% !important;
+            white-space: normal !important;
+          }
+
+          .resq-nearest-root .form-warning {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+          }
+
+          .resq-nearest-root .form-warning p {
+            overflow-wrap: anywhere !important;
+          }
+        }
+      `}</style>
+</div>
+
     </div>
   );
 }
