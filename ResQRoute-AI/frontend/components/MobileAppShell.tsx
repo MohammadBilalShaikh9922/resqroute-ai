@@ -18,8 +18,8 @@ import {
 import NearestFinder from "./NearestFinder";
 import DriverDashboard from "./DriverDashboard";
 import {
-  registerUser,
-  loginUser,
+  requestPhoneOtp,
+  verifyPhoneOtp,
   getUserProfile,
   updateUserProfile,
   logoutUser,
@@ -52,11 +52,11 @@ export default function MobileAppShell() {
   const [saved, setSaved] = useState(false);
 
   const [loggedIn, setLoggedIn] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
 
-  const [authFullName, setAuthFullName] = useState("");
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
+  const [authPhone, setAuthPhone] = useState("");
+  const [authOtp, setAuthOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [demoOtp, setDemoOtp] = useState("");
 
   const [authLoading, setAuthLoading] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -120,55 +120,63 @@ export default function MobileAppShell() {
     setProfileError("");
   };
 
-  // Register a new account or log in to an existing account.
-  const handleAuthSubmit = async () => {
+  // Generate a free demo OTP for the entered Indian phone number.
+  // This demo code is returned by the backend and is not sent by SMS.
+  const handleRequestOtp = async () => {
     setAuthError("");
     setProfileError("");
 
-    if (!authEmail.trim() || !authPassword) {
-      setAuthError("Please enter your email and password.");
-      return;
-    }
+    const normalizedPhone = authPhone.replace(/[\s-]/g, "");
 
-    if (
-      authMode === "register" &&
-      authFullName.trim().length < 2
-    ) {
-      setAuthError("Please enter your full name.");
-      return;
-    }
-
-    if (authPassword.length < 8) {
-      setAuthError(
-        "Password must contain at least 8 characters."
-      );
+    if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
+      setAuthError("Please enter a valid Indian mobile number.");
       return;
     }
 
     setAuthLoading(true);
 
     try {
-      if (authMode === "register") {
-        await registerUser(
-          authFullName.trim(),
-          authEmail.trim(),
-          authPassword
-        );
-      } else {
-        await loginUser(
-          authEmail.trim(),
-          authPassword
-        );
-      }
+      const result = await requestPhoneOtp(normalizedPhone);
 
-      setAuthPassword("");
+      setAuthPhone(result.phone || normalizedPhone);
+      setDemoOtp(result.demo_otp);
+      setOtpSent(true);
+      setAuthOtp("");
+    } catch (error) {
+      setAuthError(
+        error instanceof Error
+          ? error.message
+          : "Unable to generate demo OTP."
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Verify the demo OTP and open the user's saved profile.
+  const handleVerifyOtp = async () => {
+    setAuthError("");
+
+    if (!/^\d{6}$/.test(authOtp.trim())) {
+      setAuthError("Enter the six-digit OTP.");
+      return;
+    }
+
+    setAuthLoading(true);
+
+    try {
+      await verifyPhoneOtp(authPhone.trim(), authOtp.trim());
+
+      setAuthOtp("");
+      setDemoOtp("");
+      setOtpSent(false);
 
       await loadProfile();
     } catch (error) {
       setAuthError(
         error instanceof Error
           ? error.message
-          : "Authentication failed. Please try again."
+          : "OTP verification failed. Please try again."
       );
     } finally {
       setAuthLoading(false);
@@ -225,7 +233,10 @@ export default function MobileAppShell() {
     setLoggedIn(false);
     setProfile(emptyProfile);
     setSaved(false);
-    setAuthPassword("");
+    setAuthPhone("");
+    setAuthOtp("");
+    setDemoOtp("");
+    setOtpSent(false);
     setAuthError("");
     setProfileError("");
   };
@@ -396,19 +407,13 @@ export default function MobileAppShell() {
         <>
           <div className="privacy-notice">
             <ShieldCheck size={19} />
-
             <div>
-              <strong>
-                {authMode === "login"
-                  ? "Sign in to your account"
-                  : "Create your ResQRoute account"}
-              </strong>
-
+              <strong>Free Demo Phone Login</strong>
               <p>
-                Your profile is linked to your account and
-                stored in the application database. Do not
-                enter real medical or emergency information
-                in this demo prototype.
+                Enter your mobile number to access your demo account.
+                No name or email is required. No SMS is sent. The demo
+                OTP is displayed in this app and this authentication
+                is not suitable for real emergency use.
               </p>
             </div>
           </div>
@@ -418,115 +423,100 @@ export default function MobileAppShell() {
               <div className="auth-icon">
                 <UserRound size={22} />
               </div>
-
               <div>
                 <h2>
-                  {authMode === "login"
-                    ? "Welcome back"
-                    : "Create an account"}
+                  {otpSent ? "Verify your phone number" : "Continue with phone"}
                 </h2>
-
                 <p>
-                  {authMode === "login"
-                    ? "Sign in to access your saved profile."
-                    : "Register once to save your profile details."}
+                  {otpSent
+                    ? "Enter the six-digit demo code shown below."
+                    : "Use your phone number to access your ResQRoute profile."}
                 </p>
               </div>
             </div>
 
             <div className="auth-form">
-              {authMode === "register" && (
+              {!otpSent ? (
                 <label>
-                  Full name
-
+                  Mobile number
                   <input
-                    type="text"
-                    value={authFullName}
-                    onChange={(event) =>
-                      setAuthFullName(event.target.value)
-                    }
-                    placeholder="Enter your full name"
-                    autoComplete="name"
+                    type="tel"
+                    inputMode="tel"
+                    value={authPhone}
+                    onChange={(event) => setAuthPhone(event.target.value)}
+                    placeholder="+91 98765 43210"
+                    autoComplete="tel"
+                    maxLength={16}
                   />
                 </label>
+              ) : (
+                <>
+                  <div className="demo-otp-box" role="status">
+                    <strong>Your Demo OTP</strong>
+                    <span>{demoOtp}</span>
+                    <small>
+                      This code is displayed for demonstration. No SMS was sent.
+                    </small>
+                  </div>
+
+                  <label>
+                    Six-digit OTP
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={authOtp}
+                      onChange={(event) =>
+                        setAuthOtp(
+                          event.target.value.replace(/\D/g, "").slice(0, 6)
+                        )
+                      }
+                      placeholder="Enter 6-digit OTP"
+                    />
+                  </label>
+                </>
               )}
 
-              <label>
-                Email address
-
-                <input
-                  type="email"
-                  value={authEmail}
-                  onChange={(event) =>
-                    setAuthEmail(event.target.value)
-                  }
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                />
-              </label>
-
-              <label>
-                Password
-
-                <input
-                  type="password"
-                  value={authPassword}
-                  onChange={(event) =>
-                    setAuthPassword(event.target.value)
-                  }
-                  placeholder="At least 8 characters"
-                  autoComplete={
-                    authMode === "login"
-                      ? "current-password"
-                      : "new-password"
-                  }
-                  minLength={8}
-                />
-              </label>
-
               {authError && (
-                <div
-                  className="form-error"
-                  role="alert"
-                >
+                <div className="form-error" role="alert">
                   {authError}
                 </div>
               )}
 
-              <button
-                className="save-profile-button"
-                onClick={handleAuthSubmit}
-                disabled={authLoading}
-              >
-                {authLoading
-                  ? "Please wait..."
-                  : authMode === "login"
-                    ? "Sign In"
-                    : "Create Account"}
-              </button>
-            </div>
+              {!otpSent ? (
+                <button
+                  className="save-profile-button"
+                  onClick={handleRequestOtp}
+                  disabled={authLoading}
+                >
+                  {authLoading ? "Generating..." : "Generate Demo OTP"}
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="save-profile-button"
+                    onClick={handleVerifyOtp}
+                    disabled={authLoading || authOtp.length !== 6}
+                  >
+                    {authLoading ? "Verifying..." : "Verify & Continue"}
+                  </button>
 
-            <div className="auth-switch">
-              {authMode === "login"
-                ? "New to ResQRoute?"
-                : "Already have an account?"}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode(
-                    authMode === "login"
-                      ? "register"
-                      : "login"
-                  );
-
-                  setAuthError("");
-                }}
-              >
-                {authMode === "login"
-                  ? "Create account"
-                  : "Sign in"}
-              </button>
+                  <button
+                    type="button"
+                    className="logout-button"
+                    onClick={() => {
+                      setOtpSent(false);
+                      setDemoOtp("");
+                      setAuthOtp("");
+                      setAuthError("");
+                    }}
+                    disabled={authLoading}
+                  >
+                    Change phone number
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </>
@@ -1282,24 +1272,34 @@ export default function MobileAppShell() {
           border-color: var(--app-green);
         }
 
-        .auth-switch {
+        .demo-otp-box {
           display: flex;
-          flex-wrap: wrap;
-          justify-content: center;
-          gap: 5px;
-          margin-top: 19px;
-          color: var(--app-muted);
-          font-size: 11px;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;
+          padding: 17px;
+          border: 1px dashed rgba(22, 134, 83, 0.45);
+          border-radius: 12px;
+          background: rgba(22, 134, 83, 0.06);
+          text-align: center;
         }
 
-        .auth-switch button {
-          padding: 0;
-          border: 0;
+        .demo-otp-box strong {
+          color: var(--app-text);
+          font-size: 12px;
+        }
+
+        .demo-otp-box span {
           color: var(--app-green);
-          background: transparent;
-          font: inherit;
-          font-weight: 800;
-          cursor: pointer;
+          font-size: 30px;
+          font-weight: 900;
+          letter-spacing: 8px;
+        }
+
+        .demo-otp-box small {
+          color: var(--app-muted);
+          font-size: 10px;
+          line-height: 1.5;
         }
 
         .form-error {
