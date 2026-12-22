@@ -7,21 +7,25 @@ import os
 import re
 import secrets
 import time
+import urllib.error
+import urllib.request
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from .db import execute_returning, fetch_one
+from .db import execute_returning, fetch_all, fetch_one
 
 
-router = APIRouter(
-    tags=["User Accounts and Profiles"],
-)
+router = APIRouter(tags=["User Accounts and Profiles"])
 
 TOKEN_LIFETIME_SECONDS = 12 * 60 * 60
 PASSWORD_ITERATIONS = 310000
+OTP_LIFETIME_SECONDS = 5 * 60
+OTP_MAX_ATTEMPTS = 5
+OTP_RESEND_SECONDS = 60
+OTP_MAX_REQUESTS_PER_HOUR = 5
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -41,6 +45,17 @@ class UserLoginPayload(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class PhoneOtpRequest(BaseModel):
+    phone: str = Field(min_length=10, max_length=20)
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+
+
+class PhoneOtpVerify(BaseModel):
+    phone: str = Field(min_length=10, max_length=20)
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+
+
 class UserProfileUpdate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     phone: Optional[str] = Field(default=None, max_length=30)
@@ -51,7 +66,38 @@ class UserProfileUpdate(BaseModel):
 
 
 # --------------------------------------------------
+# PHONE NORMALIZATION
+# --------------------------------------------------
+
+def normalize_phone(phone: str) -> str:
+    digits = re.sub(r"\D", "", phone or "")
+
+    if len(digits) == 10:
+        digits = "91" + digits
+    elif len(digits) == 12 and digits.startswith("91"):
+        pass
+    else:
+        raise HTTPException(
+            status_code=422,
+            detail="Enter a valid 10-digit Indian mobile number.",
+        )
+
+    if not digits[2:].startswith(tuple("6789")):
+        raise HTTPException(
+            status_code=422,
+            detail="Enter a valid Indian mobile number.",
+        )
+
+    return "+" + digits
+
+
+def phone_digits(phone: str) -> str:
+    return re.sub(r"\D", "", phone)
+
+
+# --------------------------------------------------
 # EMAIL AND PASSWORD SECURITY
+# Kept for existing desktop website accounts.
 # --------------------------------------------------
 
 def normalize_email(email: str) -> str:
@@ -112,7 +158,7 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
 
 # --------------------------------------------------
-# SIGNED USER SESSION TOKENS
+# USER SESSION TOKENS
 # --------------------------------------------------
 
 def token_secret() -> bytes:
@@ -189,7 +235,6 @@ def read_user_token(token: str) -> dict:
 
     except HTTPException:
         raise
-
     except Exception:
         raise HTTPException(
             status_code=401,
@@ -249,7 +294,7 @@ def public_user(user: dict) -> dict:
     return {
         "id": user["id"],
         "full_name": user["full_name"],
-        "email": user["email"],
+        "email": user.get("email"),
         "phone": user.get("phone"),
         "emergency_contact": user.get("emergency_contact"),
         "home_address": user.get("home_address"),
@@ -259,7 +304,334 @@ def public_user(user: dict) -> dict:
 
 
 # --------------------------------------------------
+# BREVO SMS
+# --------------------------------------------------
+
+def otp_hash(phone: str, otp: str) -> str:
+    message = f"{phone}:{otp}".encode("utf-8")
+
+    return hmac.new(
+        token_secret(),
+        message,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def send_brevo_sms(phone: str, otp: str) -> None:
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
+    sender = os.getenv("BREVO_SMS_SENDER", "").strip()
+
+    if not api_key or not sender:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS service is not configured yet.",
+        )
+
+    recipient = phone_digits(phone)
+
+    body = {
+        "sender": sender,
+        "recipient": recipient,
+        "content": (
+            f"Your ResQRoute AI verification code is {otp}. "
+            "It expires in 5 minutes. Do not share this code."
+        ),
+        "type": "transactional",
+    }
+
+    request = urllib.request.Request(
+        "https://api.brevo.com/v3/transactionalSMS/send",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            if response.status not in (200, 201, 202):
+                raise HTTPException(
+                    status_code=502,
+                    detail="The SMS provider did not accept the message.",
+                )
+
+    except urllib.error.HTTPError as exc:
+        # Do not expose provider credentials or response details.
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "SMS delivery could not be started. "
+                "Check your Brevo SMS configuration and sender approval."
+            ),
+        ) from exc
+
+    except urllib.error.URLError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Could not connect to the SMS provider. Please try again.",
+        ) from exc
+
+
+# --------------------------------------------------
+# REQUEST PHONE OTP
+# --------------------------------------------------
+
+@router.post("/api/v1/user-auth/phone/request-otp")
+def request_phone_otp(payload: PhoneOtpRequest):
+    phone = normalize_phone(payload.phone)
+    otp = f"{secrets.randbelow(1000000):06d}"
+    hashed = otp_hash(phone, otp)
+
+    try:
+        challenge = execute_returning(
+            """
+            INSERT INTO public.user_phone_otps (
+                phone,
+                otp_hash,
+                expires_at,
+                attempts,
+                last_sent_at,
+                request_count,
+                request_window_started_at
+            )
+            VALUES (
+                %s,
+                %s,
+                NOW() + INTERVAL '5 minutes',
+                0,
+                NOW(),
+                1,
+                NOW()
+            )
+            ON CONFLICT (phone)
+            DO UPDATE SET
+                otp_hash = EXCLUDED.otp_hash,
+                expires_at = EXCLUDED.expires_at,
+                attempts = 0,
+                last_sent_at = NOW(),
+                request_count = CASE
+                    WHEN public.user_phone_otps.request_window_started_at
+                         < NOW() - INTERVAL '1 hour'
+                    THEN 1
+                    ELSE public.user_phone_otps.request_count + 1
+                END,
+                request_window_started_at = CASE
+                    WHEN public.user_phone_otps.request_window_started_at
+                         < NOW() - INTERVAL '1 hour'
+                    THEN NOW()
+                    ELSE public.user_phone_otps.request_window_started_at
+                END
+            WHERE
+                public.user_phone_otps.last_sent_at
+                    <= NOW() - INTERVAL '60 seconds'
+                AND (
+                    public.user_phone_otps.request_window_started_at
+                        < NOW() - INTERVAL '1 hour'
+                    OR public.user_phone_otps.request_count < 5
+                )
+            RETURNING phone
+            """,
+            (phone, hashed),
+        )
+
+        if not challenge:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    "Please wait before requesting another code. "
+                    "The maximum is 5 codes per hour."
+                ),
+            )
+
+        send_brevo_sms(phone, otp)
+
+        return {
+            "message": "Verification code sent if SMS delivery is available.",
+            "phone": phone,
+            "expires_in": OTP_LIFETIME_SECONDS,
+            "resend_after": OTP_RESEND_SECONDS,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not request a verification code. Please try again.",
+        ) from exc
+
+
+# --------------------------------------------------
+# VERIFY PHONE OTP AND SIGN IN / REGISTER
+# --------------------------------------------------
+
+@router.post("/api/v1/user-auth/phone/verify-otp")
+def verify_phone_otp(payload: PhoneOtpVerify):
+    phone = normalize_phone(payload.phone)
+
+    challenge = fetch_one(
+        """
+        SELECT otp_hash, expires_at, attempts
+        FROM public.user_phone_otps
+        WHERE phone = %s
+        """,
+        (phone,),
+    )
+
+    if (
+        not challenge
+        or challenge["expires_at"] is None
+        or challenge["attempts"] >= OTP_MAX_ATTEMPTS
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="The verification code is invalid or expired. Request a new code.",
+        )
+
+    expected_hash = challenge["otp_hash"]
+    supplied_hash = otp_hash(phone, payload.otp)
+
+    if not hmac.compare_digest(expected_hash, supplied_hash):
+        execute_returning(
+            """
+            UPDATE public.user_phone_otps
+            SET attempts = attempts + 1
+            WHERE phone = %s
+            RETURNING phone
+            """,
+            (phone,),
+        )
+
+        raise HTTPException(
+            status_code=400,
+            detail="Incorrect verification code.",
+        )
+
+    # Check both the normalized format and legacy 10-digit formats.
+    # This helps existing users retain accounts that stored their
+    # phone number without the +91 country prefix.
+    matching_users = fetch_all(
+        """
+        SELECT
+            id::text AS id,
+            full_name,
+            email,
+            phone,
+            token_version,
+            is_active
+        FROM public.app_users
+        WHERE RIGHT(
+            REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'),
+            10
+        ) = %s
+        ORDER BY created_at ASC
+        LIMIT 2
+        """,
+        (phone_digits(phone)[-10:],),
+    )
+
+    if len(matching_users) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "More than one account uses this mobile number. "
+                "Please contact support to resolve the duplicate accounts."
+            ),
+        )
+
+    if matching_users:
+        user = matching_users[0]
+
+        if not user["is_active"]:
+            raise HTTPException(
+                status_code=403,
+                detail="This account is currently unavailable.",
+            )
+
+        try:
+            user = execute_returning(
+                """
+                UPDATE public.app_users
+                SET
+                    phone = %s,
+                    phone_verified = TRUE,
+                    updated_at = NOW()
+                WHERE id = %s
+                RETURNING
+                    id::text AS id,
+                    full_name,
+                    email,
+                    phone,
+                    token_version,
+                    is_active
+                """,
+                (phone, user["id"]),
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="This phone number is already linked to another account.",
+            ) from exc
+
+    else:
+        full_name = (payload.full_name or "").strip()
+
+        if len(full_name) < 2:
+            raise HTTPException(
+                status_code=422,
+                detail="Enter your full name to create a new account.",
+            )
+
+        try:
+            user = execute_returning(
+                """
+                INSERT INTO public.app_users (
+                    full_name,
+                    phone,
+                    phone_verified
+                )
+                VALUES (%s, %s, TRUE)
+                RETURNING
+                    id::text AS id,
+                    full_name,
+                    email,
+                    phone,
+                    token_version,
+                    is_active
+                """,
+                (full_name, phone),
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="Could not create this account. Please try again.",
+            ) from exc
+
+    # Consume the OTP after successful verification.
+    execute_returning(
+        """
+        DELETE FROM public.user_phone_otps
+        WHERE phone = %s
+        RETURNING phone
+        """,
+        (phone,),
+    )
+
+    return {
+        "message": "Phone number verified. Login successful.",
+        "access_token": create_user_token(user),
+        "token_type": "bearer",
+        "expires_in": TOKEN_LIFETIME_SECONDS,
+        "user": public_user(user),
+    }
+
+
+# --------------------------------------------------
 # REGISTER
+# Kept for existing desktop website accounts.
 # --------------------------------------------------
 
 @router.post("/api/v1/user-auth/register", status_code=201)
@@ -299,11 +671,9 @@ def register_user(payload: UserRegisterPayload):
                 detail="Could not create your account.",
             )
 
-        token = create_user_token(user)
-
         return {
             "message": "Your account has been created.",
-            "access_token": token,
+            "access_token": create_user_token(user),
             "token_type": "bearer",
             "expires_in": TOKEN_LIFETIME_SECONDS,
             "user": {
@@ -315,22 +685,22 @@ def register_user(payload: UserRegisterPayload):
 
     except HTTPException:
         raise
-
     except Exception as exc:
         if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
             raise HTTPException(
                 status_code=409,
                 detail="An account with this email already exists.",
-            )
+            ) from exc
 
         raise HTTPException(
             status_code=503,
             detail="Could not create your account. Please try again.",
-        )
+        ) from exc
 
 
 # --------------------------------------------------
 # LOGIN
+# Kept for existing desktop website accounts.
 # --------------------------------------------------
 
 @router.post("/api/v1/user-auth/login")
@@ -355,6 +725,7 @@ def login_user(payload: UserLoginPayload):
     if (
         not user
         or not user["is_active"]
+        or not user["password_hash"]
         or not verify_password(payload.password, user["password_hash"])
     ):
         raise HTTPException(
@@ -390,9 +761,7 @@ def current_user(user: dict = Depends(get_current_user)):
 
 @router.get("/api/v1/user-profile")
 def get_user_profile(user: dict = Depends(get_current_user)):
-    return {
-        "profile": public_user(user),
-    }
+    return {"profile": public_user(user)}
 
 
 # --------------------------------------------------
@@ -412,38 +781,49 @@ def update_user_profile(
             detail="Enter your full name.",
         )
 
-    updated = execute_returning(
-        """
-        UPDATE public.app_users
-        SET
-            full_name = %s,
-            phone = %s,
-            emergency_contact = %s,
-            home_address = %s,
-            blood_group = %s,
-            medical_notes = %s,
-            updated_at = NOW()
-        WHERE id = %s
-        RETURNING
-            id::text AS id,
-            full_name,
-            email,
-            phone,
-            emergency_contact,
-            home_address,
-            blood_group,
-            medical_notes
-        """,
-        (
-            full_name,
-            payload.phone,
-            payload.emergency_contact,
-            payload.home_address,
-            payload.blood_group,
-            payload.medical_notes,
-            user["id"],
-        ),
-    )
+    try:
+        updated = execute_returning(
+            """
+            UPDATE public.app_users
+            SET
+                full_name = %s,
+                phone = %s,
+                phone_verified = CASE
+                    WHEN phone IS DISTINCT FROM %s THEN FALSE
+                    ELSE phone_verified
+                END,
+                emergency_contact = %s,
+                home_address = %s,
+                blood_group = %s,
+                medical_notes = %s,
+                updated_at = NOW()
+            WHERE id = %s
+            RETURNING
+                id::text AS id,
+                full_name,
+                email,
+                phone,
+                emergency_contact,
+                home_address,
+                blood_group,
+                medical_notes
+            """,
+            (
+                full_name,
+                payload.phone,
+                payload.phone,
+                payload.emergency_contact,
+                payload.home_address,
+                payload.blood_group,
+                payload.medical_notes,
+                user["id"],
+            ),
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Could not save this profile. Check whether the phone number is already in use.",
+        ) from exc
 
     if not updated:
         raise HTTPException(
