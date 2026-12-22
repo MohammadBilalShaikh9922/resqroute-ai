@@ -1,11 +1,11 @@
 
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MapContainer,
   TileLayer,
-  Marker,
+  CircleMarker,
   Polyline,
   Popup,
   useMap,
@@ -13,11 +13,12 @@ import {
 import {
   LocateFixed,
   Navigation,
-  MapPin,
-  Hospital,
   Clock3,
   Route as RouteIcon,
   RefreshCw,
+  Volume2,
+  VolumeX,
+  Play,
 } from "lucide-react";
 import L from "leaflet";
 
@@ -32,6 +33,7 @@ type NavigationStep = {
   instruction: string;
   distance: number;
   duration: number;
+  location: Coordinate | null;
 };
 
 type Props = {
@@ -56,6 +58,7 @@ type OSRMStep = {
   maneuver?: {
     type?: string;
     modifier?: string;
+    location?: [number, number];
   };
 };
 
@@ -72,39 +75,6 @@ type OSRMResponse = {
     }[];
   }[];
 };
-
-const createIcon = (
-  color: string,
-  symbol: string,
-  size: number
-) =>
-  L.divIcon({
-    className: "resqroute-map-marker",
-    html: `
-      <div style="
-        width:${size}px;
-        height:${size}px;
-        border-radius:50%;
-        background:${color};
-        border:4px solid #ffffff;
-        box-shadow:0 3px 12px rgba(15,23,42,.35);
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        color:#ffffff;
-        font-size:${size > 40 ? 19 : 16}px;
-        font-weight:900;
-        box-sizing:border-box;
-      ">${symbol}</div>
-    `,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -(size / 2)],
-  });
-
-const driverIcon = createIcon("#2563eb", "A", 46);
-const pickupIcon = createIcon("#16a34a", "P", 38);
-const hospitalIcon = createIcon("#dc2626", "H", 38);
 
 function distanceBetween(a: Coordinate, b: Coordinate) {
   const earthRadius = 6371000;
@@ -129,8 +99,7 @@ function distanceBetween(a: Coordinate, b: Coordinate) {
 }
 
 /**
- * Fits the map when the destination changes or GPS first becomes available.
- * It deliberately does not reset the zoom on every GPS update.
+ * Updates the map when the driver or destination becomes available.
  */
 function MapUpdater({
   driverPosition,
@@ -168,7 +137,8 @@ function MapUpdater({
   }, [
     map,
     destinationKey,
-    Boolean(driverPosition),
+    driverPosition?.latitude,
+    driverPosition?.longitude,
     destination?.latitude,
     destination?.longitude,
   ]);
@@ -176,7 +146,9 @@ function MapUpdater({
   return null;
 }
 
-/** A manual recenter control for the driver's current GPS position. */
+/**
+ * Manual control for centering the map on the driver's GPS position.
+ */
 function MapFollowControl({
   driverPosition,
 }: {
@@ -271,6 +243,24 @@ function describeManeuver(step: OSRMStep) {
     return "You have reached your destination";
   }
 
+  if (type === "roundabout" || type === "rotary") {
+    return modifier
+      ? `At the roundabout, take the ${modifier} exit`
+      : "Continue through the roundabout";
+  }
+
+  if (type === "merge") {
+    return roadName
+      ? `Merge onto ${roadName}`
+      : "Merge onto the road";
+  }
+
+  if (type === "on ramp") {
+    return roadName
+      ? `Take the ramp onto ${roadName}`
+      : "Take the ramp";
+  }
+
   const action = modifier
     ? modifier.charAt(0).toUpperCase() + modifier.slice(1)
     : type === "turn"
@@ -291,9 +281,18 @@ function DriverNavigationMap({
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState("");
 
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [lastSpokenInstruction, setLastSpokenInstruction] = useState(
+    "Voice navigation is turned off."
+  );
+
+  const voiceEnabledRef = useRef(false);
+  const activeStepIndexRef = useRef(0);
   const lastRoutedPosition = useRef<Coordinate | null>(null);
   const lastDestinationKey = useRef("");
   const requestNumber = useRef(0);
+  const arrivedDestinationRef = useRef("");
 
   const destination = useMemo(() => {
     return navigationStage === "hospital" ? hospital : pickup;
@@ -314,16 +313,100 @@ function DriverNavigationMap({
     ? `${navigationStage}:${destination.latitude}:${destination.longitude}`
     : `${navigationStage}:unavailable`;
 
+  /**
+   * Uses the phone's built-in speech synthesis.
+   * Voice is enabled only after the driver presses Enable Voice.
+   */
+  const speak = useCallback((message: string) => {
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window) ||
+      !voiceEnabledRef.current
+    ) {
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.lang = "en-IN";
+    utterance.rate = 0.92;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+
+    window.speechSynthesis.speak(utterance);
+    setLastSpokenInstruction(message);
+  }, []);
+
+  const enableVoice = useCallback(() => {
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window)
+    ) {
+      setRouteError(
+        "Voice navigation is not supported by this browser."
+      );
+      return;
+    }
+
+    voiceEnabledRef.current = true;
+    setVoiceEnabled(true);
+
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.resume();
+
+    const nextStep = route?.steps[activeStepIndexRef.current];
+
+    speak(
+      nextStep?.instruction ||
+        "Voice navigation is enabled. Follow the route on the map."
+    );
+  }, [route, speak]);
+
+  const disableVoice = useCallback(() => {
+    voiceEnabledRef.current = false;
+    setVoiceEnabled(false);
+
+    if (
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window
+    ) {
+      window.speechSynthesis.cancel();
+    }
+
+    setLastSpokenInstruction("Voice navigation is muted.");
+  }, []);
+
+  const replayInstruction = useCallback(() => {
+    const currentStep = route?.steps[activeStepIndexRef.current];
+
+    if (currentStep) {
+      speak(currentStep.instruction);
+      return;
+    }
+
+    if (lastSpokenInstruction) {
+      speak(lastSpokenInstruction);
+    }
+  }, [route, speak, lastSpokenInstruction]);
+
+  /**
+   * Clear route data when the driver changes destination or loses GPS.
+   */
   useEffect(() => {
     if (!driverPosition || !destination) {
       requestNumber.current += 1;
       setRoute(null);
       setRouteLoading(false);
+      setActiveStepIndex(0);
+      activeStepIndexRef.current = 0;
+
       setRouteError(
         !driverPosition
           ? "Start GPS tracking to calculate the road route."
           : "Destination coordinates are unavailable."
       );
+
       return;
     }
 
@@ -344,15 +427,19 @@ function DriverNavigationMap({
     lastDestinationKey.current = destinationKey;
     lastRoutedPosition.current = driverPosition;
 
+    if (destinationChanged) {
+      setRoute(null);
+      setActiveStepIndex(0);
+      activeStepIndexRef.current = 0;
+      arrivedDestinationRef.current = "";
+    }
+
     const currentRequest = ++requestNumber.current;
     let cancelled = false;
 
     const loadRoute = async () => {
       setRouteLoading(true);
       setRouteError("");
-
-      // Clear the previous route when the destination changes.
-      setRoute(null);
 
       try {
         const start =
@@ -400,10 +487,18 @@ function DriverNavigationMap({
 
         for (const leg of selectedRoute.legs || []) {
           for (const step of leg.steps || []) {
+            const instruction = describeManeuver(step);
+
             steps.push({
-              instruction: describeManeuver(step),
+              instruction,
               distance: step.distance || 0,
               duration: step.duration || 0,
+              location: step.maneuver?.location
+                ? {
+                    latitude: step.maneuver.location[1],
+                    longitude: step.maneuver.location[0],
+                  }
+                : null,
             });
           }
         }
@@ -418,6 +513,25 @@ function DriverNavigationMap({
             duration: selectedRoute.duration,
             steps,
           });
+
+          if (destinationChanged) {
+            setActiveStepIndex(0);
+            activeStepIndexRef.current = 0;
+          } else {
+            setActiveStepIndex((previous) => {
+              const next = Math.min(
+                previous,
+                Math.max(steps.length - 1, 0)
+              );
+
+              activeStepIndexRef.current = next;
+              return next;
+            });
+          }
+
+          if (voiceEnabledRef.current) {
+            speak("Route updated.");
+          }
         }
       } catch (error) {
         if (
@@ -450,7 +564,76 @@ function DriverNavigationMap({
     driverPosition?.latitude,
     driverPosition?.longitude,
     destinationKey,
+    destination?.latitude,
+    destination?.longitude,
+    speak,
   ]);
+
+  /**
+   * Automatically announces the next maneuver when the driver
+   * approaches its location.
+   */
+  useEffect(() => {
+    if (
+      !voiceEnabled ||
+      !driverPosition ||
+      !route ||
+      route.steps.length === 0
+    ) {
+      return;
+    }
+
+    const currentIndex = activeStepIndexRef.current;
+    const nextStep = route.steps[currentIndex];
+
+    if (!nextStep) {
+      return;
+    }
+
+    if (!nextStep.location) {
+      const nextIndex = currentIndex + 1;
+      activeStepIndexRef.current = nextIndex;
+      setActiveStepIndex(nextIndex);
+      return;
+    }
+
+    const distanceToManeuver = distanceBetween(
+      driverPosition,
+      nextStep.location
+    );
+
+    // Announce the next maneuver when within approximately 100 metres.
+    if (distanceToManeuver <= 100) {
+      speak(nextStep.instruction);
+
+      const nextIndex = currentIndex + 1;
+      activeStepIndexRef.current = nextIndex;
+      setActiveStepIndex(nextIndex);
+    }
+  }, [
+    voiceEnabled,
+    driverPosition?.latitude,
+    driverPosition?.longitude,
+    route,
+    activeStepIndex,
+    speak,
+  ]);
+
+  /**
+   * Stop speech when the component is removed.
+   */
+  useEffect(() => {
+    return () => {
+      voiceEnabledRef.current = false;
+
+      if (
+        typeof window !== "undefined" &&
+        "speechSynthesis" in window
+      ) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const initialCenter: [number, number] = driverPosition
     ? [driverPosition.latitude, driverPosition.longitude]
@@ -506,55 +689,81 @@ function DriverNavigationMap({
 
           <MapFollowControl driverPosition={driverPosition} />
 
+          {/* Driver GPS marker */}
           {driverPosition && (
-            <Marker
-              position={[
+            <CircleMarker
+              center={[
                 driverPosition.latitude,
                 driverPosition.longitude,
               ]}
-              icon={driverIcon}
-              zIndexOffset={1000}
+              radius={13}
+              pathOptions={{
+                color: "#ffffff",
+                weight: 4,
+                fillColor: "#2563eb",
+                fillOpacity: 1,
+              }}
+              bubblingMouseEvents={false}
             >
               <Popup>
                 <strong>Ambulance / Driver</strong>
                 <br />
                 Current device GPS position
               </Popup>
-            </Marker>
+            </CircleMarker>
           )}
 
+          {/* Pickup marker */}
           {pickup && (
-            <Marker
-              position={[
+            <CircleMarker
+              center={[
                 pickup.latitude,
                 pickup.longitude,
               ]}
-              icon={pickupIcon}
+              radius={11}
+              pathOptions={{
+                color: "#ffffff",
+                weight: 4,
+                fillColor: "#16a34a",
+                fillOpacity: 1,
+              }}
+              bubblingMouseEvents={false}
             >
               <Popup>
                 <strong>Pickup location</strong>
                 <br />
                 Demonstration requester point
               </Popup>
-            </Marker>
+            </CircleMarker>
           )}
 
+          {/* Hospital marker */}
           {hospital && (
-            <Marker
-              position={[
+            <CircleMarker
+              center={[
                 hospital.latitude,
                 hospital.longitude,
               ]}
-              icon={hospitalIcon}
+              radius={11}
+              pathOptions={{
+                color: "#ffffff",
+                weight: 4,
+                fillColor: "#dc2626",
+                fillOpacity: 1,
+              }}
+              bubblingMouseEvents={false}
             >
               <Popup>
-                <strong>{hospitalName || "Demo hospital"}</strong>
+                <strong>
+                  {hospitalName || "Demo hospital"}
+                </strong>
                 <br />
                 Demonstration destination
               </Popup>
-            </Marker>
+            </CircleMarker>
           )}
 
+          {/* Road route */}
           {route && (
             <>
               <Polyline
@@ -583,6 +792,7 @@ function DriverNavigationMap({
         </MapContainer>
       </div>
 
+      {/* Map legend */}
       <div style={styles.legend}>
         <span>
           <i style={{ background: "#2563eb" }} />
@@ -598,6 +808,71 @@ function DriverNavigationMap({
           <i style={{ background: "#dc2626" }} />
           Hospital
         </span>
+      </div>
+
+      {/* Voice navigation controls */}
+      <div style={styles.voicePanel}>
+        <div style={styles.voiceHeader}>
+          <div style={styles.voiceTitle}>
+            <Volume2 size={19} />
+            <div>
+              <strong>Voice navigation</strong>
+              <span>
+                {voiceEnabled
+                  ? "Automatic announcements enabled"
+                  : "Tap below to enable spoken directions"}
+              </span>
+            </div>
+          </div>
+
+          <span
+            style={{
+              ...styles.voiceStatus,
+              ...(voiceEnabled
+                ? styles.voiceStatusActive
+                : styles.voiceStatusMuted),
+            }}
+          >
+            {voiceEnabled ? "VOICE ON" : "VOICE OFF"}
+          </span>
+        </div>
+
+        <div style={styles.voiceButtons}>
+          {!voiceEnabled ? (
+            <button
+              type="button"
+              onClick={enableVoice}
+              style={styles.enableVoiceButton}
+            >
+              <Volume2 size={17} />
+              Enable Voice
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={disableVoice}
+              style={styles.muteButton}
+            >
+              <VolumeX size={17} />
+              Mute Voice
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={replayInstruction}
+            disabled={!route || route.steps.length === 0}
+            style={styles.replayButton}
+          >
+            <Play size={16} />
+            Replay
+          </button>
+        </div>
+
+        <p style={styles.lastInstruction}>
+          <span>Last announcement:</span>
+          {lastSpokenInstruction}
+        </p>
       </div>
 
       {!driverPosition && (
@@ -621,86 +896,49 @@ function DriverNavigationMap({
         </div>
       )}
 
+      {/* Route summary only; written turn-by-turn list removed. */}
       {route && (
-        <>
-          <div style={styles.metrics}>
-            <div style={styles.metric}>
-              <div style={styles.metricHeading}>
-                <RouteIcon size={17} />
-                ROAD DISTANCE
-              </div>
-              <strong style={styles.metricValue}>
-                {formatDistance(route.distance)}
-              </strong>
-              <span style={styles.metricDescription}>
-                Calculated road route
-              </span>
+        <div style={styles.metrics}>
+          <div style={styles.metric}>
+            <div style={styles.metricHeading}>
+              <RouteIcon size={17} />
+              ROAD DISTANCE
             </div>
 
-            <div style={styles.metric}>
-              <div style={styles.metricHeading}>
-                <Clock3 size={17} />
-                BASELINE ETA
-              </div>
-              <strong style={styles.metricValue}>
-                {formatDuration(route.duration)}
-              </strong>
-              <span style={styles.metricDescription}>
-                Routing-service estimate
-              </span>
-            </div>
+            <strong style={styles.metricValue}>
+              {formatDistance(route.distance)}
+            </strong>
+
+            <span style={styles.metricDescription}>
+              Calculated road route
+            </span>
           </div>
 
-          <div style={styles.directions}>
-            <div style={styles.directionsHeader}>
-              <div>
-                <h4 style={styles.directionsTitle}>
-                  Turn-by-turn directions
-                </h4>
-                <p style={styles.directionsDescription}>
-                  Route instructions from the OSRM routing service
-                </p>
-              </div>
-
-              <span style={styles.stepCount}>
-                {route.steps.length} steps
-              </span>
+          <div style={styles.metric}>
+            <div style={styles.metricHeading}>
+              <Clock3 size={17} />
+              BASELINE ETA
             </div>
 
-            {route.steps.length === 0 ? (
-              <p style={styles.info}>
-                No individual route instructions were provided.
-              </p>
-            ) : (
-              <ol style={styles.steps}>
-                {route.steps.map((step, index) => (
-                  <li key={`${index}-${step.instruction}`}>
-                    <div style={styles.stepNumber}>
-                      {index + 1}
-                    </div>
+            <strong style={styles.metricValue}>
+              {formatDuration(route.duration)}
+            </strong>
 
-                    <div style={styles.stepContent}>
-                      <strong>{step.instruction}</strong>
-                      <span>
-                        {formatDistance(step.distance)} ·{" "}
-                        {formatDuration(step.duration)}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <span style={styles.metricDescription}>
+              Routing-service estimate
+            </span>
           </div>
-        </>
+        </div>
       )}
 
       <p style={styles.disclaimer}>
         Demonstration navigation only. Routes and travel estimates
         use OpenStreetMap data and the public OSRM routing service.
         They do not include live traffic, emergency priority or
-        guaranteed arrival times. GPS depends on browser permission
-        and connectivity. Mobile browsers may suspend background
-        tracking.
+        guaranteed arrival times. Voice announcements depend on
+        browser speech support, GPS updates and connectivity.
+        Keep the phone safely mounted and do not operate it while
+        driving.
       </p>
     </section>
   );
@@ -785,6 +1023,107 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "11px",
     fontWeight: 700,
   },
+  voicePanel: {
+    marginTop: "16px",
+    padding: "15px",
+    border: "1px solid #dbeafe",
+    borderRadius: "12px",
+    background: "#f8fbff",
+    minWidth: 0,
+  },
+  voiceHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "12px",
+  },
+  voiceTitle: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    color: "#1d4ed8",
+    minWidth: 0,
+  },
+  voiceTitle: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    color: "#1d4ed8",
+    minWidth: 0,
+  },
+  voiceStatus: {
+    padding: "6px 10px",
+    borderRadius: "20px",
+    fontSize: "10px",
+    fontWeight: 900,
+    letterSpacing: "0.5px",
+  },
+  voiceStatusActive: {
+    color: "#166534",
+    background: "#dcfce7",
+  },
+  voiceStatusMuted: {
+    color: "#64748b",
+    background: "#e2e8f0",
+  },
+  voiceButtons: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "9px",
+    marginTop: "14px",
+  },
+  enableVoiceButton: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    padding: "11px 15px",
+    border: "none",
+    borderRadius: "9px",
+    background: "#2563eb",
+    color: "#ffffff",
+    fontSize: "12px",
+    fontWeight: 800,
+    cursor: "pointer",
+  },
+  muteButton: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    padding: "11px 15px",
+    border: "1px solid #fecaca",
+    borderRadius: "9px",
+    background: "#fff1f2",
+    color: "#b91c1c",
+    fontSize: "12px",
+    fontWeight: 800,
+    cursor: "pointer",
+  },
+  replayButton: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    padding: "11px 15px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "9px",
+    background: "#ffffff",
+    color: "#334155",
+    fontSize: "12px",
+    fontWeight: 800,
+    cursor: "pointer",
+  },
+  lastInstruction: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "6px",
+    margin: "13px 0 0",
+    color: "#334155",
+    fontSize: "11px",
+    lineHeight: 1.6,
+  },
   gpsNotice: {
     display: "flex",
     alignItems: "center",
@@ -850,71 +1189,6 @@ const styles: Record<string, React.CSSProperties> = {
   metricDescription: {
     color: "#64748b",
     fontSize: "11px",
-  },
-  directions: {
-    marginTop: "19px",
-    border: "1px solid #e2e8f0",
-    borderRadius: "11px",
-    padding: "15px",
-    background: "#ffffff",
-  },
-  directionsHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "10px",
-    marginBottom: "14px",
-  },
-  directionsTitle: {
-    fontSize: "15px",
-    margin: 0,
-    color: "#172033",
-    fontWeight: 800,
-  },
-  directionsDescription: {
-    color: "#64748b",
-    fontSize: "11px",
-    margin: "5px 0 0",
-    lineHeight: 1.5,
-  },
-  stepCount: {
-    color: "#1d4ed8",
-    background: "#eff6ff",
-    borderRadius: "20px",
-    padding: "6px 10px",
-    fontSize: "10px",
-    fontWeight: 800,
-  },
-  steps: {
-    display: "grid",
-    gap: "0",
-    padding: 0,
-    margin: 0,
-    listStyle: "none",
-  },
-  stepNumber: {
-    display: "grid",
-    placeItems: "center",
-    width: "25px",
-    height: "25px",
-    borderRadius: "50%",
-    background: "#eff6ff",
-    color: "#1d4ed8",
-    fontSize: "11px",
-    fontWeight: 900,
-    flexShrink: 0,
-  },
-  stepContent: {
-    display: "grid",
-    gap: "5px",
-    minWidth: 0,
-    paddingBottom: "15px",
-  },
-  info: {
-    color: "#64748b",
-    fontSize: "12px",
-    lineHeight: 1.5,
   },
   disclaimer: {
     marginTop: "17px",
