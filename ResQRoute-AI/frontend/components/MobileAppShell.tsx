@@ -418,13 +418,13 @@ export default function MobileAppShell() {
           font-family: Arial, Helvetica, sans-serif;
         }
         .mobile-app-shell {
-          --app-bg: #070c09;
-          --app-panel: #101913;
-          --app-panel-light: #15221a;
-          --app-border: rgba(119, 190, 139, 0.15);
-          --app-green: #55df78;
-          --app-text: #edf7ef;
-          --app-muted: #91a397;
+        --app-bg: #f5f8f6;
+        --app-panel: #ffffff;
+        --app-panel-light: #edf5ef;
+        --app-border: #e1e9e3;
+        --app-green: #168653;
+        --app-text: #17251c;
+        --app-muted: #68796e;
           min-height: 100dvh;
           background: var(--app-bg);
           color: var(--app-text);
@@ -442,7 +442,7 @@ export default function MobileAppShell() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          background: rgba(7, 12, 9, 0.96);
+          background: rgba(255, 255, 255, 0.97);
           border-bottom: 1px solid var(--app-border);
           backdrop-filter: blur(16px);
         }
@@ -523,7 +523,7 @@ export default function MobileAppShell() {
               rgba(85, 223, 120, 0.15),
               transparent 40%
             ),
-            linear-gradient(145deg, #13251a, #0d1510 70%);
+            linear-gradient(145deg, #ffffff, #edf6ef 70%);
         }
 
         .welcome-label {
@@ -550,7 +550,7 @@ export default function MobileAppShell() {
 
         .welcome-section > p {
           margin: 0;
-          color: #a6b6aa;
+          color: #68796e;
           font-size: 13px;
           line-height: 1.7;
         }
@@ -777,7 +777,7 @@ export default function MobileAppShell() {
           display: flex;
           flex-direction: column;
           gap: 8px;
-          color: #dce9df;
+          color: #26382c;
           font-size: 12px;
           font-weight: 700;
         }
@@ -793,7 +793,7 @@ export default function MobileAppShell() {
           border-radius: 10px;
           outline: none;
           color: var(--app-text);
-          background: #09110c;
+          background: #f7faf8;
           font: inherit;
           font-size: 13px;
         }
@@ -884,7 +884,7 @@ export default function MobileAppShell() {
           grid-template-columns: repeat(4, minmax(0, 1fr));
           padding: 9px 5px calc(9px + env(safe-area-inset-bottom));
           border-top: 1px solid var(--app-border);
-          background: rgba(8, 14, 10, 0.97);
+          background: rgba(255, 255, 255, 0.98);
           backdrop-filter: blur(18px);
         }
 
