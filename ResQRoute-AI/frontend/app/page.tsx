@@ -160,19 +160,7 @@ function isDemoRecord(record: { is_demo?: boolean }): boolean {
 }
 
 export default function Home() {
-  const [appModeChecked, setAppModeChecked] = useState(false);
-  const [isInstalledApp, setIsInstalledApp] = useState(false);
-
-  useEffect(() => {
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as Navigator & {
-        standalone?: boolean;
-      }).standalone === true;
-
-    setIsInstalledApp(standalone);
-    setAppModeChecked(true);
-  }, []);
+  
   const [metrics, setMetrics] = useState<Metrics>(emptyMetrics);
   const [requests, setRequests] = useState<EmergencyRequest[]>([]);
   const [ambulances, setAmbulances] = useState<AmbulanceRecord[]>([]);
@@ -593,24 +581,7 @@ export default function Home() {
     );
   }
 
-  if (!appModeChecked) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "grid",
-          placeItems: "center",
-          background: "#080b09",
-          color: "#55df78",
-          fontFamily: "Arial, sans-serif",
-        }}
-      >
-        Loading ResQRoute AI...
-      </div>
-    );
-  }
-
-  if (isInstalledApp) {
+  if (process.env.NEXT_PUBLIC_APP_MODE === "mobile") {
     return <MobileAppShell />;
   }
 
