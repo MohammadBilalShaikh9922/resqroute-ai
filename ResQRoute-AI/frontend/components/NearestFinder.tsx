@@ -22,17 +22,14 @@ import {
   getHospitals,
 } from "../lib/api";
 
-const PuneMap = dynamic(
-  () => import("./PuneMap"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="resqroute-map-empty">
-        Loading pickup selection map…
-      </div>
-    ),
-  }
-);
+const PuneMap = dynamic(() => import("./PuneMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="resqroute-map-empty">
+      Loading pickup selection map…
+    </div>
+  ),
+});
 
 type AmbulanceRecord =
   Awaited<ReturnType<typeof getAmbulances>>[number];
@@ -64,16 +61,21 @@ function validCoordinates(
   latitude: unknown,
   longitude: unknown
 ): boolean {
+  if (
+    latitude === null ||
+    latitude === undefined ||
+    longitude === null ||
+    longitude === undefined ||
+    String(latitude).trim() === "" ||
+    String(longitude).trim() === ""
+  ) {
+    return false;
+  }
+
   const lat = Number(latitude);
   const lon = Number(longitude);
 
   return (
-    latitude !== null &&
-    latitude !== undefined &&
-    longitude !== null &&
-    longitude !== undefined &&
-    String(latitude).trim() !== "" &&
-    String(longitude).trim() !== "" &&
     Number.isFinite(lat) &&
     Number.isFinite(lon) &&
     lat >= -90 &&
@@ -88,7 +90,6 @@ function distanceInKm(
   second: PickupLocation
 ): number {
   const earthRadius = 6371;
-
   const toRadians = (degrees: number) =>
     (degrees * Math.PI) / 180;
 
@@ -106,14 +107,11 @@ function distanceInKm(
       Math.cos(toRadians(second.latitude)) *
       Math.sin(longitudeDifference / 2) ** 2;
 
-  const c =
+  return (
+    earthRadius *
     2 *
-    Math.atan2(
-      Math.sqrt(a),
-      Math.sqrt(1 - a)
-    );
-
-  return earthRadius * c;
+    Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  );
 }
 
 function getDistance(
@@ -131,11 +129,34 @@ function getDistance(
   });
 }
 
-function formatDistance(distance: number) {
+function formatDistance(distance: number): string {
   return distance < 1
     ? `${(distance * 1000).toFixed(0)} m`
     : `${distance.toFixed(2)} km`;
 }
+
+const sectionStyle: React.CSSProperties = {
+  width: "100%",
+  minWidth: 0,
+  boxSizing: "border-box",
+};
+
+const responsiveGridStyle: React.CSSProperties = {
+  display: "grid",
+  gridTemplateColumns:
+    "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+  gap: "14px",
+  width: "100%",
+  minWidth: 0,
+};
+
+const infoCardStyle: React.CSSProperties = {
+  minWidth: 0,
+  padding: "18px",
+  borderRadius: "12px",
+  boxSizing: "border-box",
+  overflowWrap: "anywhere",
+};
 
 export default function NearestFinder() {
   const [ambulances, setAmbulances] =
@@ -147,14 +168,9 @@ export default function NearestFinder() {
   const [pickup, setPickup] =
     useState<PickupLocation | null>(null);
 
-  const [latitudeInput, setLatitudeInput] =
-    useState("");
-
-  const [longitudeInput, setLongitudeInput] =
-    useState("");
-
-  const [locationSource, setLocationSource] =
-    useState("");
+  const [latitudeInput, setLatitudeInput] = useState("");
+  const [longitudeInput, setLongitudeInput] = useState("");
+  const [locationSource, setLocationSource] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [locating, setLocating] = useState(false);
@@ -164,9 +180,7 @@ export default function NearestFinder() {
   const [submittingPriority, setSubmittingPriority] =
     useState<RequestPriority | null>(null);
 
-  const [requestError, setRequestError] =
-    useState("");
-
+  const [requestError, setRequestError] = useState("");
   const [createdRequest, setCreatedRequest] =
     useState<CreatedRequest | null>(null);
 
@@ -177,13 +191,11 @@ export default function NearestFinder() {
     setDataError("");
 
     try {
-      const [
-        ambulanceRecords,
-        hospitalRecords,
-      ] = await Promise.all([
-        getAmbulances(),
-        getHospitals(),
-      ]);
+      const [ambulanceRecords, hospitalRecords] =
+        await Promise.all([
+          getAmbulances(),
+          getHospitals(),
+        ]);
 
       setAmbulances(ambulanceRecords);
       setHospitals(hospitalRecords);
@@ -198,20 +210,18 @@ export default function NearestFinder() {
     }
   }, []);
 
-  function selectPickup(
-    location: PickupLocation,
-    source: string
-  ) {
-    setPickup(location);
-    setLatitudeInput(location.latitude.toFixed(6));
-    setLongitudeInput(location.longitude.toFixed(6));
-    setLocationSource(source);
-    setError("");
-
-    // A request confirmation belongs to the previous pickup.
-    setCreatedRequest(null);
-    setRequestError("");
-  }
+  const selectPickup = useCallback(
+    (location: PickupLocation, source: string) => {
+      setPickup(location);
+      setLatitudeInput(location.latitude.toFixed(6));
+      setLongitudeInput(location.longitude.toFixed(6));
+      setLocationSource(source);
+      setError("");
+      setCreatedRequest(null);
+      setRequestError("");
+    },
+    []
+  );
 
   const useCurrentLocation = useCallback(
     (automatic = false) => {
@@ -269,7 +279,7 @@ export default function NearestFinder() {
         }
       );
     },
-    []
+    [selectPickup]
   );
 
   useEffect(() => {
@@ -282,7 +292,6 @@ export default function NearestFinder() {
     }
 
     automaticLocationRequested.current = true;
-
     useCurrentLocation(true);
   }, [useCurrentLocation]);
 
@@ -295,9 +304,7 @@ export default function NearestFinder() {
       longitudeInput.trim() === "" ||
       !validCoordinates(latitude, longitude)
     ) {
-      setError(
-        "Enter valid latitude and longitude values."
-      );
+      setError("Enter valid latitude and longitude values.");
       return;
     }
 
@@ -350,87 +357,184 @@ export default function NearestFinder() {
     }
   }
 
-  const nearbyAmbulances: NearbyAmbulance[] =
-    pickup
-      ? ambulances
-          .map((record) => {
-            const distance = getDistance(
-              pickup,
-              record.latitude,
-              record.longitude
-            );
+  const nearbyAmbulances: NearbyAmbulance[] = pickup
+    ? ambulances
+        .map((record) => {
+          const distance = getDistance(
+            pickup,
+            record.latitude,
+            record.longitude
+          );
 
-            return distance === null
-              ? null
-              : { record, distance };
-          })
-          .filter(
-            (
-              item
-            ): item is NearbyAmbulance =>
-              item !== null
-          )
-          .sort(
-            (a, b) => a.distance - b.distance
-          )
-      : [];
+          return distance === null
+            ? null
+            : { record, distance };
+        })
+        .filter(
+          (item): item is NearbyAmbulance => item !== null
+        )
+        .sort((a, b) => a.distance - b.distance)
+    : [];
 
-  const nearbyHospitals: NearbyHospital[] =
-    pickup
-      ? hospitals
-          .map((record) => {
-            const distance = getDistance(
-              pickup,
-              record.latitude,
-              record.longitude
-            );
+  const nearbyHospitals: NearbyHospital[] = pickup
+    ? hospitals
+        .map((record) => {
+          const distance = getDistance(
+            pickup,
+            record.latitude,
+            record.longitude
+          );
 
-            return distance === null
-              ? null
-              : { record, distance };
-          })
-          .filter(
-            (
-              item
-            ): item is NearbyHospital =>
-              item !== null
-          )
-          .sort(
-            (a, b) => a.distance - b.distance
-          )
-      : [];
+          return distance === null
+            ? null
+            : { record, distance };
+        })
+        .filter(
+          (item): item is NearbyHospital => item !== null
+        )
+        .sort((a, b) => a.distance - b.distance)
+    : [];
 
-  const topFiveAvailableAmbulances =
-    nearbyAmbulances
-      .filter(
-        ({ record }) =>
-          String(record.status || "").toLowerCase() ===
-          "available"
-      )
-      .slice(0, 5);
-  
+  const topFiveAvailableAmbulances = nearbyAmbulances
+    .filter(
+      ({ record }) =>
+        String(record.status || "").toLowerCase() ===
+        "available"
+    )
+    .slice(0, 5);
+
   const nearestAvailableAmbulance =
     topFiveAvailableAmbulances[0] ?? null;
+
   const nearestActiveHospital =
     nearbyHospitals.find(
       ({ record }) => record.is_active === true
     ) ?? null;
 
   return (
-    <div className="resq-nearest-root">
-      <section className="panel">
+    <div
+      className="resq-nearest-root"
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        gap: "18px",
+        width: "100%",
+        minWidth: 0,
+        maxWidth: "100%",
+        boxSizing: "border-box",
+        overflowX: "hidden",
+      }}
+    >
+      <style jsx>{`
+        .resq-nearest-root :global(.panel) {
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
+          overflow: hidden;
+        }
+
+        .resq-nearest-root :global(.panel-heading) {
+          min-width: 0;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+
+        .resq-nearest-root :global(.panel-heading > div) {
+          min-width: 0;
+          flex: 1 1 220px;
+        }
+
+        .resq-nearest-root :global(.panel p),
+        .resq-nearest-root :global(.panel h2),
+        .resq-nearest-root :global(.panel h3) {
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root :global(.table-wrap) {
+          width: 100%;
+          max-width: 100%;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+
+        .resq-nearest-root :global(table) {
+          min-width: 620px;
+          width: 100%;
+        }
+
+        .resq-nearest-root input {
+          max-width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+          font-size: 16px;
+        }
+
+        .resq-nearest-root button {
+          max-width: 100%;
+          box-sizing: border-box;
+          white-space: normal;
+        }
+
+        .resq-nearest-root .resource-card {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 600px) {
+          .resq-nearest-root {
+            gap: 14px;
+          }
+
+          .resq-nearest-root :global(.panel) {
+            padding: 16px;
+          }
+
+          .resq-nearest-root :global(.panel-heading h2) {
+            font-size: 19px;
+            line-height: 1.35;
+          }
+
+          .resq-nearest-root :global(.panel-heading p) {
+            font-size: 13px;
+            line-height: 1.55;
+          }
+
+          .resq-nearest-root .location-actions {
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          .resq-nearest-root .location-actions button {
+            width: 100%;
+            justify-content: center;
+          }
+
+          .resq-nearest-root .coordinate-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+
+          .resq-nearest-root .priority-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+        }
+      `}</style>
+
+      {/* PICKUP LOCATION */}
+      <section className="panel" style={sectionStyle}>
         <div className="panel-heading">
           <div>
             <h2>Choose pickup location</h2>
             <p>
               Your location is detected automatically when
-              this page opens, with your browser's permission.
+              this page opens, with your browser&apos;s permission.
             </p>
           </div>
           <MapPin size={21} />
         </div>
 
         <div
+          className="location-actions"
           style={{
             display: "flex",
             flexWrap: "wrap",
@@ -445,9 +549,7 @@ export default function NearestFinder() {
             disabled={locating}
           >
             <Crosshair size={17} />
-            {locating
-              ? "Getting location…"
-              : "Use my location"}
+            {locating ? "Getting location…" : "Use my location"}
           </button>
 
           <button
@@ -475,15 +577,16 @@ export default function NearestFinder() {
         )}
 
         <div
+          className="coordinate-grid"
           style={{
             display: "grid",
             gridTemplateColumns:
-              "repeat(auto-fit, minmax(180px, 1fr))",
+              "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
             gap: "12px",
             marginBottom: "12px",
           }}
         >
-          <label>
+          <label style={{ minWidth: 0 }}>
             <strong style={{ fontSize: "12px" }}>
               Latitude
             </strong>
@@ -505,7 +608,7 @@ export default function NearestFinder() {
             />
           </label>
 
-          <label>
+          <label style={{ minWidth: 0 }}>
             <strong style={{ fontSize: "12px" }}>
               Longitude
             </strong>
@@ -546,6 +649,7 @@ export default function NearestFinder() {
               background: "#eff6ff",
               color: "#1e40af",
               fontSize: "13px",
+              overflowWrap: "anywhere",
             }}
           >
             <strong>Pickup selected · {locationSource}</strong>
@@ -577,7 +681,8 @@ export default function NearestFinder() {
         )}
       </section>
 
-      <section className="panel">
+      {/* NEAREST RESOURCES */}
+      <section className="panel" style={sectionStyle}>
         <div className="panel-heading">
           <div>
             <h2>Your nearest emergency resources</h2>
@@ -602,19 +707,12 @@ export default function NearestFinder() {
             Calculating nearest resources…
           </div>
         ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns:
-                "repeat(auto-fit, minmax(240px, 1fr))",
-              gap: "14px",
-            }}
-          >
+          <div style={responsiveGridStyle}>
             <div
+              className="resource-card"
               style={{
-                padding: "18px",
+                ...infoCardStyle,
                 border: "1px solid #fcd34d",
-                borderRadius: "12px",
                 background: "#fffbeb",
               }}
             >
@@ -622,6 +720,7 @@ export default function NearestFinder() {
                 style={{
                   display: "flex",
                   alignItems: "center",
+                  flexWrap: "wrap",
                   gap: "8px",
                   color: "#92400e",
                   fontWeight: 700,
@@ -634,13 +733,18 @@ export default function NearestFinder() {
 
               {nearestAvailableAmbulance ? (
                 <>
-                  <h3 style={{ marginTop: "14px", color: "#78350f" }}>
+                  <h3
+                    style={{
+                      marginTop: "14px",
+                      color: "#78350f",
+                    }}
+                  >
                     {nearestAvailableAmbulance.record.vehicle_code}
                   </h3>
 
                   <div
                     style={{
-                      fontSize: "28px",
+                      fontSize: "clamp(24px, 6vw, 28px)",
                       fontWeight: 800,
                       color: "#b45309",
                       marginTop: "5px",
@@ -651,10 +755,18 @@ export default function NearestFinder() {
                     )}
                   </div>
 
-                  <p style={{ fontSize: "13px", marginTop: "8px", color: "#78350f" }}>
-                    {nearestAvailableAmbulance.record.vehicle_type || "Type unavailable"}
+                  <p
+                    style={{
+                      fontSize: "13px",
+                      marginTop: "8px",
+                      color: "#78350f",
+                    }}
+                  >
+                    {nearestAvailableAmbulance.record.vehicle_type ||
+                      "Type unavailable"}
                     {" · "}
-                    {nearestAvailableAmbulance.record.last_known_address || "Location unavailable"}
+                    {nearestAvailableAmbulance.record.last_known_address ||
+                      "Location unavailable"}
                   </p>
 
                   <span className="status status-available">
@@ -669,10 +781,10 @@ export default function NearestFinder() {
             </div>
 
             <div
+              className="resource-card"
               style={{
-                padding: "18px",
+                ...infoCardStyle,
                 border: "1px solid #c4b5fd",
-                borderRadius: "12px",
                 background: "#f5f3ff",
               }}
             >
@@ -680,6 +792,7 @@ export default function NearestFinder() {
                 style={{
                   display: "flex",
                   alignItems: "center",
+                  flexWrap: "wrap",
                   gap: "8px",
                   color: "#5b21b6",
                   fontWeight: 700,
@@ -692,13 +805,18 @@ export default function NearestFinder() {
 
               {nearestActiveHospital ? (
                 <>
-                  <h3 style={{ marginTop: "14px", color: "#4c1d95" }}>
+                  <h3
+                    style={{
+                      marginTop: "14px",
+                      color: "#4c1d95",
+                    }}
+                  >
                     {nearestActiveHospital.record.name}
                   </h3>
 
                   <div
                     style={{
-                      fontSize: "28px",
+                      fontSize: "clamp(24px, 6vw, 28px)",
                       fontWeight: 800,
                       color: "#6d28d9",
                       marginTop: "5px",
@@ -709,8 +827,15 @@ export default function NearestFinder() {
                     )}
                   </div>
 
-                  <p style={{ fontSize: "13px", marginTop: "8px", color: "#5b21b6" }}>
-                    {nearestActiveHospital.record.address || "Address unavailable"}
+                  <p
+                    style={{
+                      fontSize: "13px",
+                      marginTop: "8px",
+                      color: "#5b21b6",
+                    }}
+                  >
+                    {nearestActiveHospital.record.address ||
+                      "Address unavailable"}
                   </p>
 
                   <span className="status">
@@ -739,7 +864,7 @@ export default function NearestFinder() {
       </section>
 
       {/* DEMONSTRATION REQUEST CREATION */}
-      <section className="panel">
+      <section className="panel" style={sectionStyle}>
         <div className="panel-heading">
           <div>
             <h2>Create emergency request</h2>
@@ -770,6 +895,7 @@ export default function NearestFinder() {
                 borderRadius: "9px",
                 fontSize: "13px",
                 marginBottom: "14px",
+                overflowWrap: "anywhere",
               }}
             >
               <strong>Request pickup location</strong>
@@ -783,10 +909,11 @@ export default function NearestFinder() {
             </div>
 
             <div
+              className="priority-grid"
               style={{
                 display: "grid",
                 gridTemplateColumns:
-                  "repeat(auto-fit, minmax(220px, 1fr))",
+                  "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                 gap: "12px",
               }}
             >
@@ -798,6 +925,7 @@ export default function NearestFinder() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
+                  flexWrap: "wrap",
                   gap: "9px",
                   padding: "15px",
                   border: "1px solid #f59e0b",
@@ -827,6 +955,7 @@ export default function NearestFinder() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
+                  flexWrap: "wrap",
                   gap: "9px",
                   padding: "15px",
                   border: "1px solid #dc2626",
@@ -858,9 +987,7 @@ export default function NearestFinder() {
           >
             <Clock3 size={20} />
             <strong>Creating demonstration request…</strong>
-            <span>
-              Please wait while the request is saved.
-            </span>
+            <span>Please wait while the request is saved.</span>
           </div>
         )}
 
@@ -884,12 +1011,14 @@ export default function NearestFinder() {
               borderRadius: "10px",
               background: "#f0fdf4",
               color: "#166534",
+              overflowWrap: "anywhere",
             }}
           >
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
+                flexWrap: "wrap",
                 gap: "8px",
                 fontWeight: 800,
               }}
@@ -899,8 +1028,7 @@ export default function NearestFinder() {
             </div>
 
             <p style={{ marginTop: "10px", fontSize: "13px" }}>
-              <strong>Request ID:</strong>{" "}
-              {createdRequest.id}
+              <strong>Request ID:</strong> {createdRequest.id}
             </p>
 
             <p style={{ marginTop: "5px", fontSize: "13px" }}>
@@ -938,7 +1066,7 @@ export default function NearestFinder() {
           }}
         >
           <ShieldAlert size={18} />
-          <div>
+          <div style={{ minWidth: 0 }}>
             <strong>Important</strong>
             <p>
               This feature creates a sample request in the
@@ -950,7 +1078,11 @@ export default function NearestFinder() {
         </div>
       </section>
 
-      <section className="panel map-panel">
+      {/* MAP */}
+      <section
+        className="panel map-panel"
+        style={sectionStyle}
+      >
         <div className="panel-heading">
           <div>
             <h2>Pickup and nearest resources map</h2>
@@ -962,34 +1094,38 @@ export default function NearestFinder() {
           <span className="tag">Interactive map</span>
         </div>
 
-        <PuneMap
-          ambulances={topFiveAvailableAmbulances.map(
-            ({ record }) => record
-          )}
-          hospitals={hospitals}
-          selectedLocation={pickup}
-          onLocationSelect={(location) =>
-            selectPickup(location, "Map selection")
-          }
-          nearestAmbulanceId={
-            nearestAvailableAmbulance?.record.id
-              ? String(nearestAvailableAmbulance.record.id)
-              : null
-          }
-          nearestHospitalId={
-            nearestActiveHospital?.record.id
-              ? String(nearestActiveHospital.record.id)
-              : null
-          }
-        />
+        <div style={{ width: "100%", minWidth: 0 }}>
+          <PuneMap
+            ambulances={topFiveAvailableAmbulances.map(
+              ({ record }) => record
+            )}
+            hospitals={hospitals}
+            selectedLocation={pickup}
+            onLocationSelect={(location) =>
+              selectPickup(location, "Map selection")
+            }
+            nearestAmbulanceId={
+              nearestAvailableAmbulance?.record.id
+                ? String(nearestAvailableAmbulance.record.id)
+                : null
+            }
+            nearestHospitalId={
+              nearestActiveHospital?.record.id
+                ? String(nearestActiveHospital.record.id)
+                : null
+            }
+          />
+        </div>
       </section>
 
-      <section className="panel">
+      {/* FIVE NEAREST AVAILABLE AMBULANCES */}
+      <section className="panel" style={sectionStyle}>
         <div className="panel-heading">
           <div>
             <h2>Five nearest available ambulances</h2>
             <p>
-              Only the five closest ambulances with available status are shown.
+              Only the five closest ambulances with available
+              status are shown.
             </p>
           </div>
           <Ambulance size={21} />
@@ -1029,7 +1165,8 @@ export default function NearestFinder() {
                       </td>
                       <td>{record.vehicle_type || "Unknown"}</td>
                       <td>
-                        {record.last_known_address || "Not available"}
+                        {record.last_known_address ||
+                          "Not available"}
                       </td>
                       <td>
                         <span
@@ -1050,18 +1187,27 @@ export default function NearestFinder() {
         )}
 
         {pickup && (
-          <p style={{ marginTop: "12px", color: "#64748b", fontSize: "12px" }}>
-            Showing {topFiveAvailableAmbulances.length} of the five closest available ambulances.
+          <p
+            style={{
+              marginTop: "12px",
+              color: "#64748b",
+              fontSize: "12px",
+            }}
+          >
+            Showing {topFiveAvailableAmbulances.length} of the
+            five closest available ambulances.
           </p>
         )}
       </section>
 
-      <section className="panel">
+      {/* HOSPITALS */}
+      <section className="panel" style={sectionStyle}>
         <div className="panel-heading">
           <div>
             <h2>All hospital records by distance</h2>
             <p>
-              Closest records appear first. Active status is shown separately.
+              Closest records appear first. Active status is
+              shown separately.
             </p>
           </div>
           <Building2 size={21} />
@@ -1118,22 +1264,34 @@ export default function NearestFinder() {
         )}
 
         {pickup && (
-          <p style={{ marginTop: "12px", color: "#64748b", fontSize: "12px" }}>
-            {nearbyHospitals.length} hospital records with valid coordinates.
+          <p
+            style={{
+              marginTop: "12px",
+              color: "#64748b",
+              fontSize: "12px",
+            }}
+          >
+            {nearbyHospitals.length} hospital records with valid
+            coordinates.
           </p>
         )}
       </section>
 
+      {/* DISCLAIMER */}
       <div
         className="form-warning"
         style={{
+          ...sectionStyle,
           padding: "14px",
           borderRadius: "10px",
           lineHeight: 1.6,
+          display: "flex",
+          alignItems: "flex-start",
+          gap: "10px",
         }}
       >
-        <ShieldAlert size={18} />
-        <div>
+        <ShieldAlert size={18} style={{ flexShrink: 0 }} />
+        <div style={{ minWidth: 0 }}>
           <strong>Simulation and distance disclaimer</strong>
           <p>
             Distances are straight-line calculations using stored
@@ -1148,123 +1306,6 @@ export default function NearestFinder() {
           </p>
         </div>
       </div>
-      
-      <style jsx global>{`
-        .resq-nearest-root {
-          display: grid !important;
-          grid-template-columns: minmax(0, 1fr) !important;
-          gap: 18px !important;
-          width: 100% !important;
-          max-width: 100% !important;
-          min-width: 0 !important;
-          overflow-x: clip !important;
-          box-sizing: border-box !important;
-        }
-
-        .resq-nearest-root,
-        .resq-nearest-root * {
-          box-sizing: border-box !important;
-        }
-
-        .resq-nearest-root > * {
-          width: 100% !important;
-          max-width: 100% !important;
-          min-width: 0 !important;
-        }
-
-        .resq-nearest-root .panel {
-          width: 100% !important;
-          max-width: 100% !important;
-          min-width: 0 !important;
-          overflow-wrap: anywhere !important;
-        }
-
-        .resq-nearest-root .panel-heading {
-          min-width: 0 !important;
-          max-width: 100% !important;
-          flex-wrap: wrap !important;
-          gap: 12px !important;
-        }
-
-        .resq-nearest-root .panel-heading > div {
-          min-width: 0 !important;
-          flex: 1 1 180px !important;
-        }
-
-        .resq-nearest-root button,
-        .resq-nearest-root input,
-        .resq-nearest-root select,
-        .resq-nearest-root textarea {
-          max-width: 100% !important;
-          min-width: 0 !important;
-        }
-
-        .resq-nearest-root .table-wrap {
-          width: 100% !important;
-          max-width: 100% !important;
-          min-width: 0 !important;
-          overflow-x: auto !important;
-          -webkit-overflow-scrolling: touch !important;
-        }
-
-        .resq-nearest-root table {
-          min-width: 600px !important;
-          width: 100% !important;
-        }
-
-        .resq-nearest-root .resqroute-map-empty,
-        .resq-nearest-root .leaflet-container {
-          width: 100% !important;
-          max-width: 100% !important;
-          min-width: 0 !important;
-        }
-
-        @media (max-width: 600px) {
-          .resq-nearest-root {
-            gap: 14px !important;
-          }
-
-          .resq-nearest-root .panel {
-            padding: 15px !important;
-            border-radius: 16px !important;
-          }
-
-          .resq-nearest-root [style*="repeat(auto-fit"] {
-            grid-template-columns: minmax(0, 1fr) !important;
-          }
-
-          .resq-nearest-root .panel-heading h2 {
-            font-size: 19px !important;
-            line-height: 1.35 !important;
-            overflow-wrap: anywhere !important;
-          }
-
-          .resq-nearest-root .panel-heading p {
-            font-size: 12px !important;
-            line-height: 1.6 !important;
-            overflow-wrap: anywhere !important;
-          }
-
-          .resq-nearest-root .primary-button,
-          .resq-nearest-root .secondary-button {
-            min-height: 44px !important;
-            max-width: 100% !important;
-            white-space: normal !important;
-          }
-
-          .resq-nearest-root .form-warning {
-            width: 100% !important;
-            max-width: 100% !important;
-            min-width: 0 !important;
-          }
-
-          .resq-nearest-root .form-warning p {
-            overflow-wrap: anywhere !important;
-          }
-        }
-      `}</style>
-</div>
-
     </div>
   );
 }
