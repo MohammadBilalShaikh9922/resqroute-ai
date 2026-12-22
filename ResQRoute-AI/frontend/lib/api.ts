@@ -1380,3 +1380,88 @@ export const logoutUser = async (): Promise<void> => {
   }
 };
 
+
+// --------------------------------------------------
+// 26. ANONYMOUS MOBILE PROFILE API
+// --------------------------------------------------
+
+const MOBILE_PROFILE_ID_KEY = "resqroute_mobile_profile_id";
+
+export type MobileGuestProfile = {
+  profile_id: string;
+  full_name: string;
+  phone: string;
+  emergency_contact: string;
+  home_address: string;
+  blood_group: string;
+  medical_notes: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type MobileGuestProfileUpdatePayload = {
+  full_name?: string;
+  phone?: string | null;
+  emergency_contact?: string | null;
+  home_address?: string | null;
+  blood_group?: string | null;
+  medical_notes?: string | null;
+};
+
+// Generate one anonymous ID and keep it on this browser/device.
+export const getOrCreateMobileProfileId = (): string => {
+  if (typeof window === "undefined") {
+    throw new Error("Mobile profile is only available in the browser.");
+  }
+
+  let profileId = localStorage.getItem(MOBILE_PROFILE_ID_KEY);
+
+  if (!profileId) {
+    profileId =
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
+            /[xy]/g,
+            (character) => {
+              const random = Math.floor(Math.random() * 16);
+              const value =
+                character === "x" ? random : (random & 0x3) | 0x8;
+              return value.toString(16);
+            }
+          );
+
+    localStorage.setItem(MOBILE_PROFILE_ID_KEY, profileId);
+  }
+
+  return profileId;
+};
+
+// Load or automatically create the anonymous profile in Neon.
+export const getMobileGuestProfile = async (
+  profileId: string
+): Promise<MobileGuestProfile> => {
+  return request<MobileGuestProfile>(
+    `/api/v1/mobile-profile/${encodeURIComponent(profileId)}`
+  );
+};
+
+// Save changes to the anonymous profile in Neon.
+export const saveMobileGuestProfile = async (
+  profileId: string,
+  payload: MobileGuestProfileUpdatePayload
+): Promise<MobileGuestProfile> => {
+  const result = await request<{
+    message: string;
+    profile: MobileGuestProfile;
+  }>(
+    `/api/v1/mobile-profile/${encodeURIComponent(profileId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+
+  return result.profile;
+};
+
