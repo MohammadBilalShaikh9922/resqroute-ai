@@ -400,13 +400,17 @@ export default function NearestFinder() {
           )
       : [];
 
+  const topFiveAvailableAmbulances =
+    nearbyAmbulances
+      .filter(
+        ({ record }) =>
+          String(record.status || "").toLowerCase() ===
+          "available"
+      )
+      .slice(0, 5);
+  
   const nearestAvailableAmbulance =
-    nearbyAmbulances.find(
-      ({ record }) =>
-        String(record.status || "").toLowerCase() ===
-        "available"
-    ) ?? null;
-
+    topFiveAvailableAmbulances[0] ?? null;
   const nearestActiveHospital =
     nearbyHospitals.find(
       ({ record }) => record.is_active === true
