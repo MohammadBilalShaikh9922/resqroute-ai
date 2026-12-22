@@ -1155,6 +1155,122 @@ export default function MobileAppShell() {
             border-radius: 15px 15px 0 0;
           }
         }
+        
+        /* PROFILE LAYOUT OVERRIDE */
+        :global(.mobile-app-shell .profile-screen) {
+          width: 100% !important;
+          min-width: 0 !important;
+          font-size: 14px !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen *) {
+          box-sizing: border-box !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .page-heading h1) {
+          font-size: 29px !important;
+          line-height: 1.2 !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .page-heading p) {
+          font-size: 13px !important;
+          line-height: 1.6 !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .privacy-notice) {
+          display: flex !important;
+          width: 100% !important;
+          align-items: flex-start !important;
+          gap: 12px !important;
+          padding: 15px !important;
+          border-radius: 14px !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .privacy-notice strong) {
+          font-size: 13px !important;
+          line-height: 1.4 !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .privacy-notice p) {
+          font-size: 12px !important;
+          line-height: 1.6 !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .profile-form) {
+          display: flex !important;
+          flex-direction: column !important;
+          align-items: stretch !important;
+          width: 100% !important;
+          gap: 17px !important;
+          padding: 18px !important;
+          border-radius: 17px !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .profile-form label) {
+          display: flex !important;
+          flex-direction: column !important;
+          align-items: stretch !important;
+          width: 100% !important;
+          gap: 8px !important;
+          font-size: 13px !important;
+          line-height: 1.4 !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .profile-form input),
+        :global(.mobile-app-shell .profile-screen .profile-form textarea),
+        :global(.mobile-app-shell .profile-screen .profile-form select) {
+          display: block !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          min-height: 47px !important;
+          margin: 0 !important;
+          padding: 12px 13px !important;
+          border: 1px solid #dce7df !important;
+          border-radius: 11px !important;
+          background: #f8fbf9 !important;
+          color: #17251c !important;
+          font-family: Arial, Helvetica, sans-serif !important;
+          font-size: 14px !important;
+          line-height: 1.5 !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .profile-form textarea) {
+          min-height: 95px !important;
+          resize: vertical !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .save-profile-button) {
+          display: flex !important;
+          width: 100% !important;
+          min-height: 50px !important;
+          align-items: center !important;
+          justify-content: center !important;
+          border: 0 !important;
+          border-radius: 12px !important;
+          background: #168653 !important;
+          color: #ffffff !important;
+          font-size: 14px !important;
+          font-weight: 700 !important;
+        }
+
+        :global(.mobile-app-shell .profile-screen .profile-section-heading h2) {
+          font-size: 19px !important;
+          line-height: 1.3 !important;
+        }
+
+        @media (max-width: 480px) {
+          :global(.mobile-app-shell .profile-screen .profile-form) {
+            padding: 15px !important;
+          }
+
+          :global(.mobile-app-shell .profile-screen .profile-section-heading) {
+            align-items: flex-start !important;
+            flex-direction: column !important;
+            gap: 9px !important;
+          }
+        }
+
       `}</style>
     </main>
   );
