@@ -1045,13 +1045,6 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#1d4ed8",
     minWidth: 0,
   },
-  voiceTitle: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    color: "#1d4ed8",
-    minWidth: 0,
-  },
   voiceStatus: {
     padding: "6px 10px",
     borderRadius: "20px",
