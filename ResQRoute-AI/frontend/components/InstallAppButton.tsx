@@ -1,8 +1,8 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
-import { Download, CheckCircle2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, CheckCircle2, LoaderCircle } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -17,7 +17,12 @@ export default function InstallAppButton() {
     useState<BeforeInstallPromptEvent | null>(null);
 
   const [installed, setInstalled] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+
+  const installTimeout = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   useEffect(() => {
     const checkInstalled = () => {
@@ -26,7 +31,10 @@ export default function InstallAppButton() {
         (navigator as Navigator & { standalone?: boolean })
           .standalone === true;
 
-      setInstalled(standalone);
+      if (standalone) {
+        setInstalled(true);
+        setInstalling(false);
+      }
     };
 
     checkInstalled();
@@ -45,7 +53,13 @@ export default function InstallAppButton() {
     };
 
     const handleInstalled = () => {
+      if (installTimeout.current) {
+        clearTimeout(installTimeout.current);
+        installTimeout.current = null;
+      }
+
       setInstalled(true);
+      setInstalling(false);
       setInstallPrompt(null);
     };
 
@@ -61,12 +75,12 @@ export default function InstallAppButton() {
     );
 
     window.addEventListener("appinstalled", handleInstalled);
+    window.addEventListener("focus", checkInstalled);
+
     document.addEventListener(
       "visibilitychange",
       handleVisibilityChange
     );
-
-    window.addEventListener("focus", checkInstalled);
 
     return () => {
       window.removeEventListener(
@@ -74,22 +88,23 @@ export default function InstallAppButton() {
         handleBeforeInstall
       );
 
-      window.removeEventListener(
-        "appinstalled",
-        handleInstalled
-      );
+      window.removeEventListener("appinstalled", handleInstalled);
+      window.removeEventListener("focus", checkInstalled);
 
       document.removeEventListener(
         "visibilitychange",
         handleVisibilityChange
       );
 
-      window.removeEventListener("focus", checkInstalled);
+      if (installTimeout.current) {
+        clearTimeout(installTimeout.current);
+      }
     };
   }, []);
 
   async function handleInstall() {
-    if (installed) return;
+    // Prevent accidental repeated taps.
+    if (installed || installing) return;
 
     if (isIOS) {
       window.alert(
@@ -103,23 +118,36 @@ export default function InstallAppButton() {
     }
 
     if (installPrompt) {
+      setInstalling(true);
+
       try {
         await installPrompt.prompt();
 
-        await installPrompt.userChoice;
+        const choice = await installPrompt.userChoice;
 
-        // Do not mark installed here.
-        // The appinstalled event confirms successful installation.
         setInstallPrompt(null);
+
+        if (choice.outcome === "dismissed") {
+          setInstalling(false);
+          return;
+        }
+
+        // Wait for the browser's installation confirmation.
+        // Do not report success just because the prompt was accepted.
+        installTimeout.current = setTimeout(() => {
+          setInstalling(false);
+          installTimeout.current = null;
+        }, 60000);
       } catch (error) {
         console.error("Installation request failed:", error);
+        setInstalling(false);
       }
 
       return;
     }
 
     window.alert(
-      "To install ResQRoute AI, open Chrome's menu and select Install app or Add to Home screen."
+      "To install ResQRoute AI, open Chrome's menu and select Install app."
     );
   }
 
@@ -127,11 +155,13 @@ export default function InstallAppButton() {
     <button
       type="button"
       onClick={handleInstall}
-      disabled={installed}
+      disabled={installed || installing}
       aria-label={
         installed
           ? "ResQRoute AI is installed"
-          : "Install ResQRoute AI"
+          : installing
+            ? "ResQRoute AI installation in progress"
+            : "Install ResQRoute AI"
       }
       style={{
         display: "inline-flex",
@@ -141,24 +171,32 @@ export default function InstallAppButton() {
         padding: "11px 17px",
         borderRadius: "12px",
         border: "1px solid rgba(65, 210, 132, 0.35)",
-        background: installed
-          ? "rgba(65, 210, 132, 0.10)"
-          : "linear-gradient(135deg, #087b50, #075e40)",
+        background:
+          installed || installing
+            ? "rgba(65, 210, 132, 0.10)"
+            : "linear-gradient(135deg, #087b50, #075e40)",
         color: "#ffffff",
         fontSize: "13px",
         fontWeight: 700,
-        cursor: installed ? "default" : "pointer",
-        opacity: installed ? 0.85 : 1,
+        cursor:
+          installed || installing ? "not-allowed" : "pointer",
+        opacity: installed || installing ? 0.85 : 1,
         whiteSpace: "nowrap",
       }}
     >
       {installed ? (
         <CheckCircle2 size={17} />
+      ) : installing ? (
+        <LoaderCircle size={17} />
       ) : (
         <Download size={17} />
       )}
 
-      {installed ? "App Installed" : "Install App"}
+      {installed
+        ? "App Installed"
+        : installing
+          ? "Installing..."
+          : "Install App"}
     </button>
   );
 }
