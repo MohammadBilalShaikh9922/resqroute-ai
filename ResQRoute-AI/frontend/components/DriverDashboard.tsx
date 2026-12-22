@@ -150,9 +150,10 @@ function calculateDistanceMetres(
       Math.cos(secondLatitude) *
       Math.sin(longitudeDifference / 2) ** 2;
 
-  return earthRadius * 2 * Math.atan2(
-    Math.sqrt(a),
-    Math.sqrt(1 - a)
+  return (
+    earthRadius *
+    2 *
+    Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
   );
 }
 
@@ -192,7 +193,6 @@ export default function DriverDashboard() {
   const [statusSuccess, setStatusSuccess] = useState("");
   const [success, setSuccess] = useState<AcceptanceResult | null>(null);
 
-  // Device GPS tracking.
   const [gpsTracking, setGpsTracking] = useState(false);
   const [gpsStarting, setGpsStarting] = useState(false);
   const [gpsError, setGpsError] = useState("");
@@ -321,9 +321,7 @@ export default function DriverDashboard() {
     if (presenceStatus === "away_from_vehicle") {
       gpsAllowed.current = false;
       gpsAssignmentId.current = null;
-
       stopGPSTracking();
-
       setGpsPosition(null);
       setGpsLastUpdated("");
       setGpsError("");
@@ -356,7 +354,6 @@ export default function DriverDashboard() {
       if (response.presence_status === "with_vehicle") {
         gpsAllowed.current = true;
         gpsAssignmentId.current = assignmentId;
-
         setGpsError("");
         setStatusSuccess(
           "Vehicle presence confirmed. You can now start GPS tracking."
@@ -364,11 +361,9 @@ export default function DriverDashboard() {
       } else {
         gpsAllowed.current = false;
         gpsAssignmentId.current = null;
-
         stopGPSTracking();
         setGpsPosition(null);
         setGpsLastUpdated("");
-
         setStatusSuccess(
           "Marked as away from vehicle. GPS tracking has been stopped."
         );
@@ -407,11 +402,11 @@ export default function DriverDashboard() {
           : item
       )
     );
-  
+
     setStatusSuccess(
       "Ambulance QR check-in recorded successfully. Vehicle presence still requires separate driver confirmation."
     );
-  
+
     setError("");
   };
 
@@ -483,8 +478,8 @@ export default function DriverDashboard() {
 
     try {
       await loginDriver(cleanUsername);
-
       const currentDriver = await getCurrentDriver();
+
       setDriver(currentDriver);
       setUsername("");
       setAuthError("");
@@ -505,7 +500,6 @@ export default function DriverDashboard() {
   const handleLogout = async () => {
     gpsAllowed.current = false;
     gpsAssignmentId.current = null;
-
     stopGPSTracking();
 
     setLogoutLoading(true);
@@ -533,9 +527,7 @@ export default function DriverDashboard() {
   };
 
   const startGPSTracking = () => {
-    if (gpsWatchId.current !== null) {
-      return;
-    }
+    if (gpsWatchId.current !== null) return;
 
     const activeAssignment = assignments.find(
       (assignment) =>
@@ -590,12 +582,9 @@ export default function DriverDashboard() {
             return;
           }
 
-          const latitude = position.coords.latitude;
-          const longitude = position.coords.longitude;
-
           const currentPosition: GPSPosition = {
-            latitude,
-            longitude,
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
           };
 
           if (
@@ -646,8 +635,8 @@ export default function DriverDashboard() {
             }
 
             await updateDriverGPSLocation({
-              latitude,
-              longitude,
+              latitude: currentPosition.latitude,
+              longitude: currentPosition.longitude,
             });
 
             if (
@@ -657,9 +646,7 @@ export default function DriverDashboard() {
               return;
             }
 
-            setGpsLastUpdated(
-              new Date().toLocaleTimeString("en-IN")
-            );
+            setGpsLastUpdated(new Date().toLocaleTimeString("en-IN"));
             setGpsError("");
           } catch (err) {
             if (
@@ -695,8 +682,7 @@ export default function DriverDashboard() {
             message =
               "Your device location is currently unavailable. Check your device location settings.";
           } else if (positionError.code === positionError.TIMEOUT) {
-            message =
-              "The location request timed out. Please try again.";
+            message = "The location request timed out. Please try again.";
           }
 
           setGpsError(message);
@@ -798,7 +784,6 @@ export default function DriverDashboard() {
       }
 
       setStatusSuccess(result.message);
-
       await loadDashboard(false);
     } catch (err) {
       setError(
@@ -837,31 +822,19 @@ export default function DriverDashboard() {
 
   const getStatusAction = (status: string) => {
     if (status === "assigned") {
-      return {
-        ...nextStatus.assigned,
-        icon: <Navigation size={16} />,
-      };
+      return { ...nextStatus.assigned, icon: <Navigation size={16} /> };
     }
 
     if (status === "en_route") {
-      return {
-        ...nextStatus.en_route,
-        icon: <MapPin size={16} />,
-      };
+      return { ...nextStatus.en_route, icon: <MapPin size={16} /> };
     }
 
     if (status === "arrived") {
-      return {
-        ...nextStatus.arrived,
-        icon: <Flag size={16} />,
-      };
+      return { ...nextStatus.arrived, icon: <Flag size={16} /> };
     }
 
     if (status === "transporting") {
-      return {
-        ...nextStatus.transporting,
-        icon: <Ambulance size={16} />,
-      };
+      return { ...nextStatus.transporting, icon: <Ambulance size={16} /> };
     }
 
     return null;
@@ -974,7 +947,7 @@ export default function DriverDashboard() {
   return (
     <main style={styles.page}>
       <header style={styles.header}>
-        <div>
+        <div style={styles.headerContent}>
           <div style={styles.eyebrow}>
             <Truck size={15} />
             RESQROUTE AI / DRIVER MODULE
@@ -1089,7 +1062,7 @@ export default function DriverDashboard() {
           <div style={styles.statIcon}>
             <AlertTriangle size={20} />
           </div>
-          <div>
+          <div style={styles.statContent}>
             <strong style={styles.statNumber}>{requests.length}</strong>
             <span style={styles.statLabel}>Pending requests</span>
           </div>
@@ -1099,7 +1072,7 @@ export default function DriverDashboard() {
           <div style={styles.statIcon}>
             <Ambulance size={20} />
           </div>
-          <div>
+          <div style={styles.statContent}>
             <strong style={styles.statNumber}>{ambulances.length}</strong>
             <span style={styles.statLabel}>
               Available demo ambulances
@@ -1111,7 +1084,7 @@ export default function DriverDashboard() {
           <div style={styles.statIcon}>
             <Activity size={20} />
           </div>
-          <div>
+          <div style={styles.statContent}>
             <strong style={styles.statNumber}>{assignments.length}</strong>
             <span style={styles.statLabel}>
               Active simulated assignments
@@ -1120,10 +1093,9 @@ export default function DriverDashboard() {
         </div>
       </section>
 
-      {/* ACTIVE ASSIGNMENTS */}
       <section style={styles.section}>
         <div style={styles.sectionHeading}>
-          <div>
+          <div style={styles.sectionHeadingContent}>
             <h2 style={styles.sectionTitle}>Active Assignments</h2>
             <p style={styles.sectionDescription}>
               Manage the lifecycle of accepted demonstration requests.
@@ -1144,9 +1116,7 @@ export default function DriverDashboard() {
           <div style={styles.empty}>
             <Truck size={30} />
             <strong>No active assignments</strong>
-            <p>
-              Accepted demonstration requests will appear here.
-            </p>
+            <p>Accepted demonstration requests will appear here.</p>
           </div>
         ) : (
           <div style={styles.assignmentGrid}>
@@ -1238,7 +1208,6 @@ export default function DriverDashboard() {
                     </div>
                   </div>
 
-                  {/* VEHICLE PRESENCE CONFIRMATION */}
                   <div style={styles.presencePanel}>
                     <div style={styles.presenceHeading}>
                       <CarFront size={18} />
@@ -1355,31 +1324,20 @@ export default function DriverDashboard() {
                         }}
                       />
                     )}
-                  
+
                   {assignment.vehicle_presence_qr_checked_at && (
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        gap: "8px",
-                        padding: "10px",
-                        marginTop: "10px",
-                        borderRadius: "8px",
-                        background: "#dcfce7",
-                        color: "#166534",
-                        fontSize: "11px",
-                        lineHeight: 1.5,
-                      }}
-                    >
+                    <div style={styles.qrSuccess}>
                       <CheckCircle2 size={16} />
                       <span>
                         Ambulance QR check-in recorded at{" "}
-                        {formatDate(assignment.vehicle_presence_qr_checked_at)}.
+                        {formatDate(
+                          assignment.vehicle_presence_qr_checked_at
+                        )}
+                        .
                       </span>
                     </div>
                   )}
 
-                  {/* DEVICE GPS TRACKING */}
                   <div style={styles.gpsPanel}>
                     <div style={styles.gpsHeading}>
                       <LocateFixed size={18} />
@@ -1498,7 +1456,6 @@ export default function DriverDashboard() {
                     </p>
                   </div>
 
-                  {/* TWO-STAGE NAVIGATION MAP */}
                   <DriverNavigationMap
                     driverPosition={visibleGPSPosition}
                     pickup={pickup}
@@ -1572,10 +1529,9 @@ export default function DriverDashboard() {
         )}
       </section>
 
-      {/* PENDING REQUESTS */}
       <section style={styles.section}>
         <div style={styles.sectionHeading}>
-          <div>
+          <div style={styles.sectionHeadingContent}>
             <h2 style={styles.sectionTitle}>
               Pending Emergency Requests
             </h2>
@@ -1717,7 +1673,6 @@ export default function DriverDashboard() {
         )}
       </section>
 
-      {/* PHONE MOVEMENT ALERT POPUP */}
       {phoneMovementWarning &&
         assignments.some(
           (assignment) =>
@@ -1764,9 +1719,7 @@ export default function DriverDashboard() {
 
               <div style={styles.movementDistance}>
                 <span>Movement detected</span>
-                <strong>
-                  {phoneMovementWarning.distance} m
-                </strong>
+                <strong>{phoneMovementWarning.distance} m</strong>
                 <small>Maximum threshold: 30 metres</small>
               </div>
 
@@ -1840,9 +1793,11 @@ export default function DriverDashboard() {
 const styles: Record<string, React.CSSProperties> = {
   authPage: {
     minHeight: "100vh",
+    width: "100%",
+    boxSizing: "border-box",
     display: "grid",
     placeItems: "center",
-    padding: "24px",
+    padding: "16px",
     background: "#f5f7fb",
     color: "#172033",
     fontFamily: "Arial, sans-serif",
@@ -1850,10 +1805,12 @@ const styles: Record<string, React.CSSProperties> = {
   authCard: {
     width: "100%",
     maxWidth: "460px",
+    boxSizing: "border-box",
+    minWidth: 0,
     background: "#ffffff",
     border: "1px solid #e2e8f0",
     borderRadius: "16px",
-    padding: "30px",
+    padding: "clamp(18px, 5vw, 30px)",
     boxShadow: "0 15px 40px rgba(15, 23, 42, 0.07)",
   },
   authIcon: {
@@ -1870,6 +1827,7 @@ const styles: Record<string, React.CSSProperties> = {
     margin: "8px 0",
     fontSize: "27px",
     fontWeight: 800,
+    overflowWrap: "anywhere",
   },
   authDescription: {
     color: "#64748b",
@@ -1880,11 +1838,14 @@ const styles: Record<string, React.CSSProperties> = {
   loginForm: {
     display: "grid",
     gap: "10px",
+    minWidth: 0,
   },
   inputWrapper: {
     display: "flex",
     alignItems: "center",
     gap: "10px",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "1px solid #cbd5e1",
     borderRadius: "9px",
     padding: "0 12px",
@@ -1894,6 +1855,7 @@ const styles: Record<string, React.CSSProperties> = {
   loginInput: {
     width: "100%",
     minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     outline: "none",
     padding: "13px 0",
@@ -1905,7 +1867,10 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "9px",
+    width: "100%",
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "9px",
     padding: "13px",
@@ -1920,6 +1885,8 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "flex-start",
     gap: "11px",
+    minWidth: 0,
+    boxSizing: "border-box",
     background: "#fff7ed",
     border: "1px solid #fed7aa",
     color: "#9a3412",
@@ -1937,7 +1904,11 @@ const styles: Record<string, React.CSSProperties> = {
   },
   page: {
     minHeight: "100vh",
-    padding: "32px",
+    width: "100%",
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflowX: "hidden",
+    padding: "clamp(12px, 4vw, 32px)",
     background: "#f5f7fb",
     color: "#172033",
     fontFamily: "Arial, sans-serif",
@@ -1945,16 +1916,24 @@ const styles: Record<string, React.CSSProperties> = {
   header: {
     display: "flex",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
     flexWrap: "wrap",
-    gap: "20px",
+    gap: "16px",
+    width: "100%",
+    minWidth: 0,
     marginBottom: "25px",
+  },
+  headerContent: {
+    flex: "1 1 260px",
+    minWidth: 0,
   },
   headerActions: {
     display: "flex",
     alignItems: "center",
     gap: "10px",
     flexWrap: "wrap",
+    minWidth: 0,
+    maxWidth: "100%",
   },
   driverIdentity: {
     display: "flex",
@@ -1964,10 +1943,12 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#475569",
     fontSize: "12px",
     marginTop: "12px",
+    minWidth: 0,
   },
   eyebrow: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     color: "#2563eb",
     fontSize: "12px",
@@ -1977,19 +1958,24 @@ const styles: Record<string, React.CSSProperties> = {
   },
   title: {
     margin: 0,
-    fontSize: "30px",
+    fontSize: "clamp(23px, 5vw, 30px)",
     fontWeight: 800,
+    overflowWrap: "anywhere",
   },
   subtitle: {
     color: "#64748b",
     fontSize: "14px",
     lineHeight: 1.6,
     maxWidth: "650px",
+    overflowWrap: "anywhere",
   },
   refreshButton: {
     display: "flex",
     alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
     gap: "9px",
+    minWidth: 0,
     border: "1px solid #dbe2ea",
     borderRadius: "9px",
     background: "#ffffff",
@@ -2001,7 +1987,10 @@ const styles: Record<string, React.CSSProperties> = {
   logoutButton: {
     display: "flex",
     alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
     gap: "9px",
+    minWidth: 0,
     border: "1px solid #fecaca",
     borderRadius: "9px",
     background: "#fff1f2",
@@ -2014,6 +2003,9 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     gap: "13px",
     alignItems: "flex-start",
+    width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     background: "#eff6ff",
     border: "1px solid #bfdbfe",
     color: "#1e40af",
@@ -2021,11 +2013,14 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "16px",
     marginBottom: "15px",
     lineHeight: 1.6,
+    overflowWrap: "anywhere",
   },
   error: {
     display: "flex",
     gap: "10px",
-    alignItems: "center",
+    alignItems: "flex-start",
+    minWidth: 0,
+    overflowWrap: "anywhere",
     background: "#fef2f2",
     border: "1px solid #fecaca",
     color: "#b91c1c",
@@ -2037,6 +2032,8 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     gap: "12px",
     alignItems: "flex-start",
+    minWidth: 0,
+    overflowWrap: "anywhere",
     background: "#f0fdf4",
     border: "1px solid #bbf7d0",
     color: "#166534",
@@ -2047,9 +2044,12 @@ const styles: Record<string, React.CSSProperties> = {
   },
   stats: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+    gridTemplateColumns:
+      "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
     gap: "16px",
     marginBottom: "30px",
+    width: "100%",
+    minWidth: 0,
   },
   statCard: {
     display: "flex",
@@ -2060,6 +2060,12 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "12px",
     padding: "20px",
     minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+  },
+  statContent: {
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
   statIcon: {
     display: "grid",
@@ -2081,12 +2087,17 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#64748b",
     fontSize: "12px",
     marginTop: "4px",
+    overflowWrap: "anywhere",
   },
   section: {
+    width: "100%",
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflow: "hidden",
     background: "#ffffff",
     border: "1px solid #e2e8f0",
     borderRadius: "14px",
-    padding: "22px",
+    padding: "clamp(12px, 3vw, 22px)",
     marginBottom: "25px",
     minWidth: 0,
   },
@@ -2097,16 +2108,23 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: "wrap",
     gap: "12px",
     marginBottom: "20px",
+    minWidth: 0,
+  },
+  sectionHeadingContent: {
+    minWidth: 0,
+    flex: "1 1 200px",
   },
   sectionTitle: {
     margin: 0,
     fontSize: "20px",
     fontWeight: 800,
+    overflowWrap: "anywhere",
   },
   sectionDescription: {
     color: "#64748b",
     fontSize: "13px",
     lineHeight: 1.5,
+    overflowWrap: "anywhere",
   },
   countBadge: {
     background: "#eff6ff",
@@ -2115,29 +2133,44 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "7px 11px",
     fontSize: "11px",
     fontWeight: 800,
+    flexShrink: 0,
   },
   assignmentGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))",
+    gridTemplateColumns:
+      "repeat(auto-fit, minmax(min(100%, 270px), 1fr))",
     gap: "17px",
+    width: "100%",
+    minWidth: 0,
   },
   assignmentCard: {
     border: "1px solid #dbeafe",
     borderRadius: "12px",
-    padding: "18px",
+    padding: "clamp(12px, 3vw, 18px)",
     minWidth: 0,
+    maxWidth: "100%",
+    width: "100%",
+    boxSizing: "border-box",
     background: "#fbfdff",
+    overflow: "hidden",
   },
   requestGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))",
+    gridTemplateColumns:
+      "repeat(auto-fit, minmax(min(100%, 270px), 1fr))",
     gap: "17px",
+    width: "100%",
+    minWidth: 0,
   },
   requestCard: {
     border: "1px solid #e2e8f0",
     borderRadius: "12px",
-    padding: "18px",
+    padding: "clamp(12px, 3vw, 18px)",
     minWidth: 0,
+    maxWidth: "100%",
+    width: "100%",
+    boxSizing: "border-box",
+    overflow: "hidden",
   },
   cardTop: {
     display: "flex",
@@ -2146,6 +2179,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: "wrap",
     gap: "10px",
     marginBottom: "15px",
+    minWidth: 0,
   },
   priority: {
     color: "#ffffff",
@@ -2165,10 +2199,12 @@ const styles: Record<string, React.CSSProperties> = {
   assignedBadge: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "5px",
     color: "#166534",
     fontSize: "11px",
     fontWeight: 800,
+    minWidth: 0,
   },
   emergencyTitle: {
     fontSize: "18px",
@@ -2184,6 +2220,7 @@ const styles: Record<string, React.CSSProperties> = {
     lineHeight: 1.5,
     marginBottom: "11px",
     overflowWrap: "anywhere",
+    minWidth: 0,
   },
   vehiclePanel: {
     background: "#eff6ff",
@@ -2192,15 +2229,20 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "13px",
     marginTop: "16px",
     minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
   },
   vehicleHeading: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "7px",
     color: "#1d4ed8",
     fontSize: "11px",
     fontWeight: 700,
     marginBottom: "9px",
+    minWidth: 0,
   },
   vehicleCode: {
     display: "block",
@@ -2215,9 +2257,8 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "12px",
     marginTop: "9px",
     overflowWrap: "anywhere",
+    minWidth: 0,
   },
-
-  // Vehicle presence styles.
   presencePanel: {
     background: "#f0fdf4",
     border: "1px solid #bbf7d0",
@@ -2225,20 +2266,26 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "14px",
     marginTop: "15px",
     minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflow: "hidden",
   },
   presenceHeading: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     color: "#166534",
     fontSize: "13px",
     fontWeight: 800,
+    minWidth: 0,
   },
   presenceDescription: {
     color: "#64748b",
     fontSize: "11px",
     lineHeight: 1.6,
     margin: "9px 0",
+    overflowWrap: "anywhere",
   },
   presenceStatusRow: {
     display: "flex",
@@ -2246,6 +2293,8 @@ const styles: Record<string, React.CSSProperties> = {
     gap: "8px",
     fontSize: "12px",
     margin: "11px 0",
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
   presenceIndicator: {
     width: "9px",
@@ -2257,40 +2306,53 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#64748b",
     fontSize: "10px",
     margin: "7px 0",
+    overflowWrap: "anywhere",
   },
   presenceButtons: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     gap: "8px",
     marginTop: "12px",
+    width: "100%",
+    minWidth: 0,
   },
   withVehicleButton: {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "7px",
+    width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "7px",
-    padding: "10px 8px",
+    padding: "10px 6px",
     background: "#15803d",
     color: "#ffffff",
     fontWeight: 700,
     cursor: "pointer",
     fontSize: "11px",
+    overflowWrap: "anywhere",
   },
   awayVehicleButton: {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "7px",
+    width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "7px",
-    padding: "10px 8px",
+    padding: "10px 6px",
     background: "#dc2626",
     color: "#ffffff",
     fontWeight: 700,
     cursor: "pointer",
     fontSize: "11px",
+    overflowWrap: "anywhere",
   },
   presenceDisclaimer: {
     display: "flex",
@@ -2304,19 +2366,9 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: "12px",
     fontSize: "10px",
     lineHeight: 1.5,
-  },
-  phoneMovementWarning: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: "10px",
-    background: "#fff7ed",
-    border: "1px solid #fdba74",
-    color: "#9a3412",
-    borderRadius: "8px",
-    padding: "12px",
-    marginTop: "12px",
-    fontSize: "12px",
-    lineHeight: 1.5,
+    minWidth: 0,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
   },
   gpsPanel: {
     background: "#f8fafc",
@@ -2325,34 +2377,43 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "14px",
     marginTop: "15px",
     minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflow: "hidden",
   },
   gpsHeading: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     color: "#1d4ed8",
     fontSize: "13px",
     fontWeight: 800,
+    minWidth: 0,
   },
   gpsDescription: {
     color: "#64748b",
     fontSize: "11px",
     lineHeight: 1.5,
     margin: "9px 0",
+    overflowWrap: "anywhere",
   },
   gpsStatus: {
     display: "flex",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: "8px",
     color: "#334155",
     fontSize: "12px",
     margin: "10px 0",
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
   gpsIndicator: {
     width: "9px",
     height: "9px",
     borderRadius: "50%",
     flexShrink: 0,
+    marginTop: "3px",
   },
   gpsCoordinates: {
     display: "grid",
@@ -2361,11 +2422,13 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "11px",
     overflowWrap: "anywhere",
     marginTop: "10px",
+    minWidth: 0,
   },
   gpsTimestamp: {
     color: "#64748b",
     fontSize: "10px",
     marginTop: "8px",
+    overflowWrap: "anywhere",
   },
   gpsError: {
     display: "flex",
@@ -2379,10 +2442,12 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "11px",
     lineHeight: 1.5,
     marginTop: "10px",
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
   gpsPresenceWarning: {
     display: "flex",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: "7px",
     color: "#92400e",
     background: "#fffbeb",
@@ -2392,13 +2457,18 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: "10px",
     fontSize: "11px",
     lineHeight: 1.5,
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
   gpsStartButton: {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "8px",
     padding: "11px",
@@ -2413,8 +2483,11 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "8px",
     padding: "11px",
@@ -2430,12 +2503,17 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "10px",
     lineHeight: 1.5,
     marginTop: "10px",
+    overflowWrap: "anywhere",
   },
   mapLoading: {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    flexWrap: "wrap",
     gap: "9px",
+    width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     minHeight: "180px",
     marginTop: "16px",
     border: "1px solid #dbeafe",
@@ -2443,6 +2521,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: "#f8fafc",
     color: "#64748b",
     fontSize: "12px",
+    overflow: "hidden",
   },
   hospitalJourneyNotice: {
     display: "flex",
@@ -2456,13 +2535,19 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#9a3412",
     fontSize: "12px",
     lineHeight: 1.5,
+    minWidth: 0,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
   },
   statusButton: {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "8px",
     padding: "12px",
@@ -2471,6 +2556,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#ffffff",
     fontWeight: 700,
     cursor: "pointer",
+    overflowWrap: "anywhere",
   },
   assignmentMeta: {
     display: "flex",
@@ -2483,6 +2569,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#94a3b8",
     fontSize: "10px",
     overflowWrap: "anywhere",
+    minWidth: 0,
   },
   requestMeta: {
     display: "flex",
@@ -2495,6 +2582,8 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: "16px",
     color: "#94a3b8",
     fontSize: "10px",
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
   label: {
     display: "block",
@@ -2502,10 +2591,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     fontSize: "12px",
     marginBottom: "8px",
+    overflowWrap: "anywhere",
   },
   select: {
+    display: "block",
     width: "100%",
+    maxWidth: "100%",
     minWidth: 0,
+    boxSizing: "border-box",
     padding: "11px",
     border: "1px solid #cbd5e1",
     borderRadius: "8px",
@@ -2518,8 +2611,11 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "8px",
     padding: "12px",
@@ -2532,6 +2628,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#b45309",
     fontSize: "12px",
     lineHeight: 1.5,
+    overflowWrap: "anywhere",
   },
   empty: {
     display: "flex",
@@ -2541,9 +2638,24 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "45px 15px",
     color: "#64748b",
     textAlign: "center",
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
-
-  // Phone movement alert popup styles.
+  qrSuccess: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "8px",
+    padding: "10px",
+    marginTop: "10px",
+    borderRadius: "8px",
+    background: "#dcfce7",
+    color: "#166534",
+    fontSize: "11px",
+    lineHeight: 1.5,
+    minWidth: 0,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+  },
   movementModalOverlay: {
     position: "fixed",
     inset: 0,
@@ -2551,19 +2663,23 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    padding: "20px",
+    padding: "12px",
+    boxSizing: "border-box",
     background: "rgba(15, 23, 42, 0.78)",
     backdropFilter: "blur(6px)",
+    overflowY: "auto",
   },
   movementModal: {
     width: "100%",
     maxWidth: "440px",
     maxHeight: "90vh",
+    boxSizing: "border-box",
     overflowY: "auto",
+    overflowX: "hidden",
     background: "#ffffff",
     border: "1px solid #fecaca",
     borderRadius: "18px",
-    padding: "28px",
+    padding: "clamp(16px, 4vw, 28px)",
     boxShadow: "0 25px 80px rgba(0, 0, 0, 0.3)",
     textAlign: "center",
   },
@@ -2579,6 +2695,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
   movementModalBadge: {
     display: "inline-block",
+    maxWidth: "100%",
+    boxSizing: "border-box",
     background: "#fef2f2",
     color: "#b91c1c",
     borderRadius: "20px",
@@ -2586,18 +2704,21 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "10px",
     fontWeight: 800,
     letterSpacing: "0.8px",
+    overflowWrap: "anywhere",
   },
   movementModalTitle: {
     color: "#991b1b",
-    fontSize: "23px",
+    fontSize: "clamp(19px, 5vw, 23px)",
     fontWeight: 800,
     margin: "16px 0 10px",
+    overflowWrap: "anywhere",
   },
   movementModalDescription: {
     color: "#475569",
     fontSize: "13px",
     lineHeight: 1.7,
     margin: "0 0 17px",
+    overflowWrap: "anywhere",
   },
   movementDistance: {
     display: "grid",
@@ -2607,23 +2728,32 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "12px",
     padding: "15px",
     color: "#9a3412",
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
   movementModalQuestion: {
     color: "#172033",
     fontSize: "14px",
     fontWeight: 700,
     margin: "20px 0 12px",
+    overflowWrap: "anywhere",
   },
   movementModalButtons: {
     display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
     gap: "10px",
+    width: "100%",
+    minWidth: 0,
   },
   movementAwayButton: {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "9px",
     padding: "13px",
@@ -2632,13 +2762,17 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "13px",
     fontWeight: 700,
     cursor: "pointer",
+    overflowWrap: "anywhere",
   },
   movementConfirmButton: {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
     width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
     border: "none",
     borderRadius: "9px",
     padding: "13px",
@@ -2647,6 +2781,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: "13px",
     fontWeight: 700,
     cursor: "pointer",
+    overflowWrap: "anywhere",
   },
   movementModalDisclaimer: {
     display: "flex",
@@ -2661,11 +2796,15 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: "16px",
     fontSize: "10px",
     lineHeight: 1.5,
+    minWidth: 0,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
   },
   footer: {
     textAlign: "center",
     color: "#94a3b8",
     fontSize: "12px",
     padding: "25px 0 5px",
+    overflowWrap: "anywhere",
   },
 };
