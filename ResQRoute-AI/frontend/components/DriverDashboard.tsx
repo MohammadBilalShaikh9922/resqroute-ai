@@ -655,7 +655,6 @@ export default function DriverDashboard() {
 
           setGpsPosition(currentPosition);
 
-          setGpsPosition(currentPosition);
 
           const now = Date.now();
 
