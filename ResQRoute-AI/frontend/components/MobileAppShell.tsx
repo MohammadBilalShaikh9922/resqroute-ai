@@ -18,12 +18,9 @@ import {
 import NearestFinder from "./NearestFinder";
 import DriverDashboard from "./DriverDashboard";
 import {
-  requestPhoneOtp,
-  verifyPhoneOtp,
-  getUserProfile,
-  updateUserProfile,
-  logoutUser,
-  isUserLoggedIn,
+  getOrCreateMobileProfileId,
+  getMobileGuestProfile,
+  saveMobileGuestProfile,
 } from "../lib/api";
 
 type AppTab = "home" | "nearest" | "driver" | "profile";
@@ -49,61 +46,61 @@ const emptyProfile: UserProfile = {
 export default function MobileAppShell() {
   const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [profile, setProfile] = useState<UserProfile>(emptyProfile);
+  const [profileId, setProfileId] = useState("");
   const [saved, setSaved] = useState(false);
 
-  const [loggedIn, setLoggedIn] = useState(false);
-
-  const [authPhone, setAuthPhone] = useState("");
-  const [authOtp, setAuthOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [demoOtp, setDemoOtp] = useState("");
-
-  const [authLoading, setAuthLoading] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileSaving, setProfileSaving] = useState(false);
-
   const [profileError, setProfileError] = useState("");
-  const [authError, setAuthError] = useState("");
 
-  // Load the logged-in user's profile from the backend.
-  const loadProfile = async () => {
-    setProfileLoading(true);
-    setProfileError("");
-
-    try {
-      const data = await getUserProfile();
-
-      setProfile({
-        fullName: data.full_name || "",
-        phone: data.phone || "",
-        emergencyContact: data.emergency_contact || "",
-        homeAddress: data.home_address || "",
-        bloodGroup: data.blood_group || "",
-        medicalNotes: data.medical_notes || "",
-      });
-
-      setLoggedIn(true);
-    } catch (error) {
-      setLoggedIn(false);
-
-      setProfileError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load your profile."
-      );
-    } finally {
-      setProfileLoading(false);
-    }
-  };
-
-  // Check whether a user session already exists.
+  // Automatically identify this browser and load its profile.
+  // No login, OTP, password or user account is required.
   useEffect(() => {
-    if (isUserLoggedIn()) {
-      void loadProfile();
-    } else {
-      setLoggedIn(false);
-      setProfileLoading(false);
-    }
+    let cancelled = false;
+
+    const loadProfile = async () => {
+      setProfileLoading(true);
+      setProfileError("");
+
+      try {
+        const id = getOrCreateMobileProfileId();
+
+        if (cancelled) return;
+
+        setProfileId(id);
+
+        const data = await getMobileGuestProfile(id);
+
+        if (cancelled) return;
+
+        setProfile({
+          fullName: data.full_name || "",
+          phone: data.phone || "",
+          emergencyContact: data.emergency_contact || "",
+          homeAddress: data.home_address || "",
+          bloodGroup: data.blood_group || "",
+          medicalNotes: data.medical_notes || "",
+        });
+      } catch (error) {
+        if (cancelled) return;
+
+        setProfileError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load your profile. Please try again."
+        );
+      } finally {
+        if (!cancelled) {
+          setProfileLoading(false);
+        }
+      }
+    };
+
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Update an individual profile field.
@@ -120,81 +117,24 @@ export default function MobileAppShell() {
     setProfileError("");
   };
 
-  // Generate a free demo OTP for the entered Indian phone number.
-  // This demo code is returned by the backend and is not sent by SMS.
-  const handleRequestOtp = async () => {
-    setAuthError("");
-    setProfileError("");
-
-    const normalizedPhone = authPhone.replace(/[\s-]/g, "");
-
-    if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
-      setAuthError("Please enter a valid Indian mobile number.");
-      return;
-    }
-
-    setAuthLoading(true);
-
-    try {
-      const result = await requestPhoneOtp(normalizedPhone);
-
-      setAuthPhone(result.phone || normalizedPhone);
-      setDemoOtp(result.demo_otp);
-      setOtpSent(true);
-      setAuthOtp("");
-    } catch (error) {
-      setAuthError(
-        error instanceof Error
-          ? error.message
-          : "Unable to generate demo OTP."
-      );
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  // Verify the demo OTP and open the user's saved profile.
-  const handleVerifyOtp = async () => {
-    setAuthError("");
-
-    if (!/^\d{6}$/.test(authOtp.trim())) {
-      setAuthError("Enter the six-digit OTP.");
-      return;
-    }
-
-    setAuthLoading(true);
-
-    try {
-      await verifyPhoneOtp(authPhone.trim(), authOtp.trim());
-
-      setAuthOtp("");
-      setDemoOtp("");
-      setOtpSent(false);
-
-      await loadProfile();
-    } catch (error) {
-      setAuthError(
-        error instanceof Error
-          ? error.message
-          : "OTP verification failed. Please try again."
-      );
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  // Save the profile directly to the backend database.
+  // Save the anonymous profile directly to Neon.
   const saveProfile = async () => {
+    if (!profileId) {
+      setProfileError(
+        "Your local profile could not be identified. Please refresh the app."
+      );
+      return;
+    }
+
     setSaved(false);
     setProfileError("");
     setProfileSaving(true);
 
     try {
-      const updated = await updateUserProfile({
+      const updated = await saveMobileGuestProfile(profileId, {
         full_name: profile.fullName,
         phone: profile.phone || null,
-        emergency_contact:
-          profile.emergencyContact || null,
+        emergency_contact: profile.emergencyContact || null,
         home_address: profile.homeAddress || null,
         blood_group: profile.bloodGroup || null,
         medical_notes: profile.medicalNotes || null,
@@ -203,8 +143,7 @@ export default function MobileAppShell() {
       setProfile({
         fullName: updated.full_name || "",
         phone: updated.phone || "",
-        emergencyContact:
-          updated.emergency_contact || "",
+        emergencyContact: updated.emergency_contact || "",
         homeAddress: updated.home_address || "",
         bloodGroup: updated.blood_group || "",
         medicalNotes: updated.medical_notes || "",
@@ -215,53 +154,18 @@ export default function MobileAppShell() {
       setProfileError(
         error instanceof Error
           ? error.message
-          : "Unable to save your profile."
+          : "Unable to save your profile. Please try again."
       );
     } finally {
       setProfileSaving(false);
     }
   };
 
-  // Sign out and clear the local user session.
-  const handleLogout = async () => {
-    try {
-      await logoutUser();
-    } catch {
-      // Clear the local session even if the server is unavailable.
-    }
-
-    setLoggedIn(false);
-    setProfile(emptyProfile);
-    setSaved(false);
-    setAuthPhone("");
-    setAuthOtp("");
-    setDemoOtp("");
-    setOtpSent(false);
-    setAuthError("");
-    setProfileError("");
-  };
-
   const navigation = [
-    {
-      id: "home" as AppTab,
-      label: "Home",
-      icon: Home,
-    },
-    {
-      id: "nearest" as AppTab,
-      label: "Find Nearest",
-      icon: MapPinned,
-    },
-    {
-      id: "driver" as AppTab,
-      label: "Driver",
-      icon: Truck,
-    },
-    {
-      id: "profile" as AppTab,
-      label: "My Profile",
-      icon: UserRound,
-    },
+    { id: "home" as AppTab, label: "Home", icon: Home },
+    { id: "nearest" as AppTab, label: "Find Nearest", icon: MapPinned },
+    { id: "driver" as AppTab, label: "Driver", icon: Truck },
+    { id: "profile" as AppTab, label: "My Profile", icon: UserRound },
   ];
 
   // HOME SCREEN
@@ -286,8 +190,7 @@ export default function MobileAppShell() {
         <div className="demo-notice">
           <ShieldCheck size={17} />
           <span>
-            Simulation prototype only. Not for real emergency
-            dispatch.
+            Simulation prototype only. Not for real emergency dispatch.
           </span>
         </div>
       </div>
@@ -311,9 +214,7 @@ export default function MobileAppShell() {
 
         <div className="action-content">
           <h3>Find Nearest</h3>
-          <p>
-            Explore nearby demo ambulances and hospitals.
-          </p>
+          <p>Explore nearby demo ambulances and hospitals.</p>
         </div>
 
         <ChevronRight size={21} />
@@ -329,9 +230,7 @@ export default function MobileAppShell() {
 
         <div className="action-content">
           <h3>Driver Dashboard</h3>
-          <p>
-            Access driver login, assignments and tracking.
-          </p>
+          <p>Access driver login, assignments and tracking.</p>
         </div>
 
         <ChevronRight size={21} />
@@ -347,9 +246,7 @@ export default function MobileAppShell() {
 
         <div className="action-content">
           <h3>My Profile</h3>
-          <p>
-            Manage your account and saved profile details.
-          </p>
+          <p>View and manage your saved profile details.</p>
         </div>
 
         <ChevronRight size={21} />
@@ -361,10 +258,10 @@ export default function MobileAppShell() {
         </div>
 
         <div>
-          <h3>Your profile, saved to your account</h3>
+          <h3>Your profile, saved automatically to your device</h3>
           <p>
-            Sign in to save and retrieve your profile from
-            the ResQRoute database across your sessions.
+            No login or OTP is required. Your profile is stored in
+            the ResQRoute database and linked to this browser.
             Use demo information only.
           </p>
         </div>
@@ -372,9 +269,7 @@ export default function MobileAppShell() {
 
       <div className="home-footer">
         <span>RESQROUTE AI</span>
-        <span>
-          Smart ambulance coordination prototype
-        </span>
+        <span>Smart ambulance coordination prototype</span>
       </div>
     </div>
   );
@@ -383,165 +278,40 @@ export default function MobileAppShell() {
   const renderProfile = () => (
     <div className="profile-screen">
       <div className="page-heading">
-        <span className="eyebrow">PERSONAL ACCOUNT</span>
+        <span className="eyebrow">PERSONAL PROFILE</span>
 
         <h1>My Profile</h1>
 
         <p>
-          Manage your account and save your profile details
-          to the ResQRoute database.
+          Manage your profile details. No account, login or OTP is required.
         </p>
       </div>
 
       {profileLoading ? (
         <div className="profile-state-card">
           <div className="loading-spinner" />
-
           <strong>Loading your profile...</strong>
-
-          <p>
-            Please wait while we check your account.
-          </p>
+          <p>Connecting to the ResQRoute database.</p>
         </div>
-      ) : !loggedIn ? (
-        <>
-          <div className="privacy-notice">
-            <ShieldCheck size={19} />
-            <div>
-              <strong>Free Demo Phone Login</strong>
-              <p>
-                Enter your mobile number to access your demo account.
-                No name or email is required. No SMS is sent. The demo
-                OTP is displayed in this app and this authentication
-                is not suitable for real emergency use.
-              </p>
-            </div>
-          </div>
-
-          <div className="auth-card">
-            <div className="auth-card-heading">
-              <div className="auth-icon">
-                <UserRound size={22} />
-              </div>
-              <div>
-                <h2>
-                  {otpSent ? "Verify your phone number" : "Continue with phone"}
-                </h2>
-                <p>
-                  {otpSent
-                    ? "Enter the six-digit demo code shown below."
-                    : "Use your phone number to access your ResQRoute profile."}
-                </p>
-              </div>
-            </div>
-
-            <div className="auth-form">
-              {!otpSent ? (
-                <label>
-                  Mobile number
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    value={authPhone}
-                    onChange={(event) => setAuthPhone(event.target.value)}
-                    placeholder="+91 98765 43210"
-                    autoComplete="tel"
-                    maxLength={16}
-                  />
-                </label>
-              ) : (
-                <>
-                  <div className="demo-otp-box" role="status">
-                    <strong>Your Demo OTP</strong>
-                    <span>{demoOtp}</span>
-                    <small>
-                      This code is displayed for demonstration. No SMS was sent.
-                    </small>
-                  </div>
-
-                  <label>
-                    Six-digit OTP
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      value={authOtp}
-                      onChange={(event) =>
-                        setAuthOtp(
-                          event.target.value.replace(/\D/g, "").slice(0, 6)
-                        )
-                      }
-                      placeholder="Enter 6-digit OTP"
-                    />
-                  </label>
-                </>
-              )}
-
-              {authError && (
-                <div className="form-error" role="alert">
-                  {authError}
-                </div>
-              )}
-
-              {!otpSent ? (
-                <button
-                  className="save-profile-button"
-                  onClick={handleRequestOtp}
-                  disabled={authLoading}
-                >
-                  {authLoading ? "Generating..." : "Generate Demo OTP"}
-                </button>
-              ) : (
-                <>
-                  <button
-                    className="save-profile-button"
-                    onClick={handleVerifyOtp}
-                    disabled={authLoading || authOtp.length !== 6}
-                  >
-                    {authLoading ? "Verifying..." : "Verify & Continue"}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="logout-button"
-                    onClick={() => {
-                      setOtpSent(false);
-                      setDemoOtp("");
-                      setAuthOtp("");
-                      setAuthError("");
-                    }}
-                    disabled={authLoading}
-                  >
-                    Change phone number
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </>
       ) : (
         <>
           <div className="privacy-notice">
             <ShieldCheck size={19} />
 
             <div>
-              <strong>Account connected</strong>
-
+              <strong>Anonymous device profile</strong>
               <p>
-                Your changes are saved to your account in
-                the ResQRoute database when you select
-                Save My Profile. This prototype is not for
-                real emergency dispatch.
+                Your profile is saved in the ResQRoute database using
+                an anonymous ID stored in this browser. No phone
+                verification or login is needed. Clearing this
+                browser's site data may permanently remove your
+                access to this profile.
               </p>
             </div>
           </div>
 
           {profileError && (
-            <div
-              className="form-error profile-error"
-              role="alert"
-            >
+            <div className="form-error profile-error" role="alert">
               {profileError}
             </div>
           )}
@@ -550,14 +320,12 @@ export default function MobileAppShell() {
             <div className="profile-section-heading">
               <div>
                 <h2>Personal details</h2>
-                <p>
-                  Keep your demo profile up to date.
-                </p>
+                <p>Update your profile information below.</p>
               </div>
 
               <span className="account-status">
                 <span className="status-dot" />
-                CONNECTED
+                DEVICE LINKED
               </span>
             </div>
 
@@ -568,12 +336,10 @@ export default function MobileAppShell() {
                 type="text"
                 value={profile.fullName}
                 onChange={(event) =>
-                  updateProfile(
-                    "fullName",
-                    event.target.value
-                  )
+                  updateProfile("fullName", event.target.value)
                 }
                 placeholder="Enter your full name"
+                maxLength={120}
               />
             </label>
 
@@ -584,12 +350,10 @@ export default function MobileAppShell() {
                 type="tel"
                 value={profile.phone}
                 onChange={(event) =>
-                  updateProfile(
-                    "phone",
-                    event.target.value
-                  )
+                  updateProfile("phone", event.target.value)
                 }
                 placeholder="Enter your phone number"
+                maxLength={30}
               />
             </label>
 
@@ -600,12 +364,10 @@ export default function MobileAppShell() {
                 type="tel"
                 value={profile.emergencyContact}
                 onChange={(event) =>
-                  updateProfile(
-                    "emergencyContact",
-                    event.target.value
-                  )
+                  updateProfile("emergencyContact", event.target.value)
                 }
                 placeholder="Optional demo contact number"
+                maxLength={30}
               />
             </label>
 
@@ -615,13 +377,11 @@ export default function MobileAppShell() {
               <textarea
                 value={profile.homeAddress}
                 onChange={(event) =>
-                  updateProfile(
-                    "homeAddress",
-                    event.target.value
-                  )
+                  updateProfile("homeAddress", event.target.value)
                 }
                 placeholder="Enter a demo address only"
                 rows={3}
+                maxLength={1000}
               />
             </label>
 
@@ -631,16 +391,10 @@ export default function MobileAppShell() {
               <select
                 value={profile.bloodGroup}
                 onChange={(event) =>
-                  updateProfile(
-                    "bloodGroup",
-                    event.target.value
-                  )
+                  updateProfile("bloodGroup", event.target.value)
                 }
               >
-                <option value="">
-                  Select blood group
-                </option>
-
+                <option value="">Select blood group</option>
                 <option value="A+">A+</option>
                 <option value="A-">A-</option>
                 <option value="B+">B+</option>
@@ -659,48 +413,30 @@ export default function MobileAppShell() {
               <textarea
                 value={profile.medicalNotes}
                 onChange={(event) =>
-                  updateProfile(
-                    "medicalNotes",
-                    event.target.value
-                  )
+                  updateProfile("medicalNotes", event.target.value)
                 }
                 placeholder="Demo notes only — do not enter real medical information"
                 rows={3}
+                maxLength={2000}
               />
             </label>
 
             <button
               className="save-profile-button"
               onClick={saveProfile}
-              disabled={
-                profileSaving ||
-                !profile.fullName.trim()
-              }
+              disabled={profileSaving || profileLoading || !profileId}
             >
               <Save size={18} />
 
-              {profileSaving
-                ? "Saving to database..."
-                : "Save My Profile"}
+              {profileSaving ? "Saving to database..." : "Save My Profile"}
             </button>
 
             {saved && (
-              <div
-                className="saved-message"
-                role="status"
-              >
+              <div className="saved-message" role="status">
                 <ShieldCheck size={17} />
-
-                Profile saved successfully to your account.
+                Profile saved successfully to the ResQRoute database.
               </div>
             )}
-
-            <button
-              className="logout-button"
-              onClick={handleLogout}
-            >
-              Sign Out
-            </button>
           </div>
         </>
       )}
@@ -719,7 +455,6 @@ export default function MobileAppShell() {
             <strong>
               RESQROUTE<span> AI</span>
             </strong>
-
             <small>SMART AMBULANCE SYSTEM</small>
           </div>
         </div>
@@ -736,15 +471,10 @@ export default function MobileAppShell() {
         {activeTab === "nearest" && (
           <section className="embedded-screen">
             <div className="embedded-heading">
-              <span className="eyebrow">
-                LOCATION SERVICES
-              </span>
-
+              <span className="eyebrow">LOCATION SERVICES</span>
               <h1>Find Nearest</h1>
-
               <p>
-                Explore the existing ambulance and hospital
-                discovery features.
+                Explore the existing ambulance and hospital discovery features.
               </p>
             </div>
 
@@ -755,15 +485,10 @@ export default function MobileAppShell() {
         {activeTab === "driver" && (
           <section className="embedded-screen">
             <div className="embedded-heading">
-              <span className="eyebrow">
-                DRIVER OPERATIONS
-              </span>
-
+              <span className="eyebrow">DRIVER OPERATIONS</span>
               <h1>Driver Dashboard</h1>
-
               <p>
-                Driver login, assignments, vehicle presence
-                and GPS tracking.
+                Driver login, assignments, vehicle presence and GPS tracking.
               </p>
             </div>
 
@@ -776,10 +501,7 @@ export default function MobileAppShell() {
 
               <div>
                 <h3>Driver Management</h3>
-
-                <p>
-                  Manage driver accounts and ambulance QR codes.
-                </p>
+                <p>Manage driver accounts and ambulance QR codes.</p>
 
                 <Link href="/admin/drivers">
                   Open Driver Management
@@ -793,10 +515,7 @@ export default function MobileAppShell() {
         {activeTab === "profile" && renderProfile()}
       </div>
 
-      <nav
-        className="mobile-bottom-nav"
-        aria-label="Main navigation"
-      >
+      <nav className="mobile-bottom-nav" aria-label="Main navigation">
         {navigation.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -804,19 +523,14 @@ export default function MobileAppShell() {
           return (
             <button
               key={item.id}
-              className={`nav-item ${
-                isActive ? "active" : ""
-              }`}
+              className={`nav-item ${isActive ? "active" : ""}`}
               onClick={() => setActiveTab(item.id)}
-              aria-current={
-                isActive ? "page" : undefined
-              }
+              aria-current={isActive ? "page" : undefined}
             >
               <Icon
                 size={21}
                 strokeWidth={isActive ? 2.5 : 1.8}
               />
-
               <span>{item.label}</span>
             </button>
           );
@@ -835,8 +549,20 @@ export default function MobileAppShell() {
           width: 100%;
           max-width: 100vw;
           min-width: 0;
-          overflow-x: clip;
+          min-height: 100dvh;
+          overflow-x: hidden;
           zoom: 1;
+          background: #f5f8f6;
+          color: #17251c;
+          font-family: Arial, Helvetica, sans-serif;
+          padding-bottom: calc(82px + env(safe-area-inset-bottom));
+          --app-bg: #f5f8f6;
+          --app-panel: #ffffff;
+          --app-panel-light: #edf5ef;
+          --app-border: #e1e9e3;
+          --app-green: #168653;
+          --app-text: #17251c;
+          --app-muted: #68796e;
         }
 
         .mobile-app-shell .nav-item {
@@ -846,25 +572,6 @@ export default function MobileAppShell() {
           text-align: center;
           border: 0;
           font-family: Arial, Helvetica, sans-serif;
-        }
-
-        .mobile-app-shell {
-          --app-bg: #f5f8f6;
-          --app-panel: #ffffff;
-          --app-panel-light: #edf5ef;
-          --app-border: #e1e9e3;
-          --app-green: #168653;
-          --app-text: #17251c;
-          --app-muted: #68796e;
-
-          min-height: 100dvh;
-          background: var(--app-bg);
-          color: var(--app-text);
-          font-family: Arial, Helvetica, sans-serif;
-          padding-bottom: calc(
-            82px + env(safe-area-inset-bottom)
-          );
-          overflow-x: hidden;
         }
 
         .mobile-topbar {
@@ -952,16 +659,8 @@ export default function MobileAppShell() {
           border: 1px solid var(--app-border);
           border-radius: 21px;
           background:
-            radial-gradient(
-              circle at 90% 10%,
-              rgba(85, 223, 120, 0.15),
-              transparent 40%
-            ),
-            linear-gradient(
-              145deg,
-              #ffffff,
-              #edf6ef 70%
-            );
+            radial-gradient(circle at 90% 10%, rgba(85, 223, 120, 0.15), transparent 40%),
+            linear-gradient(145deg, #ffffff, #edf6ef 70%);
         }
 
         .welcome-label {
@@ -1001,8 +700,8 @@ export default function MobileAppShell() {
           padding: 12px;
           border: 1px solid rgba(255, 190, 90, 0.2);
           border-radius: 12px;
-          color: #e9c58e;
-          background: rgba(255, 190, 90, 0.06);
+          color: #b17a32;
+          background: rgba(255, 190, 90, 0.08);
           font-size: 11px;
           line-height: 1.5;
         }
@@ -1044,9 +743,7 @@ export default function MobileAppShell() {
           border: 1px solid var(--app-border);
           border-radius: 16px;
           cursor: pointer;
-          transition:
-            border-color 0.2s,
-            background 0.2s;
+          transition: border-color 0.2s, background 0.2s;
         }
 
         .action-card:active {
@@ -1174,15 +871,6 @@ export default function MobileAppShell() {
           margin: 2px 2px 20px;
         }
 
-        .profile-state-card,
-        .auth-card {
-          padding: 19px;
-          border: 1px solid var(--app-border);
-          border-radius: 18px;
-          background: var(--app-panel);
-          box-shadow: 0 8px 25px rgba(24, 55, 35, 0.045);
-        }
-
         .profile-state-card {
           display: flex;
           flex-direction: column;
@@ -1190,10 +878,13 @@ export default function MobileAppShell() {
           gap: 9px;
           padding: 35px 18px;
           text-align: center;
+          border: 1px solid var(--app-border);
+          border-radius: 18px;
+          background: var(--app-panel);
+          box-shadow: 0 8px 25px rgba(24, 55, 35, 0.045);
         }
 
         .profile-state-card p,
-        .auth-card-heading p,
         .profile-section-heading p {
           margin: 5px 0 0;
           color: var(--app-muted);
@@ -1214,92 +905,6 @@ export default function MobileAppShell() {
           to {
             transform: rotate(360deg);
           }
-        }
-
-        .auth-card-heading {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          margin-bottom: 20px;
-        }
-
-        .auth-icon {
-          width: 45px;
-          height: 45px;
-          display: grid;
-          flex: 0 0 45px;
-          place-items: center;
-          border-radius: 13px;
-          color: var(--app-green);
-          background: rgba(22, 134, 83, 0.09);
-        }
-
-        .auth-card-heading h2,
-        .profile-section-heading h2 {
-          margin: 0;
-          font-size: 16px;
-        }
-
-        .auth-form {
-          display: flex;
-          flex-direction: column;
-          gap: 15px;
-        }
-
-        .auth-form label {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          color: #26382c;
-          font-size: 12px;
-          font-weight: 700;
-        }
-
-        .auth-form input {
-          width: 100%;
-          min-height: 46px;
-          padding: 12px;
-          border: 1px solid rgba(145, 163, 151, 0.3);
-          border-radius: 10px;
-          outline: none;
-          color: var(--app-text);
-          background: #f7faf8;
-          font: inherit;
-          font-size: 13px;
-        }
-
-        .auth-form input:focus {
-          border-color: var(--app-green);
-        }
-
-        .demo-otp-box {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 8px;
-          padding: 17px;
-          border: 1px dashed rgba(22, 134, 83, 0.45);
-          border-radius: 12px;
-          background: rgba(22, 134, 83, 0.06);
-          text-align: center;
-        }
-
-        .demo-otp-box strong {
-          color: var(--app-text);
-          font-size: 12px;
-        }
-
-        .demo-otp-box span {
-          color: var(--app-green);
-          font-size: 30px;
-          font-weight: 900;
-          letter-spacing: 8px;
-        }
-
-        .demo-otp-box small {
-          color: var(--app-muted);
-          font-size: 10px;
-          line-height: 1.5;
         }
 
         .form-error {
@@ -1323,6 +928,11 @@ export default function MobileAppShell() {
           justify-content: space-between;
           gap: 10px;
           margin-bottom: 3px;
+        }
+
+        .profile-section-heading h2 {
+          margin: 0;
+          font-size: 16px;
         }
 
         .account-status {
@@ -1421,7 +1031,7 @@ export default function MobileAppShell() {
 
         .profile-form input::placeholder,
         .profile-form textarea::placeholder {
-          color: #627368;
+          color: #829187;
         }
 
         .save-profile-button {
@@ -1451,17 +1061,6 @@ export default function MobileAppShell() {
           gap: 8px;
           color: var(--app-green);
           font-size: 12px;
-        }
-
-        .logout-button {
-          min-height: 43px;
-          border: 1px solid #e4eae5;
-          border-radius: 11px;
-          color: #a33b3b;
-          background: #fff;
-          font-size: 12px;
-          font-weight: 700;
-          cursor: pointer;
         }
 
         .management-link-card {
@@ -1508,9 +1107,7 @@ export default function MobileAppShell() {
           left: 0;
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          padding: 9px 5px calc(
-            9px + env(safe-area-inset-bottom)
-          );
+          padding: 9px 5px calc(9px + env(safe-area-inset-bottom));
           border-top: 1px solid var(--app-border);
           background: rgba(255, 255, 255, 0.98);
           backdrop-filter: blur(18px);
