@@ -640,14 +640,17 @@ export default function DriverDashboard() {
               currentPosition
             );
 
-            if (distance > MAX_PHONE_DISTANCE_METRES) {
-              setMovementWarning({
-                assignmentId: assignment.assignment_id,
-                distance: Math.round(distance),
-                source: "gps",
-              });
+            if (distance >= MAX_PHONE_DISTANCE_METRES) {
+              setMovementWarning((current) =>
+                current
+                  ? current
+                  : {
+                      assignmentId: assignment.assignment_id,
+                      distance: Math.round(distance),
+                      source: "gps",
+                    }
+              );
             }
-          }
 
           setGpsPosition(currentPosition);
 
