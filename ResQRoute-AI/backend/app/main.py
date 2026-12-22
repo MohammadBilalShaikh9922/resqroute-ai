@@ -13,6 +13,7 @@ from .tracking import router as tracking_router
 from .auth import router as driver_auth_router
 from .driver import router as driver_router
 from .user_auth import router as user_auth_router
+from .mobile_profiles import router as mobile_profiles_router
 
 app = FastAPI(
     title="ResQRoute AI API",
@@ -25,6 +26,7 @@ app.include_router(tracking_router)
 app.include_router(driver_auth_router)
 app.include_router(driver_router)
 app.include_router(user_auth_router)
+app.include_router(mobile_profiles_router)
 
 # --------------------------------------------------
 # 1. CORS
