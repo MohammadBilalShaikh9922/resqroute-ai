@@ -392,7 +392,7 @@ def request_phone_otp(payload: PhoneOtpRequest):
                 ),
             )
 
-       send_brevo_sms(phone, otp)
+        send_brevo_sms(phone, otp)
 
         return {
             "message": "Demo verification code generated successfully.",
