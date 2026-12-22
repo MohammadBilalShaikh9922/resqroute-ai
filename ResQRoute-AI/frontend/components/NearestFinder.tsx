@@ -963,7 +963,9 @@ export default function NearestFinder() {
         </div>
 
         <PuneMap
-          ambulances={ambulances}
+          ambulances={topFiveAvailableAmbulances.map(
+            ({ record }) => record
+          )}
           hospitals={hospitals}
           selectedLocation={pickup}
           onLocationSelect={(location) =>
@@ -985,10 +987,9 @@ export default function NearestFinder() {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>All ambulance records by distance</h2>
+            <h2>Five nearest available ambulances</h2>
             <p>
-              Closest records appear first, including unavailable
-              and maintenance vehicles.
+              Only the five closest ambulances with available status are shown.
             </p>
           </div>
           <Ambulance size={21} />
@@ -1002,7 +1003,7 @@ export default function NearestFinder() {
           <div className="empty-state">
             Loading ambulance records…
           </div>
-        ) : nearbyAmbulances.length === 0 ? (
+        ) : topFiveAvailableAmbulances.length === 0 ? (
           <div className="empty-state">
             No ambulance records with valid coordinates were found.
           </div>
@@ -1019,7 +1020,7 @@ export default function NearestFinder() {
                 </tr>
               </thead>
               <tbody>
-                {nearbyAmbulances.map(
+                {topFiveAvailableAmbulances.map(
                   ({ record, distance }) => (
                     <tr key={record.id}>
                       <td>
@@ -1050,7 +1051,7 @@ export default function NearestFinder() {
 
         {pickup && (
           <p style={{ marginTop: "12px", color: "#64748b", fontSize: "12px" }}>
-            {nearbyAmbulances.length} ambulance records with valid coordinates.
+            Showing {topFiveAvailableAmbulances.length} of the five closest available ambulances.
           </p>
         )}
       </section>
