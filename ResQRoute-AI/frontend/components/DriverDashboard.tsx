@@ -640,7 +640,7 @@ export default function DriverDashboard() {
               currentPosition
             );
 
-            if (distance >= MAX_PHONE_DISTANCE_METRES) {
+          if (distance >= MAX_PHONE_DISTANCE_METRES) {
               setMovementWarning((current) =>
                 current
                   ? current
@@ -651,6 +651,9 @@ export default function DriverDashboard() {
                     }
               );
             }
+          }
+
+          setGpsPosition(currentPosition);
 
           setGpsPosition(currentPosition);
 
