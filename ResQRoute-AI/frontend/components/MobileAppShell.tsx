@@ -394,6 +394,27 @@ export default function MobileAppShell() {
       </nav>
 
       <style jsx>{`
+        .mobile-app-shell,
+        .mobile-app-shell * {
+          box-sizing: border-box;
+        }
+        
+        .mobile-app-shell {
+          width: 100%;
+          max-width: 100vw;
+          min-width: 0;
+          overflow-x: clip;
+          zoom: 1;
+        }
+        
+        .mobile-app-shell .nav-item {
+          width: auto;
+          margin: 0;
+          padding: 0;
+          text-align: center;
+          border: 0;
+          font-family: Arial, Helvetica, sans-serif;
+        }
         .mobile-app-shell {
           --app-bg: #070c09;
           --app-panel: #101913;
