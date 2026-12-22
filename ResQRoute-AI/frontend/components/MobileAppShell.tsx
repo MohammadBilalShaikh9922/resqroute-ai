@@ -400,6 +400,8 @@ export default function MobileAppShell() {
         }
         
         .mobile-app-shell {
+          position: relative;
+          isolation: isolate;
           width: 100%;
           max-width: 100vw;
           min-width: 0;
@@ -884,6 +886,11 @@ export default function MobileAppShell() {
           border-top: 1px solid var(--app-border);
           background: rgba(8, 14, 10, 0.97);
           backdrop-filter: blur(18px);
+        }
+
+        .mobile-app-shell :global(.leaflet-container) {
+          position: relative;
+          z-index: 0;
         }
 
         .nav-item {
