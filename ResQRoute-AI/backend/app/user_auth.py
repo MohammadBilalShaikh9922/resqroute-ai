@@ -318,63 +318,9 @@ def otp_hash(phone: str, otp: str) -> str:
 
 
 def send_brevo_sms(phone: str, otp: str) -> None:
-    api_key = os.getenv("BREVO_API_KEY", "").strip()
-    sender = os.getenv("BREVO_SMS_SENDER", "").strip()
-
-    if not api_key or not sender:
-        raise HTTPException(
-            status_code=503,
-            detail="SMS service is not configured yet.",
-        )
-
-    recipient = phone_digits(phone)
-
-    body = {
-        "sender": sender,
-        "recipient": recipient,
-        "content": (
-            f"Your ResQRoute AI verification code is {otp}. "
-            "It expires in 5 minutes. Do not share this code."
-        ),
-        "type": "transactional",
-    }
-
-    request = urllib.request.Request(
-        "https://api.brevo.com/v3/transactionalSMS/send",
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "api-key": api_key,
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-        method="POST",
-    )
-
-    try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            if response.status not in (200, 201, 202):
-                raise HTTPException(
-                    status_code=502,
-                    detail="The SMS provider did not accept the message.",
-                )
-
-    except urllib.error.HTTPError as exc:
-        # Do not expose provider credentials or response details.
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "SMS delivery could not be started. "
-                "Check your Brevo SMS configuration and sender approval."
-            ),
-        ) from exc
-
-    except urllib.error.URLError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not connect to the SMS provider. Please try again.",
-        ) from exc
-
-
+    # Demo mode: deliberately do not send an SMS.
+    # The OTP will be returned by the request endpoint for demonstration.
+    return
 # --------------------------------------------------
 # REQUEST PHONE OTP
 # --------------------------------------------------
@@ -446,11 +392,12 @@ def request_phone_otp(payload: PhoneOtpRequest):
                 ),
             )
 
-        send_brevo_sms(phone, otp)
+       send_brevo_sms(phone, otp)
 
         return {
-            "message": "Verification code sent if SMS delivery is available.",
+            "message": "Demo verification code generated successfully.",
             "phone": phone,
+            "demo_otp": otp,
             "expires_in": OTP_LIFETIME_SECONDS,
             "resend_after": OTP_RESEND_SECONDS,
         }
@@ -477,6 +424,7 @@ def verify_phone_otp(payload: PhoneOtpVerify):
         SELECT otp_hash, expires_at, attempts
         FROM public.user_phone_otps
         WHERE phone = %s
+          AND expires_at > NOW()
         """,
         (phone,),
     )
