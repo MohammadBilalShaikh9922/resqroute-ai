@@ -1145,3 +1145,189 @@ export const adminRevokeAmbulanceQR = async (
   return result as AdminAmbulanceQRRevokeResponse;
 };
 
+
+// --------------------------------------------------
+// 25. USER ACCOUNT AND PROFILE API
+// --------------------------------------------------
+
+const USER_TOKEN_KEY = "resqroute_user_token";
+
+export type UserProfile = {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  emergency_contact: string | null;
+  home_address: string | null;
+  blood_group: string | null;
+  medical_notes: string | null;
+};
+
+export type UserAuthResponse = {
+  message: string;
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: {
+    id: string;
+    full_name: string;
+    email: string;
+  };
+};
+
+export type UserProfileUpdatePayload = {
+  full_name: string;
+  phone?: string | null;
+  emergency_contact?: string | null;
+  home_address?: string | null;
+  blood_group?: string | null;
+  medical_notes?: string | null;
+};
+
+export const getUserToken = (): string | null => {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(USER_TOKEN_KEY);
+};
+
+const saveUserToken = (token: string) => {
+  if (typeof window !== "undefined") {
+    localStorage.setItem(USER_TOKEN_KEY, token);
+  }
+};
+
+export const clearUserToken = () => {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem(USER_TOKEN_KEY);
+  }
+};
+
+export const isUserLoggedIn = (): boolean => {
+  return Boolean(getUserToken());
+};
+
+async function userRequest<T>(
+  path: string,
+  options?: RequestInit,
+  authenticated = false
+): Promise<T> {
+  const headers = new Headers(options?.headers);
+
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  if (authenticated) {
+    const token = getUserToken();
+
+    if (!token) {
+      throw new Error("Please log in to continue.");
+    }
+
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+
+    const message =
+      body?.detail ||
+      body?.message ||
+      `Request failed (${response.status})`;
+
+    if (authenticated && response.status === 401) {
+      clearUserToken();
+    }
+
+    throw new Error(
+      typeof message === "string"
+        ? message
+        : JSON.stringify(message)
+    );
+  }
+
+  return response.json();
+}
+
+export const registerUser = async (
+  fullName: string,
+  email: string,
+  password: string
+): Promise<UserAuthResponse> => {
+  const result = await userRequest<UserAuthResponse>(
+    "/api/v1/user-auth/register",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        full_name: fullName.trim(),
+        email: email.trim(),
+        password,
+      }),
+    }
+  );
+
+  saveUserToken(result.access_token);
+  return result;
+};
+
+export const loginUser = async (
+  email: string,
+  password: string
+): Promise<UserAuthResponse> => {
+  const result = await userRequest<UserAuthResponse>(
+    "/api/v1/user-auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        email: email.trim(),
+        password,
+      }),
+    }
+  );
+
+  saveUserToken(result.access_token);
+  return result;
+};
+
+export const getUserProfile = async (): Promise<UserProfile> => {
+  const result = await userRequest<{ profile: UserProfile }>(
+    "/api/v1/user-profile",
+    undefined,
+    true
+  );
+
+  return result.profile;
+};
+
+export const updateUserProfile = async (
+  payload: UserProfileUpdatePayload
+): Promise<UserProfile> => {
+  const result = await userRequest<{ profile: UserProfile }>(
+    "/api/v1/user-profile",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    true
+  );
+
+  return result.profile;
+};
+
+export const logoutUser = async (): Promise<void> => {
+  try {
+    await userRequest(
+      "/api/v1/user-auth/logout",
+      { method: "POST" },
+      true
+    );
+  } finally {
+    clearUserToken();
+  }
+};
+
