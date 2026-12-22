@@ -1155,7 +1155,7 @@ const USER_TOKEN_KEY = "resqroute_user_token";
 export type UserProfile = {
   id: string;
   full_name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   emergency_contact: string | null;
   home_address: string | null;
@@ -1171,7 +1171,7 @@ export type UserAuthResponse = {
   user: {
     id: string;
     full_name: string;
-    email: string;
+    email: string | null;
   };
 };
 
@@ -1291,6 +1291,55 @@ export const loginUser = async (
   );
 
   saveUserToken(result.access_token);
+  return result;
+};
+// --------------------------------------------------
+// PHONE OTP AUTHENTICATION — DEMO MODE
+// --------------------------------------------------
+
+export type PhoneOtpRequestResponse = {
+  message: string;
+  phone: string;
+  demo_otp: string;
+  expires_in: number;
+  resend_after: number;
+};
+
+export const requestPhoneOtp = async (
+  phone: string,
+  fullName?: string
+): Promise<PhoneOtpRequestResponse> => {
+  return userRequest<PhoneOtpRequestResponse>(
+    "/api/v1/user-auth/phone/request-otp",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        phone: phone.trim(),
+        full_name: fullName?.trim() || null,
+      }),
+    }
+  );
+};
+
+export const verifyPhoneOtp = async (
+  phone: string,
+  otp: string,
+  fullName?: string
+): Promise<UserAuthResponse> => {
+  const result = await userRequest<UserAuthResponse>(
+    "/api/v1/user-auth/phone/verify-otp",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        phone: phone.trim(),
+        otp: otp.trim(),
+        full_name: fullName?.trim() || null,
+      }),
+    }
+  );
+
+  saveUserToken(result.access_token);
+
   return result;
 };
 
