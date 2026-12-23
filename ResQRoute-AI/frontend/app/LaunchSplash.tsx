@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 
+const isMobileBuild =
+  process.env.NEXT_PUBLIC_APP_MODE === "mobile";
+
 export default function LaunchSplash() {
-  const [visible, setVisible] = useState(false);
+  // Visible immediately on the first render — no waiting for useEffect.
+  const [visible, setVisible] = useState(isMobileBuild);
 
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_APP_MODE !== "mobile") return;
-
-    setVisible(true);
+    if (!isMobileBuild) return;
 
     const timeout = window.setTimeout(() => {
       setVisible(false);
@@ -26,8 +28,8 @@ export default function LaunchSplash() {
         <Image
           src="/icon-512.png"
           alt="ResQRoute AI"
-          width={130}
-          height={130}
+          width={192}
+          height={192}
           priority
           className="launch-splash-logo"
         />
