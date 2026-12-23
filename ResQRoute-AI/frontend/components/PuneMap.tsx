@@ -12,7 +12,6 @@ import { type LatLngExpression } from "leaflet";
 
 import {
   MapContainer,
-  Marker,
   CircleMarker,
   Popup,
   TileLayer,
@@ -129,8 +128,6 @@ function getFreshness(value: string) {
   return "Stale GPS update";
 }
 
-
-
 function MapClickHandler({
   onLocationSelect,
 }: {
@@ -220,8 +217,6 @@ export default function PuneMap({
   const [route, setRoute] = useState<RouteResult | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState("");
-
-  
 
   const mappedAmbulances = useMemo<MappedAmbulance[]>(() => {
     return ambulances
@@ -617,18 +612,17 @@ export default function PuneMap({
           overflow: hidden;
           position: relative;
         }
-        
-        /* Keep Leaflet popup text readable */
+
         .resq-map-layout :global(.leaflet-popup) {
           max-width: min(280px, calc(100vw - 40px)) !important;
         }
-        
+
         .resq-map-layout :global(.leaflet-popup-content-wrapper) {
           min-width: 210px;
           max-width: 280px;
           border-radius: 12px;
         }
-        
+
         .resq-map-layout :global(.leaflet-popup-content) {
           width: auto !important;
           min-width: 175px;
@@ -642,22 +636,19 @@ export default function PuneMap({
           word-break: normal !important;
           overflow-wrap: break-word;
         }
-        
+
         .resq-map-layout :global(.leaflet-popup-content strong) {
           display: inline;
           white-space: normal;
           word-break: normal;
         }
-        
+
         .resq-map-layout :global(.leaflet-popup-content small) {
           display: block;
           margin-top: 5px;
           white-space: normal;
           line-height: 1.5;
         }
-        
-        /* Keep Find Nearest markers as coloured circles */
-        
 
         .resq-map-note {
           margin: 0;
@@ -778,128 +769,130 @@ export default function PuneMap({
       </section>
 
       {/* ROAD ROUTE PLANNER CARD */}
-      <section className="resq-card">
-        <h3 className="resq-card-title">Road route planner</h3>
+      {showRoutePlanner && (
+        <section className="resq-card">
+          <h3 className="resq-card-title">Road route planner</h3>
 
-        <p className="resq-card-description">
-          A driver's latest submitted GPS position is preferred as the
-          route starting point when available.
-        </p>
+          <p className="resq-card-description">
+            A driver's latest submitted GPS position is preferred as the
+            route starting point when available.
+          </p>
 
-        <div className="resq-form-grid">
-          <label className="resq-field">
-            Select ambulance
+          <div className="resq-form-grid">
+            <label className="resq-field">
+              Select ambulance
 
-            <select
-              value={selectedAmbulance}
-              onChange={(event) =>
-                handleAmbulanceChange(event.target.value)
-              }
-              disabled={mappedAmbulances.length === 0}
-              className="resq-select"
-            >
-              {mappedAmbulances.length === 0 ? (
-                <option value="">No valid ambulance coordinates</option>
-              ) : (
-                mappedAmbulances.map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {getAmbulanceLabel(item.item)}
-                    {item.liveLocation
-                      ? " · Driver GPS"
-                      : " · Stored position"}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
+              <select
+                value={selectedAmbulance}
+                onChange={(event) =>
+                  handleAmbulanceChange(event.target.value)
+                }
+                disabled={mappedAmbulances.length === 0}
+                className="resq-select"
+              >
+                {mappedAmbulances.length === 0 ? (
+                  <option value="">No valid ambulance coordinates</option>
+                ) : (
+                  mappedAmbulances.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {getAmbulanceLabel(item.item)}
+                      {item.liveLocation
+                        ? " · Driver GPS"
+                        : " · Stored position"}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
 
-          <label className="resq-field">
-            Select hospital
+            <label className="resq-field">
+              Select hospital
 
-            <select
-              value={selectedHospital}
-              onChange={(event) =>
-                handleHospitalChange(event.target.value)
-              }
-              disabled={mappedHospitals.length === 0}
-              className="resq-select"
-            >
-              {mappedHospitals.length === 0 ? (
-                <option value="">No valid hospital coordinates</option>
-              ) : (
-                mappedHospitals.map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {getHospitalLabel(item.item)}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void calculateRoute()}
-          disabled={
-            routeLoading ||
-            mappedAmbulances.length === 0 ||
-            mappedHospitals.length === 0
-          }
-          className="resq-calculate"
-        >
-          {routeLoading ? "Calculating route..." : "Calculate route"}
-        </button>
-
-        {routeError && (
-          <div role="alert" className="resq-error">
-            {routeError}
+              <select
+                value={selectedHospital}
+                onChange={(event) =>
+                  handleHospitalChange(event.target.value)
+                }
+                disabled={mappedHospitals.length === 0}
+                className="resq-select"
+              >
+                {mappedHospitals.length === 0 ? (
+                  <option value="">No valid hospital coordinates</option>
+                ) : (
+                  mappedHospitals.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {getHospitalLabel(item.item)}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
           </div>
-        )}
 
-        {route && (
-          <>
-            <h4 className="resq-result-heading">
-              Calculated route results
-            </h4>
+          <button
+            type="button"
+            onClick={() => void calculateRoute()}
+            disabled={
+              routeLoading ||
+              mappedAmbulances.length === 0 ||
+              mappedHospitals.length === 0
+            }
+            className="resq-calculate"
+          >
+            {routeLoading ? "Calculating route..." : "Calculate route"}
+          </button>
 
-            <div className="resq-result-grid">
-              <article className="resq-result-card">
-                <p className="resq-result-label">Road distance</p>
-                <p className="resq-result-value">
-                  {route.distanceKm.toFixed(2)} km
-                </p>
-                <p className="resq-result-note">
-                  OSRM road-network distance
-                </p>
-              </article>
-
-              <article className="resq-result-card">
-                <p className="resq-result-label">Baseline duration</p>
-                <p className="resq-result-value">
-                  {route.durationMinutes.toFixed(0)} min
-                </p>
-                <p className="resq-result-note">
-                  Not a live traffic estimate
-                </p>
-              </article>
-
-              <article className="resq-result-card">
-                <p className="resq-result-label">Route starting point</p>
-                <p className="resq-result-value">
-                  {route.originType === "driver GPS"
-                    ? "Driver GPS"
-                    : "Stored coordinates"}
-                </p>
-                <p className="resq-result-note">
-                  {route.originType === "driver GPS"
-                    ? "Latest submitted driver-device position"
-                    : "Stored demo ambulance position"}
-                </p>
-              </article>
+          {routeError && (
+            <div role="alert" className="resq-error">
+              {routeError}
             </div>
-          </>
-        )}
-      </section>
+          )}
+
+          {route && (
+            <>
+              <h4 className="resq-result-heading">
+                Calculated route results
+              </h4>
+
+              <div className="resq-result-grid">
+                <article className="resq-result-card">
+                  <p className="resq-result-label">Road distance</p>
+                  <p className="resq-result-value">
+                    {route.distanceKm.toFixed(2)} km
+                  </p>
+                  <p className="resq-result-note">
+                    OSRM road-network distance
+                  </p>
+                </article>
+
+                <article className="resq-result-card">
+                  <p className="resq-result-label">Baseline duration</p>
+                  <p className="resq-result-value">
+                    {route.durationMinutes.toFixed(0)} min
+                  </p>
+                  <p className="resq-result-note">
+                    Not a live traffic estimate
+                  </p>
+                </article>
+
+                <article className="resq-result-card">
+                  <p className="resq-result-label">Route starting point</p>
+                  <p className="resq-result-value">
+                    {route.originType === "driver GPS"
+                      ? "Driver GPS"
+                      : "Stored coordinates"}
+                  </p>
+                  <p className="resq-result-note">
+                    {route.originType === "driver GPS"
+                      ? "Latest submitted driver-device position"
+                      : "Stored demo ambulance position"}
+                  </p>
+                </article>
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {/* PICKUP SELECTION CARD */}
       {onLocationSelect && (
@@ -922,17 +915,26 @@ export default function PuneMap({
       {/* MAP LEGEND */}
       <div className="resq-legend">
         <span className="resq-legend-item">
-          <span className="resq-legend-dot" style={{ background: "#0891b2" }} />
+          <span
+            className="resq-legend-dot"
+            style={{ background: "#0891b2" }}
+          />
           Driver GPS position
         </span>
 
         <span className="resq-legend-item">
-          <span className="resq-legend-dot" style={{ background: "#dc2626" }} />
+          <span
+            className="resq-legend-dot"
+            style={{ background: "#dc2626" }}
+          />
           Stored ambulance position
         </span>
 
         <span className="resq-legend-item">
-          <span className="resq-legend-dot" style={{ background: "#15803d" }} />
+          <span
+            className="resq-legend-dot"
+            style={{ background: "#15803d" }}
+          />
           Hospital
         </span>
 
