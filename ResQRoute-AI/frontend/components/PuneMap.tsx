@@ -60,6 +60,8 @@ type PuneMapProps = {
   onLocationSelect?: (location: PickupLocation) => void;
   nearestAmbulanceId?: string | null;
   nearestHospitalId?: string | null;
+  showRoutePlanner?: boolean;
+  mobileMapStyle?: boolean;
 };
 
 type MappedAmbulance = {
@@ -210,6 +212,8 @@ export default function PuneMap({
   onLocationSelect,
   nearestAmbulanceId = null,
   nearestHospitalId = null,
+  showRoutePlanner = true,
+  mobileMapStyle = false,
 }: PuneMapProps) {
   const [selectedAmbulance, setSelectedAmbulance] = useState("");
   const [selectedHospital, setSelectedHospital] = useState("");
@@ -980,8 +984,16 @@ export default function PuneMap({
             }}
           >
             <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution={
+                mobileMapStyle
+                  ? '&copy; OpenStreetMap contributors &copy; CARTO'
+                  : '&copy; OpenStreetMap contributors'
+              }
+              url={
+                mobileMapStyle
+                  ? "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+                  : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              }
             />
 
             <MapClickHandler onLocationSelect={onLocationSelect} />
