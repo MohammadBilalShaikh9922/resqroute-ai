@@ -1626,6 +1626,223 @@ export default function MobileAppShell() {
             transition: none;
           }
         }
+        
+        /* PREMIUM MINIMAL WHITE HOME REDESIGN */
+        .mobile-home {
+          color: #171717;
+        }
+
+        .mobile-home .hero-card {
+          position: relative;
+          overflow: hidden;
+          min-height: 340px;
+          padding: 22px;
+          border: 1px solid #e8e8e8;
+          border-radius: 22px;
+          color: #171717;
+          background: #ffffff;
+          box-shadow: 0 12px 35px rgba(0, 0, 0, 0.045);
+        }
+
+        .mobile-home .hero-decoration {
+          display: none;
+        }
+
+        .mobile-home .hero-brand {
+          color: #171717;
+        }
+
+        .mobile-home .hero-brand-icon {
+          color: #171717;
+          background: #f3f3f3;
+          border: 1px solid #e8e8e8;
+        }
+
+        .mobile-home .hero-demo {
+          color: #555555;
+          background: #f5f5f5;
+          border: 1px solid #e9e9e9;
+        }
+
+        .mobile-home .hero-demo .status-dot {
+          background: #777777;
+        }
+
+        .mobile-home .hero-eyebrow,
+        .mobile-home .section-kicker {
+          color: #777777;
+        }
+
+        .mobile-home .hero-content h1 {
+          color: #151515;
+          letter-spacing: -1.8px;
+        }
+
+        .mobile-home .hero-content h1 span {
+          color: #777777;
+        }
+
+        .mobile-home .hero-content p {
+          color: #686868;
+        }
+
+        .mobile-home .hero-primary-button {
+          min-height: 49px;
+          color: #ffffff;
+          background: #171717;
+          border: 1px solid #171717;
+          border-radius: 12px;
+          box-shadow: none;
+        }
+
+        .mobile-home .hero-primary-button:active {
+          background: #333333;
+        }
+
+        .mobile-home .hero-bottom {
+          color: #888888;
+        }
+
+        .mobile-home .hero-bottom-line {
+          background: #d5d5d5;
+        }
+
+        .mobile-home .home-intro h2,
+        .mobile-home .section-title-row h2 {
+          color: #171717;
+        }
+
+        .mobile-home .home-intro p {
+          color: #777777;
+        }
+
+        .mobile-home .intro-icon,
+        .mobile-home .overview-symbol {
+          color: #333333;
+          background: #f3f3f3;
+          border: 1px solid #e9e9e9;
+        }
+
+        .mobile-home .quick-card {
+          border: 1px solid #e8e8e8;
+          border-radius: 17px;
+          color: #171717;
+          background: #ffffff;
+          box-shadow: 0 6px 22px rgba(0, 0, 0, 0.035);
+        }
+
+        .mobile-home .quick-card:active {
+          border-color: #bdbdbd;
+          transform: translateY(1px);
+        }
+
+        .mobile-home .quick-card-primary {
+          border-color: #dcdcdc;
+          background: #fafafa;
+        }
+
+        .mobile-home .quick-icon,
+        .mobile-home .quick-icon-blue,
+        .mobile-home .quick-icon-purple {
+          color: #333333;
+          background: #f0f0f0;
+        }
+
+        .mobile-home .quick-arrow {
+          color: #888888;
+        }
+
+        .mobile-home .quick-card h3 {
+          color: #171717;
+        }
+
+        .mobile-home .quick-card p {
+          color: #777777;
+        }
+
+        .mobile-home .quick-card-link {
+          color: #333333;
+        }
+
+        .mobile-home .capabilities-section {
+          border: 1px solid #e8e8e8;
+          border-radius: 18px;
+          background: #ffffff;
+          box-shadow: 0 6px 22px rgba(0, 0, 0, 0.025);
+        }
+
+        .mobile-home .capability-row {
+          border-color: #eeeeee;
+        }
+
+        .mobile-home .capability-icon,
+        .mobile-home .capability-green,
+        .mobile-home .capability-orange,
+        .mobile-home .capability-blue {
+          color: #333333;
+          background: #f1f1f1;
+        }
+
+        .mobile-home .capability-copy h3 {
+          color: #222222;
+        }
+
+        .mobile-home .capability-copy p {
+          color: #777777;
+        }
+
+        .mobile-home .capability-arrow {
+          color: #999999;
+        }
+
+        .mobile-home .profile-reminder {
+          border: 1px solid #e7e7e7;
+          border-radius: 16px;
+          background: #f8f8f8;
+        }
+
+        .mobile-home .reminder-icon {
+          color: #333333;
+        }
+
+        .mobile-home .profile-reminder h3 {
+          color: #222222;
+        }
+
+        .mobile-home .profile-reminder p {
+          color: #707070;
+        }
+
+        .mobile-home .profile-reminder button {
+          color: #222222;
+        }
+
+        .mobile-home .prototype-notice {
+          border: 1px solid #e8e8e8;
+          border-radius: 13px;
+          color: #555555;
+          background: #f7f7f7;
+        }
+
+        .mobile-home .prototype-notice p {
+          color: #555555;
+        }
+
+        .mobile-home .home-footer strong,
+        .mobile-home .home-footer strong span {
+          color: #333333;
+        }
+
+        .mobile-home .home-footer {
+          color: #888888;
+        }
+
+        @media (max-width: 480px) {
+          .mobile-home .hero-card {
+            min-height: 340px;
+            padding: 18px;
+          }
+        }
       `}</style>
     </main>
   );
