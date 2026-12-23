@@ -529,7 +529,10 @@ export default function MobileAppShell() {
                 Explore the existing ambulance and hospital discovery features.
               </p>
             </div>
-            <NearestFinder />
+            <NearestFinder
+              showRoutePlanner={false}
+              mobileMapStyle={true}
+            />
           </section>
         )}
 
