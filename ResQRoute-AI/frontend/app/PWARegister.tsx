@@ -11,14 +11,23 @@ export default function PWARegister() {
 
     let refreshing = false;
 
-    // Remember whether this page was already controlled
-    // by an active service worker before registration.
     const hadController = Boolean(
       navigator.serviceWorker.controller
     );
 
+    // Hide the previous page during a full-page refresh.
+    const handleBeforeUnload = () => {
+      document.documentElement.style.backgroundColor = "#ffffff";
+      document.body.style.backgroundColor = "#ffffff";
+      document.body.style.visibility = "hidden";
+    };
+
+    window.addEventListener(
+      "beforeunload",
+      handleBeforeUnload
+    );
+
     const handleControllerChange = () => {
-      // Do not reload on the first-ever service worker installation.
       if (!hadController || refreshing) {
         return;
       }
@@ -32,6 +41,10 @@ export default function PWARegister() {
       handleControllerChange
     );
 
+    let removeVisibilityListener:
+      | (() => void)
+      | undefined;
+
     const registerServiceWorker = async () => {
       try {
         const registration =
@@ -39,10 +52,8 @@ export default function PWARegister() {
             updateViaCache: "none",
           });
 
-        // Check whether a newer version is available.
         await registration.update();
 
-        // Check again whenever the installed app becomes visible.
         const handleVisibilityChange = async () => {
           if (document.visibilityState === "visible") {
             try {
@@ -75,15 +86,16 @@ export default function PWARegister() {
       }
     };
 
-    let removeVisibilityListener:
-      | (() => void)
-      | undefined;
-
     registerServiceWorker().then((cleanup) => {
       removeVisibilityListener = cleanup;
     });
 
     return () => {
+      window.removeEventListener(
+        "beforeunload",
+        handleBeforeUnload
+      );
+
       navigator.serviceWorker.removeEventListener(
         "controllerchange",
         handleControllerChange
