@@ -184,6 +184,7 @@ export default function NearestFinder() {
   const [requestError, setRequestError] = useState("");
   const [callerName, setCallerName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
+
   const [createdRequest, setCreatedRequest] =
     useState<CreatedRequest | null>(null);
 
@@ -327,6 +328,16 @@ export default function NearestFinder() {
       return;
     }
 
+    if (callerName.trim().length < 2) {
+      setRequestError("Please enter your name.");
+      return;
+    }
+
+    if (contactNumber.trim().length < 7) {
+      setRequestError("Please enter a valid contact number.");
+      return;
+    }
+
     if (submittingPriority !== null) {
       return;
     }
@@ -337,8 +348,8 @@ export default function NearestFinder() {
 
     try {
       const result = await createRequest({
-        caller_name: "GPS Emergency User",
-        contact_number: "Not provided",
+        caller_name: callerName.trim(),
+        contact_number: contactNumber.trim(),
         pickup_address: `GPS pickup: ${pickup.latitude.toFixed(6)}, ${pickup.longitude.toFixed(6)}`,
         emergency_type: "General Emergency",
         priority,
@@ -351,6 +362,7 @@ export default function NearestFinder() {
       saveMobileBrowserRequest({
         id: result.id,
         caller_name: result.caller_name,
+        contact_number: result.contact_number,
         pickup_address: result.pickup_address,
         emergency_type: result.emergency_type,
         priority: result.priority,
@@ -919,6 +931,67 @@ export default function NearestFinder() {
               <p style={{ marginTop: "4px" }}>
                 Source: {locationSource || "Selected location"}
               </p>
+            </div>
+
+            {/* CALLER DETAILS */}
+            <div
+              style={{
+                display: "grid",
+                gap: "12px",
+                marginBottom: "16px",
+              }}
+            >
+              <label style={{ display: "grid", gap: "6px" }}>
+                <strong style={{ fontSize: "13px" }}>
+                  Your name
+                </strong>
+                <input
+                  type="text"
+                  value={callerName}
+                  onChange={(event) =>
+                    setCallerName(event.target.value)
+                  }
+                  placeholder="Enter your full name"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  autoComplete="name"
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "13px",
+                    border: "1px solid #d1d5db",
+                    borderRadius: "9px",
+                    fontSize: "14px",
+                  }}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: "6px" }}>
+                <strong style={{ fontSize: "13px" }}>
+                  Contact number
+                </strong>
+                <input
+                  type="tel"
+                  value={contactNumber}
+                  onChange={(event) =>
+                    setContactNumber(event.target.value)
+                  }
+                  placeholder="Enter your phone number"
+                  required
+                  minLength={7}
+                  maxLength={20}
+                  autoComplete="tel"
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "13px",
+                    border: "1px solid #d1d5db",
+                    borderRadius: "9px",
+                    fontSize: "14px",
+                  }}
+                />
+              </label>
             </div>
 
             <div
