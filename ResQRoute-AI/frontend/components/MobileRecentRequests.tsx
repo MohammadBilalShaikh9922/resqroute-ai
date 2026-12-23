@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock3,
   MapPin,
@@ -17,22 +18,7 @@ import {
 } from "lucide-react";
 
 import { updateRequest } from "../lib/api";
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  ClipboardList,
 
-export type MobileBrowserRequest = {
-  id: string;
-  caller_name: string;
-  contact_number?: string;
-  pickup_address: string;
-  emergency_type: string;
-  priority: string;
-  status: string;
-  created_at: string;
-};
 
 const STORAGE_KEY = "resqroute_mobile_browser_requests";
 const REQUEST_EVENT = "resqroute:mobile-request-created";
