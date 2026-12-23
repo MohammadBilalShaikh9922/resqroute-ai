@@ -230,6 +230,134 @@ function LocateUserOnMap({
   return null;
 }
 
+/**
+ * Allows the user to recenter the map on their current GPS location.
+ */
+function RecenterUserLocation({
+  onLocated,
+}: {
+  onLocated: (location: PickupLocation) => void;
+}) {
+  const map = useMap();
+  const [locating, setLocating] = useState(false);
+  const [error, setError] = useState("");
+
+  const locateUser = () => {
+    if (!navigator.geolocation) {
+      setError("GPS is not supported by this browser.");
+      return;
+    }
+
+    setLocating(true);
+    setError("");
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+
+        if (
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude) ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180
+        ) {
+          setLocating(false);
+          setError("The device returned an invalid location.");
+          return;
+        }
+
+        const location = { latitude, longitude };
+
+        onLocated(location);
+
+        map.setView(
+          [latitude, longitude],
+          16,
+          { animate: true }
+        );
+
+        setLocating(false);
+      },
+      (geoError) => {
+        setLocating(false);
+
+        if (geoError.code === geoError.PERMISSION_DENIED) {
+          setError("Please allow location permission in your browser.");
+        } else if (geoError.code === geoError.TIMEOUT) {
+          setError("Location request timed out. Please try again.");
+        } else {
+          setError("Unable to get your location. Please try again.");
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    );
+  };
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 12,
+        right: 12,
+        zIndex: 1000,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-end",
+        gap: 6,
+      }}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        onClick={locateUser}
+        disabled={locating}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "11px 15px",
+          border: "1px solid #d1d5db",
+          borderRadius: 12,
+          background: "#ffffff",
+          color: "#1d4ed8",
+          fontSize: 13,
+          fontWeight: 750,
+          boxShadow: "0 3px 12px rgba(0,0,0,0.18)",
+          cursor: locating ? "wait" : "pointer",
+          opacity: locating ? 0.7 : 1,
+        }}
+      >
+        <span style={{ fontSize: 18 }}>◎</span>
+        {locating ? "Locating..." : "My Location"}
+      </button>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            maxWidth: 220,
+            padding: "8px 10px",
+            borderRadius: 8,
+            background: "#ffffff",
+            color: "#b91c1c",
+            fontSize: 11,
+            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+          }}
+        >
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CenterOnSelectedLocation({
   location,
 }: {
@@ -305,6 +433,13 @@ export default function PuneMap({
 
   const handleUserLocated = useCallback(
     (location: PickupLocation | null) => {
+      setUserLocation(location);
+    },
+    []
+  );
+
+  const handleUserRecentered = useCallback(
+    (location: PickupLocation) => {
       setUserLocation(location);
     },
     []
@@ -1102,6 +1237,10 @@ export default function PuneMap({
             />
 
             <LocateUserOnMap onLocated={handleUserLocated} />
+
+            <RecenterUserLocation
+              onLocated={handleUserRecentered}
+            />
 
             <MapClickHandler onLocationSelect={onLocationSelect} />
 
