@@ -37,7 +37,6 @@ export default function LaunchSplash() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    // Show the splash only inside the native Capacitor app.
     if (!isNativeCapacitorApp()) {
       setVisible(false);
       return;
