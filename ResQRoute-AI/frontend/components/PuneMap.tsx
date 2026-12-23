@@ -679,7 +679,64 @@ export default function PuneMap({
 
         .resq-map-frame {
           width: 100%;
+          min-width: 0;
           overflow: hidden;
+          position: relative;
+        }
+        
+        /* Keep Leaflet popup text readable */
+        .resq-map-layout :global(.leaflet-popup) {
+          max-width: min(280px, calc(100vw - 40px)) !important;
+        }
+        
+        .resq-map-layout :global(.leaflet-popup-content-wrapper) {
+          min-width: 210px;
+          max-width: 280px;
+          border-radius: 12px;
+        }
+        
+        .resq-map-layout :global(.leaflet-popup-content) {
+          width: auto !important;
+          min-width: 175px;
+          max-width: 245px;
+          margin: 12px 14px;
+          color: #1f2937;
+          font-family: Arial, sans-serif;
+          font-size: 13px;
+          line-height: 1.6;
+          white-space: normal !important;
+          word-break: normal !important;
+          overflow-wrap: break-word;
+        }
+        
+        .resq-map-layout :global(.leaflet-popup-content strong) {
+          display: inline;
+          white-space: normal;
+          word-break: normal;
+        }
+        
+        .resq-map-layout :global(.leaflet-popup-content small) {
+          display: block;
+          margin-top: 5px;
+          white-space: normal;
+          line-height: 1.5;
+        }
+        
+        /* Keep Find Nearest markers as coloured circles */
+        .resq-map-layout :global(.resqroute-map-marker) {
+          background: transparent !important;
+          background-image: none !important;
+          border: 0 !important;
+        }
+        
+        .resq-map-layout :global(.resqroute-map-marker div) {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          box-sizing: border-box;
+          border-radius: 50% !important;
+          color: #ffffff !important;
+          background-image: none !important;
         }
 
         .resq-map-note {
