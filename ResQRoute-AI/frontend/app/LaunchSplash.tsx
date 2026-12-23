@@ -8,10 +8,12 @@ export default function LaunchSplash() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const isNativeApp =
-      new URLSearchParams(window.location.search).get("nativeApp") === "1";
+    const isInstalledPWA =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as Navigator & { standalone?: boolean })
+        .standalone === true;
 
-    if (!isNativeApp) {
+    if (!isInstalledPWA) {
       setVisible(false);
       return;
     }
