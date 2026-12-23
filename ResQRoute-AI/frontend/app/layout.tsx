@@ -4,6 +4,7 @@ import "./globals.css";
 import "./map.css";
 
 import PWARegister from "./PWARegister";
+import LaunchSplash from "./LaunchSplash";
 
 
 export const metadata: Metadata = {
@@ -64,6 +65,7 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <PWARegister />
+        <LaunchSplash />
         {children}
       </body>
     </html>
