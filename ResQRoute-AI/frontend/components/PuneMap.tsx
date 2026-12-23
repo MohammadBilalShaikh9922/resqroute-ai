@@ -8,11 +8,12 @@ import {
   useState,
 } from "react";
 
-import { divIcon, type LatLngExpression } from "leaflet";
+import { type LatLngExpression } from "leaflet";
 
 import {
   MapContainer,
   Marker,
+  CircleMarker,
   Popup,
   TileLayer,
   Polyline,
@@ -126,50 +127,7 @@ function getFreshness(value: string) {
   return "Stale GPS update";
 }
 
-function createMarkerIcon(
-  type:
-    | "ambulance"
-    | "live-ambulance"
-    | "hospital"
-    | "pickup"
-    | "nearest-ambulance"
-    | "nearest-hospital"
-) {
-  const styles = {
-    ambulance: { background: "#dc2626", label: "A" },
-    "live-ambulance": { background: "#0891b2", label: "GPS" },
-    hospital: { background: "#15803d", label: "H" },
-    pickup: { background: "#2563eb", label: "P" },
-    "nearest-ambulance": { background: "#f59e0b", label: "★" },
-    "nearest-hospital": { background: "#7c3aed", label: "★" },
-  };
 
-  const marker = styles[type];
-  const isGPS = type === "live-ambulance";
-
-  return divIcon({
-    className: "resqroute-map-marker",
-    html: `
-      <div style="
-        width:${isGPS ? "46px" : "40px"};
-        height:${isGPS ? "46px" : "40px"};
-        border-radius:50%;
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        background:${marker.background};
-        color:white;
-        border:3px solid white;
-        box-shadow:0 2px 12px rgba(0,0,0,0.35);
-        font-size:${isGPS ? "11px" : "17px"};
-        font-weight:900;
-      ">${marker.label}</div>
-    `,
-    iconSize: [isGPS ? 46 : 40, isGPS ? 46 : 40],
-    iconAnchor: [isGPS ? 23 : 20, isGPS ? 23 : 20],
-    popupAnchor: [0, -20],
-  });
-}
 
 function MapClickHandler({
   onLocationSelect,
