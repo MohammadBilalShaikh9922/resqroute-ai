@@ -1224,16 +1224,8 @@ export default function PuneMap({
             }}
           >
             <TileLayer
-              attribution={
-                mobileMapStyle
-                  ? '&copy; OpenStreetMap contributors &copy; CARTO'
-                  : '&copy; OpenStreetMap contributors'
-              }
-              url={
-                mobileMapStyle
-                  ? "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-                  : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              }
+              attribution='&copy; OpenStreetMap contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
 
             <LocateUserOnMap onLocated={handleUserLocated} />
