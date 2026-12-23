@@ -4,40 +4,14 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 
-type CapacitorBridge = {
-  isNativePlatform?: () => boolean;
-  getPlatform?: () => string;
-  platform?: string;
-};
-
-declare global {
-  interface Window {
-    Capacitor?: CapacitorBridge;
-  }
-}
-
-function isNativeCapacitorApp(): boolean {
-  if (typeof window === "undefined") return false;
-
-  const capacitor = window.Capacitor;
-
-  if (!capacitor) return false;
-
-  const platform =
-    capacitor.getPlatform?.() || capacitor.platform || "";
-
-  return (
-    capacitor.isNativePlatform?.() === true ||
-    platform === "android" ||
-    platform === "ios"
-  );
-}
-
 export default function LaunchSplash() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!isNativeCapacitorApp()) {
+    const isNativeApp =
+      new URLSearchParams(window.location.search).get("nativeApp") === "1";
+
+    if (!isNativeApp) {
       setVisible(false);
       return;
     }
