@@ -1,11 +1,12 @@
 
-const CACHE_NAME = "resqroute-static-v1";
+const CACHE_NAME = "resqroute-static-v2";
 
 const APP_ASSETS = [
   "/icon-192.png",
-  "/icon-512.png"
+  "/icon-512.png",
 ];
 
+// Install the updated service worker.
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
@@ -16,20 +17,27 @@ self.addEventListener("install", (event) => {
   self.skipWaiting();
 });
 
+// Remove old ResQRoute caches and activate the new worker.
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
+    caches.keys().then(async (cacheNames) => {
+      await Promise.all(
         cacheNames
-          .filter((name) => name.startsWith("resqroute-static-") && name !== CACHE_NAME)
+          .filter(
+            (name) =>
+              name.startsWith("resqroute-static-") &&
+              name !== CACHE_NAME
+          )
           .map((name) => caches.delete(name))
       );
+
+      await self.clients.claim();
     })
   );
-
-  self.clients.claim();
 });
 
+// Prefer the latest network files.
+// Use cached files only when the network is unavailable.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
 
@@ -37,32 +45,37 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  // Only cache static files belonging to this website.
-  if (
-    url.origin !== self.location.origin ||
-    (
-      !url.pathname.startsWith("/_next/static/") &&
-      !url.pathname.startsWith("/icon-")
-    )
-  ) {
-    return;
-  }
+  if (url.origin !== self.location.origin) return;
+
+  const isNextStatic = url.pathname.startsWith("/_next/static/");
+  const isAppIcon = url.pathname.startsWith("/icon-");
+
+  if (!isNextStatic && !isAppIcon) return;
 
   event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) return cachedResponse;
+    (async () => {
+      try {
+        const networkResponse = await fetch(request);
 
-      return fetch(request).then((networkResponse) => {
         if (networkResponse.ok) {
-          const responseCopy = networkResponse.clone();
+          const cache = await caches.open(CACHE_NAME);
 
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, responseCopy);
-          });
+          await cache.put(request, networkResponse.clone());
         }
 
         return networkResponse;
-      });
-    })
+      } catch (error) {
+        const cachedResponse = await caches.match(request);
+
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+
+        return new Response("Resource unavailable offline.", {
+          status: 503,
+          statusText: "Service Unavailable",
+        });
+      }
+    })()
   );
 });
