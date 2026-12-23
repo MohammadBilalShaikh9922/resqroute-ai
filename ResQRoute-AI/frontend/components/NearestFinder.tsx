@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { saveMobileBrowserRequest } from "./MobileRecentRequests";
+
 import {
   Ambulance,
   Building2,
@@ -15,6 +16,10 @@ import {
   Siren,
   CheckCircle2,
   Clock3,
+  Navigation,
+  LocateFixed,
+  Activity,
+  MapPinned,
 } from "lucide-react";
 
 import {
@@ -26,8 +31,9 @@ import {
 const PuneMap = dynamic(() => import("./PuneMap"), {
   ssr: false,
   loading: () => (
-    <div className="resqroute-map-empty">
-      Loading pickup selection map…
+    <div className="nearest-map-loading">
+      <MapPinned size={24} />
+      <span>Loading interactive Pune map…</span>
     </div>
   ),
 });
@@ -135,29 +141,6 @@ function formatDistance(distance: number): string {
     ? `${(distance * 1000).toFixed(0)} m`
     : `${distance.toFixed(2)} km`;
 }
-
-const sectionStyle: React.CSSProperties = {
-  width: "100%",
-  minWidth: 0,
-  boxSizing: "border-box",
-};
-
-const responsiveGridStyle: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns:
-    "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-  gap: "14px",
-  width: "100%",
-  minWidth: 0,
-};
-
-const infoCardStyle: React.CSSProperties = {
-  minWidth: 0,
-  padding: "18px",
-  borderRadius: "12px",
-  boxSizing: "border-box",
-  overflowWrap: "anywhere",
-};
 
 export default function NearestFinder() {
   const [ambulances, setAmbulances] =
@@ -437,185 +420,859 @@ export default function NearestFinder() {
     ) ?? null;
 
   return (
-    <div
-      className="resq-nearest-root"
-      style={{
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr)",
-        gap: "18px",
-        width: "100%",
-        minWidth: 0,
-        maxWidth: "100%",
-        boxSizing: "border-box",
-        overflowX: "hidden",
-      }}
-    >
+    <div className="resq-nearest-root">
       <style jsx>{`
-        .resq-nearest-root :global(.panel) {
+        .resq-nearest-root {
+          --rn-bg: #080f0b;
+          --rn-surface: #0d1711;
+          --rn-surface-2: #111e16;
+          --rn-border: rgba(133, 183, 145, 0.15);
+          --rn-green: #55df78;
+          --rn-green-soft: rgba(85, 223, 120, 0.1);
+          --rn-muted: #91a397;
+          --rn-text: #edf7ef;
+          display: grid;
+          gap: 18px;
           width: 100%;
           min-width: 0;
           max-width: 100%;
+          color: var(--rn-text);
           box-sizing: border-box;
+        }
+
+        .resq-nearest-root *,
+        .resq-nearest-root *::before,
+        .resq-nearest-root *::after {
+          box-sizing: border-box;
+        }
+
+        .resq-nearest-root .rn-panel {
+          position: relative;
+          min-width: 0;
+          width: 100%;
+          padding: 22px;
           overflow: hidden;
+          border: 1px solid var(--rn-border);
+          border-radius: 17px;
+          background:
+            radial-gradient(
+              circle at 100% 0%,
+              rgba(85, 223, 120, 0.055),
+              transparent 34%
+            ),
+            var(--rn-surface);
+          box-shadow: 0 10px 35px rgba(0, 0, 0, 0.12);
         }
 
-        .resq-nearest-root :global(.panel-heading) {
-          min-width: 0;
-          flex-wrap: wrap;
+        .resq-nearest-root .rn-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 14px;
+          margin-bottom: 20px;
+        }
+
+        .resq-nearest-root .rn-heading-main {
+          display: flex;
+          align-items: flex-start;
           gap: 12px;
-        }
-
-        .resq-nearest-root :global(.panel-heading > div) {
           min-width: 0;
-          flex: 1 1 220px;
         }
 
-        .resq-nearest-root :global(.panel p),
-        .resq-nearest-root :global(.panel h2),
-        .resq-nearest-root :global(.panel h3) {
+        .resq-nearest-root .rn-heading-icon {
+          display: grid;
+          flex: 0 0 42px;
+          width: 42px;
+          height: 42px;
+          place-items: center;
+          border: 1px solid rgba(85, 223, 120, 0.2);
+          border-radius: 12px;
+          background: var(--rn-green-soft);
+          color: var(--rn-green);
+        }
+
+        .resq-nearest-root .rn-heading h2 {
+          margin: 0;
+          color: var(--rn-text);
+          font-size: 18px;
+          line-height: 1.4;
+          font-weight: 750;
+          letter-spacing: -0.35px;
           overflow-wrap: anywhere;
         }
 
-        .resq-nearest-root :global(.table-wrap) {
+        .resq-nearest-root .rn-heading p {
+          margin: 5px 0 0;
+          color: var(--rn-muted);
+          font-size: 12px;
+          line-height: 1.65;
+        }
+
+        .resq-nearest-root .rn-eyebrow {
+          display: block;
+          margin-bottom: 5px;
+          color: var(--rn-green);
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
+        }
+
+        .resq-nearest-root .rn-heading-symbol {
+          flex: 0 0 auto;
+          color: var(--rn-green);
+          opacity: 0.85;
+        }
+
+        .resq-nearest-root .rn-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-bottom: 18px;
+        }
+
+        .resq-nearest-root .rn-button {
+          display: inline-flex;
+          min-height: 43px;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          padding: 11px 15px;
+          border: 1px solid transparent;
+          border-radius: 10px;
+          font-size: 12px;
+          font-weight: 750;
+          line-height: 1.35;
+          text-align: center;
+          cursor: pointer;
+          transition:
+            transform 160ms ease,
+            background 160ms ease,
+            border-color 160ms ease;
+        }
+
+        .resq-nearest-root .rn-button:hover:not(:disabled) {
+          transform: translateY(-1px);
+        }
+
+        .resq-nearest-root .rn-button:disabled {
+          cursor: not-allowed;
+          opacity: 0.55;
+        }
+
+        .resq-nearest-root .rn-button-primary {
+          border-color: rgba(85, 223, 120, 0.35);
+          background: var(--rn-green);
+          color: #06130a;
+        }
+
+        .resq-nearest-root .rn-button-primary:hover:not(:disabled) {
+          background: #70eb8e;
+        }
+
+        .resq-nearest-root .rn-button-secondary {
+          border-color: var(--rn-border);
+          background: #142219;
+          color: #d6e7d9;
+        }
+
+        .resq-nearest-root .rn-button-secondary:hover:not(:disabled) {
+          border-color: rgba(85, 223, 120, 0.4);
+          background: #192c20;
+        }
+
+        .resq-nearest-root .rn-coordinate-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          margin-bottom: 13px;
+        }
+
+        .resq-nearest-root .rn-field {
+          display: grid;
+          min-width: 0;
+          gap: 7px;
+        }
+
+        .resq-nearest-root .rn-field label,
+        .resq-nearest-root .rn-label {
+          color: #cbdccf;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .resq-nearest-root .rn-input {
+          display: block;
           width: 100%;
-          max-width: 100%;
+          min-width: 0;
+          min-height: 45px;
+          padding: 11px 13px;
+          border: 1px solid rgba(145, 163, 151, 0.22);
+          border-radius: 9px;
+          outline: none;
+          background: #08110b;
+          color: #f1f8f2;
+          font-family: inherit;
+          font-size: 14px;
+          transition: border-color 160ms ease;
+        }
+
+        .resq-nearest-root .rn-input::placeholder {
+          color: #607166;
+        }
+
+        .resq-nearest-root .rn-input:focus {
+          border-color: var(--rn-green);
+          box-shadow: 0 0 0 3px rgba(85, 223, 120, 0.08);
+        }
+
+        .resq-nearest-root .rn-location-status {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          margin-top: 16px;
+          padding: 13px;
+          border: 1px solid rgba(85, 223, 120, 0.2);
+          border-radius: 11px;
+          background: rgba(85, 223, 120, 0.07);
+          color: #d8f8df;
+          font-size: 12px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root .rn-location-status svg {
+          flex: 0 0 auto;
+          margin-top: 1px;
+          color: var(--rn-green);
+        }
+
+        .resq-nearest-root .rn-location-status strong {
+          display: block;
+          margin-bottom: 3px;
+          color: var(--rn-green);
+        }
+
+        .resq-nearest-root .rn-location-status p {
+          margin: 0;
+          color: #c3d8c8;
+          font-variant-numeric: tabular-nums;
+        }
+
+        .resq-nearest-root .rn-empty {
+          display: flex;
+          min-height: 115px;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 20px;
+          border: 1px dashed rgba(145, 163, 151, 0.22);
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.015);
+          color: var(--rn-muted);
+          text-align: center;
+        }
+
+        .resq-nearest-root .rn-empty svg {
+          color: var(--rn-green);
+        }
+
+        .resq-nearest-root .rn-empty strong {
+          color: #dcebe0;
+          font-size: 13px;
+        }
+
+        .resq-nearest-root .rn-empty span {
+          max-width: 420px;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .resq-nearest-root .rn-alert {
+          display: flex;
+          align-items: flex-start;
+          gap: 9px;
+          margin-top: 13px;
+          padding: 12px;
+          border: 1px solid rgba(248, 113, 113, 0.25);
+          border-radius: 10px;
+          background: rgba(127, 29, 29, 0.16);
+          color: #fecaca;
+          font-size: 12px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root .rn-alert svg {
+          flex: 0 0 auto;
+          margin-top: 1px;
+        }
+
+        .resq-nearest-root .rn-resource-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 13px;
+        }
+
+        .resq-nearest-root .rn-resource-card {
+          position: relative;
+          min-width: 0;
+          padding: 18px;
+          overflow: hidden;
+          border: 1px solid var(--rn-border);
+          border-radius: 13px;
+          background: var(--rn-surface-2);
+        }
+
+        .resq-nearest-root .rn-resource-card.ambulance {
+          border-color: rgba(85, 223, 120, 0.24);
+          background:
+            radial-gradient(
+              circle at 100% 0%,
+              rgba(85, 223, 120, 0.1),
+              transparent 55%
+            ),
+            #101e15;
+        }
+
+        .resq-nearest-root .rn-resource-card.hospital {
+          border-color: rgba(103, 180, 214, 0.2);
+          background:
+            radial-gradient(
+              circle at 100% 0%,
+              rgba(103, 180, 214, 0.1),
+              transparent 55%
+            ),
+            #101a20;
+        }
+
+        .resq-nearest-root .rn-resource-title {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          color: #cfe5d3;
+          font-size: 11px;
+          font-weight: 750;
+          line-height: 1.5;
+        }
+
+        .resq-nearest-root .rn-resource-title svg {
+          flex: 0 0 auto;
+          color: var(--rn-green);
+        }
+
+        .resq-nearest-root .hospital .rn-resource-title svg {
+          color: #7dc9e8;
+        }
+
+        .resq-nearest-root .rn-resource-card h3 {
+          margin: 16px 0 0;
+          color: #f0f8f1;
+          font-size: 17px;
+          line-height: 1.4;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root .rn-distance {
+          margin-top: 7px;
+          color: var(--rn-green);
+          font-size: 27px;
+          font-weight: 850;
+          letter-spacing: -0.8px;
+          font-variant-numeric: tabular-nums;
+        }
+
+        .resq-nearest-root .hospital .rn-distance {
+          color: #83cce8;
+        }
+
+        .resq-nearest-root .rn-resource-detail {
+          margin: 9px 0 13px;
+          color: var(--rn-muted);
+          font-size: 11px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root .rn-status {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 9px;
+          border: 1px solid rgba(85, 223, 120, 0.2);
+          border-radius: 7px;
+          background: rgba(85, 223, 120, 0.08);
+          color: #9af0ae;
+          font-size: 10px;
+          font-weight: 750;
+          line-height: 1.4;
+        }
+
+        .resq-nearest-root .rn-status::before {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: currentColor;
+          content: "";
+        }
+
+        .resq-nearest-root .rn-status.inactive {
+          border-color: rgba(248, 113, 113, 0.2);
+          background: rgba(248, 113, 113, 0.07);
+          color: #fca5a5;
+        }
+
+        .resq-nearest-root .rn-footnote {
+          margin: 13px 0 0;
+          color: #809287;
+          font-size: 10px;
+          line-height: 1.65;
+        }
+
+        .resq-nearest-root .rn-form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 13px;
+          margin-bottom: 16px;
+        }
+
+        .resq-nearest-root .rn-pickup-summary {
+          margin-bottom: 17px;
+        }
+
+        .resq-nearest-root .rn-priority-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .resq-nearest-root .rn-priority-button {
+          display: flex;
+          min-height: 54px;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          padding: 13px;
+          border: 1px solid;
+          border-radius: 11px;
+          font-size: 12px;
+          font-weight: 850;
+          cursor: pointer;
+          transition: transform 160ms ease, opacity 160ms ease;
+        }
+
+        .resq-nearest-root .rn-priority-button:hover:not(:disabled) {
+          transform: translateY(-2px);
+        }
+
+        .resq-nearest-root .rn-priority-button:disabled {
+          cursor: not-allowed;
+          opacity: 0.55;
+        }
+
+        .resq-nearest-root .rn-priority-high {
+          border-color: rgba(245, 158, 11, 0.35);
+          background: rgba(245, 158, 11, 0.09);
+          color: #fbbf24;
+        }
+
+        .resq-nearest-root .rn-priority-critical {
+          border-color: rgba(248, 113, 113, 0.35);
+          background: rgba(248, 113, 113, 0.09);
+          color: #fca5a5;
+        }
+
+        .resq-nearest-root .rn-success {
+          margin-top: 16px;
+          padding: 16px;
+          border: 1px solid rgba(85, 223, 120, 0.3);
+          border-radius: 12px;
+          background: rgba(85, 223, 120, 0.075);
+          color: #d9f8df;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root .rn-success-heading {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          color: var(--rn-green);
+          font-size: 13px;
+          font-weight: 850;
+        }
+
+        .resq-nearest-root .rn-success p {
+          margin: 8px 0 0;
+          color: #c6ddcc;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .resq-nearest-root .rn-warning {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          margin-top: 16px;
+          padding: 13px;
+          border: 1px solid rgba(245, 158, 11, 0.2);
+          border-radius: 11px;
+          background: rgba(245, 158, 11, 0.055);
+          color: #e7d5ad;
+          font-size: 11px;
+          line-height: 1.7;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root .rn-warning svg {
+          flex: 0 0 auto;
+          margin-top: 2px;
+          color: #eab75b;
+        }
+
+        .resq-nearest-root .rn-warning strong {
+          display: block;
+          margin-bottom: 3px;
+          color: #f1d18e;
+        }
+
+        .resq-nearest-root .rn-warning p {
+          margin: 0;
+        }
+
+        .resq-nearest-root .rn-map-wrap {
+          width: 100%;
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid var(--rn-border);
+          border-radius: 12px;
+          background: #0a130d;
+        }
+
+        .resq-nearest-root .nearest-map-loading {
+          display: flex;
+          min-height: 220px;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          color: var(--rn-muted);
+          font-size: 12px;
+        }
+
+        .resq-nearest-root .nearest-map-loading svg {
+          color: var(--rn-green);
+        }
+
+        .resq-nearest-root .rn-map-note {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          margin-top: 12px;
+          color: var(--rn-muted);
+          font-size: 10px;
+          line-height: 1.6;
+        }
+
+        .resq-nearest-root .rn-map-note svg {
+          flex: 0 0 auto;
+          color: var(--rn-green);
+        }
+
+        .resq-nearest-root .rn-table-wrap {
+          width: 100%;
           overflow-x: auto;
           -webkit-overflow-scrolling: touch;
         }
 
-        .resq-nearest-root :global(table) {
-          min-width: 620px;
+        .resq-nearest-root .rn-table {
           width: 100%;
+          border-collapse: collapse;
+          text-align: left;
         }
 
-        .resq-nearest-root input {
-          max-width: 100%;
+        .resq-nearest-root .rn-table th {
+          padding: 12px 13px;
+          border-bottom: 1px solid var(--rn-border);
+          color: #82978a;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 0.8px;
+          white-space: nowrap;
+        }
+
+        .resq-nearest-root .rn-table td {
+          padding: 14px 13px;
+          border-bottom: 1px solid rgba(133, 183, 145, 0.09);
+          color: #c7d8cb;
+          font-size: 11px;
+          line-height: 1.55;
+          vertical-align: middle;
+        }
+
+        .resq-nearest-root .rn-table tr:last-child td {
+          border-bottom: 0;
+        }
+
+        .resq-nearest-root .rn-table td strong {
+          color: #edf7ef;
+        }
+
+        .resq-nearest-root .rn-table small {
+          display: block;
+          margin-top: 3px;
+          color: #819287;
+          font-size: 9px;
+        }
+
+        .resq-nearest-root .rn-mobile-list {
+          display: none;
+          gap: 10px;
+        }
+
+        .resq-nearest-root .rn-mobile-record {
+          display: grid;
+          gap: 10px;
+          padding: 13px;
+          border: 1px solid var(--rn-border);
+          border-radius: 11px;
+          background: #101c14;
+        }
+
+        .resq-nearest-root .rn-record-top {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 10px;
+        }
+
+        .resq-nearest-root .rn-record-name {
           min-width: 0;
-          box-sizing: border-box;
-          font-size: 16px;
-        }
-
-        .resq-nearest-root button {
-          max-width: 100%;
-          box-sizing: border-box;
-          white-space: normal;
-        }
-
-        .resq-nearest-root .resource-card {
-          min-width: 0;
+          color: #edf7ef;
+          font-size: 12px;
+          font-weight: 800;
           overflow-wrap: anywhere;
         }
 
-        @media (max-width: 600px) {
+        .resq-nearest-root .rn-record-subtitle {
+          margin-top: 4px;
+          color: var(--rn-muted);
+          font-size: 10px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
+        }
+
+        .resq-nearest-root .rn-record-bottom {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding-top: 9px;
+          border-top: 1px solid var(--rn-border);
+        }
+
+        .resq-nearest-root .rn-record-distance {
+          color: var(--rn-green);
+          font-size: 15px;
+          font-weight: 850;
+          white-space: nowrap;
+          font-variant-numeric: tabular-nums;
+        }
+
+        .resq-nearest-root .rn-disclaimer {
+          display: flex;
+          align-items: flex-start;
+          gap: 11px;
+          padding: 16px;
+          border: 1px solid rgba(245, 158, 11, 0.2);
+          border-radius: 13px;
+          background: rgba(245, 158, 11, 0.045);
+          color: #d8c9a8;
+          font-size: 11px;
+          line-height: 1.75;
+        }
+
+        .resq-nearest-root .rn-disclaimer svg {
+          flex: 0 0 auto;
+          margin-top: 2px;
+          color: #eab75b;
+        }
+
+        .resq-nearest-root .rn-disclaimer strong {
+          display: block;
+          margin-bottom: 4px;
+          color: #f1d18e;
+        }
+
+        .resq-nearest-root .rn-disclaimer p {
+          margin: 0;
+        }
+
+        @media (max-width: 700px) {
           .resq-nearest-root {
-            gap: 14px;
+            gap: 13px;
           }
 
-          .resq-nearest-root :global(.panel) {
+          .resq-nearest-root .rn-panel {
             padding: 16px;
+            border-radius: 14px;
           }
 
-          .resq-nearest-root :global(.panel-heading h2) {
-            font-size: 19px;
-            line-height: 1.35;
+          .resq-nearest-root .rn-heading {
+            margin-bottom: 16px;
           }
 
-          .resq-nearest-root :global(.panel-heading p) {
-            font-size: 13px;
-            line-height: 1.55;
+          .resq-nearest-root .rn-heading h2 {
+            font-size: 16px;
           }
 
-          .resq-nearest-root .location-actions {
-            display: grid !important;
+          .resq-nearest-root .rn-heading p {
+            font-size: 11px;
+          }
+
+          .resq-nearest-root .rn-heading-icon {
+            width: 37px;
+            height: 37px;
+            flex-basis: 37px;
+          }
+
+          .resq-nearest-root .rn-heading-symbol {
+            width: 19px;
+            height: 19px;
+          }
+
+          .resq-nearest-root .rn-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+          }
+
+          .resq-nearest-root .rn-button {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 8px;
+            font-size: 11px;
+          }
+
+          .resq-nearest-root .rn-resource-grid {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 10px;
+          }
+
+          .resq-nearest-root .rn-resource-card {
+            padding: 15px;
+          }
+
+          .resq-nearest-root .rn-resource-card h3 {
+            margin-top: 12px;
+            font-size: 15px;
+          }
+
+          .resq-nearest-root .rn-distance {
+            font-size: 25px;
+          }
+
+          .resq-nearest-root .rn-form-grid {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 12px;
+          }
+
+          .resq-nearest-root .rn-mobile-list {
+            display: grid;
+          }
+
+          .resq-nearest-root .rn-table-wrap {
+            display: none;
+          }
+
+          .resq-nearest-root .rn-disclaimer {
+            padding: 13px;
+            font-size: 10px;
+          }
+        }
+
+        @media (max-width: 390px) {
+          .resq-nearest-root .rn-panel {
+            padding: 13px;
+          }
+
+          .resq-nearest-root .rn-actions {
             grid-template-columns: minmax(0, 1fr);
           }
 
-          .resq-nearest-root .location-actions button {
-            width: 100%;
-            justify-content: center;
+          .resq-nearest-root .rn-coordinate-grid {
+            grid-template-columns: minmax(0, 1fr);
           }
 
-          .resq-nearest-root .coordinate-grid {
-            grid-template-columns: minmax(0, 1fr) !important;
+          .resq-nearest-root .rn-priority-grid {
+            grid-template-columns: minmax(0, 1fr);
           }
 
-          .resq-nearest-root .priority-grid {
-            grid-template-columns: minmax(0, 1fr) !important;
+          .resq-nearest-root .rn-heading-icon {
+            width: 34px;
+            height: 34px;
+            flex-basis: 34px;
           }
         }
       `}</style>
 
       {/* PICKUP LOCATION */}
-      <section className="panel" style={sectionStyle}>
-        <div className="panel-heading">
-          <div>
-            <h2>Choose pickup location</h2>
-            <p>
-              Your location is detected automatically when
-              this page opens, with your browser&apos;s permission.
-            </p>
+      <section className="rn-panel">
+        <div className="rn-heading">
+          <div className="rn-heading-main">
+            <div className="rn-heading-icon">
+              <LocateFixed size={20} />
+            </div>
+            <div>
+              <span className="rn-eyebrow">Step 01 · Location</span>
+              <h2>Choose pickup location</h2>
+              <p>
+                Your browser can detect your location automatically
+                with your permission.
+              </p>
+            </div>
           </div>
-          <MapPin size={21} />
+          <MapPin className="rn-heading-symbol" size={22} />
         </div>
 
-        <div
-          className="location-actions"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "10px",
-            marginBottom: "18px",
-          }}
-        >
+        <div className="rn-actions">
           <button
             type="button"
-            className="primary-button"
+            className="rn-button rn-button-primary"
             onClick={() => useCurrentLocation(false)}
             disabled={locating}
           >
-            <Crosshair size={17} />
+            <Crosshair size={16} />
             {locating ? "Getting location…" : "Use my location"}
           </button>
 
           <button
             type="button"
-            className="secondary-button"
+            className="rn-button rn-button-secondary"
             onClick={() => void loadRecords()}
             disabled={loading}
           >
-            <RefreshCw size={16} />
-            Refresh records
+            <RefreshCw size={15} />
+            {loading ? "Refreshing…" : "Refresh records"}
           </button>
         </div>
 
         {locating && (
-          <div
-            className="empty-state"
-            style={{ marginBottom: "14px" }}
-          >
-            <Crosshair size={22} />
-            <strong>Detecting your current location…</strong>
+          <div className="rn-empty">
+            <Crosshair size={23} />
+            <strong>Detecting your location</strong>
             <span>
               Please allow location access when your browser asks.
             </span>
           </div>
         )}
 
-        <div
-          className="coordinate-grid"
-          style={{
-            display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
-            gap: "12px",
-            marginBottom: "12px",
-          }}
-        >
-          <label style={{ minWidth: 0 }}>
-            <strong style={{ fontSize: "12px" }}>
-              Latitude
-            </strong>
+        <div className="rn-coordinate-grid">
+          <div className="rn-field">
+            <label htmlFor="nearest-latitude">Latitude</label>
             <input
+              id="nearest-latitude"
+              className="rn-input"
               type="number"
               step="any"
               value={latitudeInput}
@@ -623,21 +1280,14 @@ export default function NearestFinder() {
                 setLatitudeInput(event.target.value)
               }
               placeholder="18.5204"
-              style={{
-                width: "100%",
-                marginTop: "6px",
-                padding: "11px",
-                border: "1px solid #cbd5e1",
-                borderRadius: "8px",
-              }}
             />
-          </label>
+          </div>
 
-          <label style={{ minWidth: 0 }}>
-            <strong style={{ fontSize: "12px" }}>
-              Longitude
-            </strong>
+          <div className="rn-field">
+            <label htmlFor="nearest-longitude">Longitude</label>
             <input
+              id="nearest-longitude"
+              className="rn-input"
               type="number"
               step="any"
               value={longitudeInput}
@@ -645,82 +1295,68 @@ export default function NearestFinder() {
                 setLongitudeInput(event.target.value)
               }
               placeholder="73.8567"
-              style={{
-                width: "100%",
-                marginTop: "6px",
-                padding: "11px",
-                border: "1px solid #cbd5e1",
-                borderRadius: "8px",
-              }}
             />
-          </label>
+          </div>
         </div>
 
         <button
           type="button"
-          className="secondary-button"
+          className="rn-button rn-button-secondary"
           onClick={applyManualCoordinates}
         >
-          <MapPin size={16} />
+          <MapPin size={15} />
           Apply manual coordinates
         </button>
 
         {locationSource && pickup && (
-          <div
-            style={{
-              marginTop: "14px",
-              padding: "12px",
-              borderRadius: "9px",
-              background: "#eff6ff",
-              color: "#1e40af",
-              fontSize: "13px",
-              overflowWrap: "anywhere",
-            }}
-          >
-            <strong>Pickup selected · {locationSource}</strong>
-            <p style={{ marginTop: "5px" }}>
-              {pickup.latitude.toFixed(6)},{" "}
-              {pickup.longitude.toFixed(6)}
-            </p>
+          <div className="rn-location-status">
+            <CheckCircle2 size={18} />
+            <div>
+              <strong>Pickup location selected</strong>
+              <p>{locationSource}</p>
+              <p>
+                {pickup.latitude.toFixed(6)},{" "}
+                {pickup.longitude.toFixed(6)}
+              </p>
+            </div>
           </div>
         )}
 
         {error && (
-          <div
-            role="alert"
-            className="alert error"
-            style={{ marginTop: "12px" }}
-          >
+          <div role="alert" className="rn-alert">
+            <ShieldAlert size={17} />
             {error}
           </div>
         )}
 
         {dataError && (
-          <div
-            role="alert"
-            className="alert error"
-            style={{ marginTop: "12px" }}
-          >
+          <div role="alert" className="rn-alert">
+            <ShieldAlert size={17} />
             {dataError}
           </div>
         )}
       </section>
 
       {/* NEAREST RESOURCES */}
-      <section className="panel" style={sectionStyle}>
-        <div className="panel-heading">
-          <div>
-            <h2>Your nearest emergency resources</h2>
-            <p>
-              Automatically ranked from your selected pickup
-              location.
-            </p>
+      <section className="rn-panel">
+        <div className="rn-heading">
+          <div className="rn-heading-main">
+            <div className="rn-heading-icon">
+              <Star size={20} />
+            </div>
+            <div>
+              <span className="rn-eyebrow">Step 02 · Nearby resources</span>
+              <h2>Your nearest emergency resources</h2>
+              <p>
+                Ranked by distance from your selected pickup point.
+              </p>
+            </div>
           </div>
-          <Star size={21} />
+          <Activity className="rn-heading-symbol" size={22} />
         </div>
 
         {!pickup ? (
-          <div className="empty-state">
+          <div className="rn-empty">
             <MapPin size={24} />
             <strong>Waiting for your location</strong>
             <span>
@@ -728,65 +1364,32 @@ export default function NearestFinder() {
             </span>
           </div>
         ) : loading ? (
-          <div className="empty-state">
-            Calculating nearest resources…
+          <div className="rn-empty">
+            <Activity size={22} />
+            <strong>Calculating nearby resources</strong>
+            <span>Loading ambulance and hospital records…</span>
           </div>
         ) : (
-          <div style={responsiveGridStyle}>
-            <div
-              className="resource-card"
-              style={{
-                ...infoCardStyle,
-                border: "1px solid #fcd34d",
-                background: "#fffbeb",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                  color: "#92400e",
-                  fontWeight: 700,
-                  fontSize: "13px",
-                }}
-              >
-                <Ambulance size={20} />
+          <div className="rn-resource-grid">
+            <div className="rn-resource-card ambulance">
+              <div className="rn-resource-title">
+                <Ambulance size={19} />
                 Nearest available ambulance
               </div>
 
               {nearestAvailableAmbulance ? (
                 <>
-                  <h3
-                    style={{
-                      marginTop: "14px",
-                      color: "#78350f",
-                    }}
-                  >
+                  <h3>
                     {nearestAvailableAmbulance.record.vehicle_code}
                   </h3>
 
-                  <div
-                    style={{
-                      fontSize: "clamp(24px, 6vw, 28px)",
-                      fontWeight: 800,
-                      color: "#b45309",
-                      marginTop: "5px",
-                    }}
-                  >
+                  <div className="rn-distance">
                     {formatDistance(
                       nearestAvailableAmbulance.distance
                     )}
                   </div>
 
-                  <p
-                    style={{
-                      fontSize: "13px",
-                      marginTop: "8px",
-                      color: "#78350f",
-                    }}
-                  >
+                  <p className="rn-resource-detail">
                     {nearestAvailableAmbulance.record.vehicle_type ||
                       "Type unavailable"}
                     {" · "}
@@ -794,81 +1397,44 @@ export default function NearestFinder() {
                       "Location unavailable"}
                   </p>
 
-                  <span className="status status-available">
+                  <span className="rn-status">
                     Recorded status: available
                   </span>
                 </>
               ) : (
-                <p style={{ marginTop: "14px", color: "#92400e" }}>
+                <p className="rn-resource-detail">
                   No available ambulance records with valid coordinates.
                 </p>
               )}
             </div>
 
-            <div
-              className="resource-card"
-              style={{
-                ...infoCardStyle,
-                border: "1px solid #c4b5fd",
-                background: "#f5f3ff",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                  color: "#5b21b6",
-                  fontWeight: 700,
-                  fontSize: "13px",
-                }}
-              >
-                <Building2 size={20} />
+            <div className="rn-resource-card hospital">
+              <div className="rn-resource-title">
+                <Building2 size={19} />
                 Nearest active hospital record
               </div>
 
               {nearestActiveHospital ? (
                 <>
-                  <h3
-                    style={{
-                      marginTop: "14px",
-                      color: "#4c1d95",
-                    }}
-                  >
-                    {nearestActiveHospital.record.name}
-                  </h3>
+                  <h3>{nearestActiveHospital.record.name}</h3>
 
-                  <div
-                    style={{
-                      fontSize: "clamp(24px, 6vw, 28px)",
-                      fontWeight: 800,
-                      color: "#6d28d9",
-                      marginTop: "5px",
-                    }}
-                  >
+                  <div className="rn-distance">
                     {formatDistance(
                       nearestActiveHospital.distance
                     )}
                   </div>
 
-                  <p
-                    style={{
-                      fontSize: "13px",
-                      marginTop: "8px",
-                      color: "#5b21b6",
-                    }}
-                  >
+                  <p className="rn-resource-detail">
                     {nearestActiveHospital.record.address ||
                       "Address unavailable"}
                   </p>
 
-                  <span className="status">
+                  <span className="rn-status">
                     Active database record
                   </span>
                 </>
               ) : (
-                <p style={{ marginTop: "14px", color: "#5b21b6" }}>
+                <p className="rn-resource-detail">
                   No active hospital records with valid coordinates.
                 </p>
               )}
@@ -876,76 +1442,60 @@ export default function NearestFinder() {
           </div>
         )}
 
-        <p
-          style={{
-            marginTop: "12px",
-            color: "#64748b",
-            fontSize: "12px",
-          }}
-        >
-          Results are based on straight-line distance and stored
-          demonstration coordinates.
+        <p className="rn-footnote">
+          Distances use straight-line calculations and stored demonstration
+          coordinates, not road distances or travel-time estimates.
         </p>
       </section>
 
-      {/* DEMONSTRATION REQUEST CREATION */}
-      <section className="panel" style={sectionStyle}>
-        <div className="panel-heading">
-          <div>
-            <h2>Create emergency request</h2>
-            <p>
-              Select a priority to create a demonstration request
-              using your selected pickup coordinates.
-            </p>
+      {/* DEMONSTRATION REQUEST */}
+      <section className="rn-panel">
+        <div className="rn-heading">
+          <div className="rn-heading-main">
+            <div className="rn-heading-icon">
+              <Siren size={20} />
+            </div>
+            <div>
+              <span className="rn-eyebrow">Step 03 · Demo request</span>
+              <h2>Create emergency request</h2>
+              <p>
+                Create a demonstration database record using your
+                selected pickup coordinates.
+              </p>
+            </div>
           </div>
-          <Siren size={22} />
+          <ShieldAlert className="rn-heading-symbol" size={22} />
         </div>
 
         {!pickup ? (
-          <div className="empty-state">
+          <div className="rn-empty">
             <MapPin size={24} />
             <strong>Pickup location required</strong>
             <span>
-              Detect your location or select a point on the map
-              before creating a request.
+              Detect your location or select a point on the map before
+              creating a request.
             </span>
           </div>
         ) : (
           <>
-            <div
-              style={{
-                padding: "12px",
-                background: "#eff6ff",
-                color: "#1e40af",
-                borderRadius: "9px",
-                fontSize: "13px",
-                marginBottom: "14px",
-                overflowWrap: "anywhere",
-              }}
-            >
-              <strong>Request pickup location</strong>
-              <p style={{ marginTop: "5px" }}>
-                {pickup.latitude.toFixed(6)},{" "}
-                {pickup.longitude.toFixed(6)}
-              </p>
-              <p style={{ marginTop: "4px" }}>
-                Source: {locationSource || "Selected location"}
-              </p>
+            <div className="rn-location-status rn-pickup-summary">
+              <MapPin size={18} />
+              <div>
+                <strong>Request pickup location</strong>
+                <p>
+                  {pickup.latitude.toFixed(6)},{" "}
+                  {pickup.longitude.toFixed(6)}
+                </p>
+                <p>Source: {locationSource || "Selected location"}</p>
+              </div>
             </div>
 
-            {/* CALLER DETAILS */}
-            <div
-              style={{
-                display: "grid",
-                gap: "12px",
-                marginBottom: "16px",
-              }}
-            >
-              <label style={{ display: "grid", gap: "6px" }}>
-                <strong style={{ fontSize: "13px" }}>
-                  Your name
-                </strong>
+            <div className="rn-form-grid">
+              <div className="rn-field">
+                <label htmlFor="nearest-caller-name">Your name</label>
                 <input
+                  id="nearest-caller-name"
+                  className="rn-input"
                   type="text"
                   value={callerName}
                   onChange={(event) =>
@@ -956,22 +1506,16 @@ export default function NearestFinder() {
                   minLength={2}
                   maxLength={100}
                   autoComplete="name"
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    padding: "13px",
-                    border: "1px solid #d1d5db",
-                    borderRadius: "9px",
-                    fontSize: "14px",
-                  }}
                 />
-              </label>
+              </div>
 
-              <label style={{ display: "grid", gap: "6px" }}>
-                <strong style={{ fontSize: "13px" }}>
+              <div className="rn-field">
+                <label htmlFor="nearest-contact-number">
                   Contact number
-                </strong>
+                </label>
                 <input
+                  id="nearest-contact-number"
+                  className="rn-input"
                   type="tel"
                   value={contactNumber}
                   onChange={(event) =>
@@ -982,52 +1526,18 @@ export default function NearestFinder() {
                   minLength={7}
                   maxLength={20}
                   autoComplete="tel"
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    padding: "13px",
-                    border: "1px solid #d1d5db",
-                    borderRadius: "9px",
-                    fontSize: "14px",
-                  }}
                 />
-              </label>
+              </div>
             </div>
 
-            <div
-              className="priority-grid"
-              style={{
-                display: "grid",
-                gridTemplateColumns:
-                  "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
-                gap: "12px",
-              }}
-            >
+            <div className="rn-priority-grid">
               <button
                 type="button"
+                className="rn-priority-button rn-priority-high"
                 onClick={() => void submitDemoRequest("high")}
                 disabled={submittingPriority !== null}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexWrap: "wrap",
-                  gap: "9px",
-                  padding: "15px",
-                  border: "1px solid #f59e0b",
-                  borderRadius: "10px",
-                  background: "#fffbeb",
-                  color: "#92400e",
-                  fontWeight: 800,
-                  cursor:
-                    submittingPriority !== null
-                      ? "not-allowed"
-                      : "pointer",
-                  opacity:
-                    submittingPriority !== null ? 0.6 : 1,
-                }}
               >
-                <Siren size={19} />
+                <Siren size={18} />
                 {submittingPriority === "high"
                   ? "Creating request…"
                   : "HIGH PRIORITY"}
@@ -1035,29 +1545,11 @@ export default function NearestFinder() {
 
               <button
                 type="button"
+                className="rn-priority-button rn-priority-critical"
                 onClick={() => void submitDemoRequest("critical")}
                 disabled={submittingPriority !== null}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexWrap: "wrap",
-                  gap: "9px",
-                  padding: "15px",
-                  border: "1px solid #dc2626",
-                  borderRadius: "10px",
-                  background: "#fef2f2",
-                  color: "#991b1b",
-                  fontWeight: 800,
-                  cursor:
-                    submittingPriority !== null
-                      ? "not-allowed"
-                      : "pointer",
-                  opacity:
-                    submittingPriority !== null ? 0.6 : 1,
-                }}
               >
-                <ShieldAlert size={19} />
+                <ShieldAlert size={18} />
                 {submittingPriority === "critical"
                   ? "Creating request…"
                   : "CRITICAL PRIORITY"}
@@ -1067,10 +1559,7 @@ export default function NearestFinder() {
         )}
 
         {submittingPriority && (
-          <div
-            className="empty-state"
-            style={{ marginTop: "14px" }}
-          >
+          <div className="rn-empty" style={{ marginTop: 14 }}>
             <Clock3 size={20} />
             <strong>Creating demonstration request…</strong>
             <span>Please wait while the request is saved.</span>
@@ -1078,109 +1567,73 @@ export default function NearestFinder() {
         )}
 
         {requestError && (
-          <div
-            role="alert"
-            className="alert error"
-            style={{ marginTop: "14px" }}
-          >
+          <div role="alert" className="rn-alert">
+            <ShieldAlert size={17} />
             {requestError}
           </div>
         )}
 
         {createdRequest && (
-          <div
-            role="status"
-            style={{
-              marginTop: "16px",
-              padding: "16px",
-              border: "1px solid #86efac",
-              borderRadius: "10px",
-              background: "#f0fdf4",
-              color: "#166534",
-              overflowWrap: "anywhere",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "8px",
-                fontWeight: 800,
-              }}
-            >
+          <div role="status" className="rn-success">
+            <div className="rn-success-heading">
               <CheckCircle2 size={21} />
               Demonstration request created
             </div>
 
-            <p style={{ marginTop: "10px", fontSize: "13px" }}>
+            <p>
               <strong>Request ID:</strong> {createdRequest.id}
             </p>
 
-            <p style={{ marginTop: "5px", fontSize: "13px" }}>
+            <p>
               <strong>Priority:</strong>{" "}
               {String(createdRequest.priority).toUpperCase()}
             </p>
 
-            <p style={{ marginTop: "5px", fontSize: "13px" }}>
-              <strong>Request status:</strong>{" "}
-              {createdRequest.status}
+            <p>
+              <strong>Request status:</strong> {createdRequest.status}
             </p>
 
-            <p
-              style={{
-                marginTop: "10px",
-                fontSize: "12px",
-                lineHeight: 1.6,
-              }}
-            >
-              This request has been saved as a demonstration
-              record only. No ambulance has been booked,
-              assigned or dispatched, and no emergency service
-              has been contacted.
+            <p>
+              This request has been saved as a demonstration record only.
+              No ambulance has been booked, assigned or dispatched, and
+              no emergency service has been contacted.
             </p>
           </div>
         )}
 
-        <div
-          className="form-warning"
-          style={{
-            marginTop: "14px",
-            padding: "12px",
-            borderRadius: "9px",
-            lineHeight: 1.6,
-          }}
-        >
+        <div className="rn-warning">
           <ShieldAlert size={18} />
-          <div style={{ minWidth: 0 }}>
-            <strong>Important</strong>
+          <div>
+            <strong>Important safety notice</strong>
             <p>
-              This feature creates a sample request in the
-              prototype database. It does not contact emergency
-              services or guarantee assistance. Do not use it
-              to request real emergency help.
+              This feature creates a sample request in the prototype
+              database. It does not contact emergency services or
+              guarantee assistance. Do not use it to request real
+              emergency help.
             </p>
           </div>
         </div>
       </section>
 
-      {/* MAP */}
-      <section
-        className="panel map-panel"
-        style={sectionStyle}
-      >
-        <div className="panel-heading">
-          <div>
-            <h2>Pickup and nearest resources map</h2>
-            <p>
-              Highlighted markers identify the nearest available
-              ambulance and nearest active hospital record.
-            </p>
+      {/* INTERACTIVE MAP */}
+      <section className="rn-panel">
+        <div className="rn-heading">
+          <div className="rn-heading-main">
+            <div className="rn-heading-icon">
+              <MapPinned size={20} />
+            </div>
+            <div>
+              <span className="rn-eyebrow">Step 04 · Map</span>
+              <h2>Pickup and nearest resources map</h2>
+              <p>
+                Select any point on the map to change your pickup location.
+              </p>
+            </div>
           </div>
-          <span className="tag">Interactive map</span>
+          <Navigation className="rn-heading-symbol" size={22} />
         </div>
 
-        <div style={{ width: "100%", minWidth: 0 }}>
+        <div className="rn-map-wrap">
           <PuneMap
             ambulances={topFiveAvailableAmbulances.map(
               ({ record }) => record
@@ -1202,129 +1655,185 @@ export default function NearestFinder() {
             }
           />
         </div>
+
+        <div className="rn-map-note">
+          <MapPin size={14} />
+          Tap or click a point on the map to choose a new pickup location.
+        </div>
       </section>
 
       {/* FIVE NEAREST AVAILABLE AMBULANCES */}
-      <section className="panel" style={sectionStyle}>
-        <div className="panel-heading">
-          <div>
-            <h2>Five nearest available ambulances</h2>
-            <p>
-              Only the five closest ambulances with available
-              status are shown.
-            </p>
+      <section className="rn-panel">
+        <div className="rn-heading">
+          <div className="rn-heading-main">
+            <div className="rn-heading-icon">
+              <Ambulance size={20} />
+            </div>
+            <div>
+              <span className="rn-eyebrow">Ranked results</span>
+              <h2>Five nearest available ambulances</h2>
+              <p>
+                The five closest records with available status.
+              </p>
+            </div>
           </div>
-          <Ambulance size={21} />
+          <span className="rn-heading-symbol">
+            <Activity size={21} />
+          </span>
         </div>
 
         {!pickup ? (
-          <div className="empty-state">
-            Select a pickup location first.
+          <div className="rn-empty">
+            <MapPin size={22} />
+            <strong>Select a pickup location first.</strong>
           </div>
         ) : loading ? (
-          <div className="empty-state">
+          <div className="rn-empty">
             Loading ambulance records…
           </div>
         ) : topFiveAvailableAmbulances.length === 0 ? (
-          <div className="empty-state">
-            No ambulance records with valid coordinates were found.
+          <div className="rn-empty">
+            <Ambulance size={23} />
+            <strong>No matching ambulance records</strong>
+            <span>
+              No ambulance records with valid coordinates were found.
+            </span>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>AMBULANCE</th>
-                  <th>TYPE</th>
-                  <th>RECORDED LOCATION</th>
-                  <th>STATUS</th>
-                  <th>DISTANCE</th>
-                </tr>
-              </thead>
-              <tbody>
-                {topFiveAvailableAmbulances.map(
-                  ({ record, distance }) => (
-                    <tr key={record.id}>
-                      <td>
-                        <strong>{record.vehicle_code}</strong>
-                        <small>Demonstration record</small>
-                      </td>
-                      <td>{record.vehicle_type || "Unknown"}</td>
-                      <td>
-                        {record.last_known_address ||
-                          "Not available"}
-                      </td>
-                      <td>
-                        <span
-                          className={`status status-${record.status}`}
-                        >
-                          {record.status || "Unknown"}
-                        </span>
-                      </td>
-                      <td>
-                        <strong>{formatDistance(distance)}</strong>
-                      </td>
-                    </tr>
-                  )
-                )}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="rn-table-wrap">
+              <table className="rn-table">
+                <thead>
+                  <tr>
+                    <th>AMBULANCE</th>
+                    <th>TYPE</th>
+                    <th>RECORDED LOCATION</th>
+                    <th>STATUS</th>
+                    <th>DISTANCE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topFiveAvailableAmbulances.map(
+                    ({ record, distance }) => (
+                      <tr key={record.id}>
+                        <td>
+                          <strong>{record.vehicle_code}</strong>
+                          <small>Demonstration record</small>
+                        </td>
+                        <td>{record.vehicle_type || "Unknown"}</td>
+                        <td>
+                          {record.last_known_address || "Not available"}
+                        </td>
+                        <td>
+                          <span className="rn-status">
+                            {record.status || "Unknown"}
+                          </span>
+                        </td>
+                        <td>
+                          <strong>{formatDistance(distance)}</strong>
+                        </td>
+                      </tr>
+                    )
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="rn-mobile-list">
+              {topFiveAvailableAmbulances.map(
+                ({ record, distance }, index) => (
+                  <div className="rn-mobile-record" key={record.id}>
+                    <div className="rn-record-top">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="rn-record-name">
+                          <span style={{ color: "#55df78" }}>
+                            #{index + 1}{" "}
+                          </span>
+                          {record.vehicle_code}
+                        </div>
+                        <div className="rn-record-subtitle">
+                          {record.vehicle_type || "Type unavailable"}
+                          {" · "}
+                          {record.last_known_address || "Location unavailable"}
+                        </div>
+                      </div>
+                      <span className="rn-status">
+                        {record.status || "Unknown"}
+                      </span>
+                    </div>
+
+                    <div className="rn-record-bottom">
+                      <span className="rn-record-subtitle">
+                        Straight-line distance
+                      </span>
+                      <span className="rn-record-distance">
+                        {formatDistance(distance)}
+                      </span>
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
+          </>
         )}
 
         {pickup && (
-          <p
-            style={{
-              marginTop: "12px",
-              color: "#64748b",
-              fontSize: "12px",
-            }}
-          >
-            Showing {topFiveAvailableAmbulances.length} of the
-            five closest available ambulances.
+          <p className="rn-footnote">
+            Showing {topFiveAvailableAmbulances.length} of the five
+            closest available ambulance records.
           </p>
         )}
       </section>
 
-      {/* HOSPITALS */}
-      <section className="panel" style={sectionStyle}>
-        <div className="panel-heading">
-          <div>
-            <h2>All hospital records by distance</h2>
-            <p>
-              Closest records appear first. Active status is
-              shown separately.
-            </p>
+      {/* ALL HOSPITALS */}
+      <section className="rn-panel">
+        <div className="rn-heading">
+          <div className="rn-heading-main">
+            <div className="rn-heading-icon">
+              <Building2 size={20} />
+            </div>
+            <div>
+              <span className="rn-eyebrow">Ranked results</span>
+              <h2>All hospital records by distance</h2>
+              <p>
+                Closest records first, with active status shown separately.
+              </p>
+            </div>
           </div>
-          <Building2 size={21} />
+          <Building2 className="rn-heading-symbol" size={22} />
         </div>
 
         {!pickup ? (
-          <div className="empty-state">
-            Select a pickup location first.
+          <div className="rn-empty">
+            <MapPin size={22} />
+            <strong>Select a pickup location first.</strong>
           </div>
         ) : loading ? (
-          <div className="empty-state">
+          <div className="rn-empty">
             Loading hospital records…
           </div>
         ) : nearbyHospitals.length === 0 ? (
-          <div className="empty-state">
-            No hospital records with valid coordinates were found.
+          <div className="rn-empty">
+            <Building2 size={23} />
+            <strong>No matching hospital records</strong>
+            <span>
+              No hospital records with valid coordinates were found.
+            </span>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>HOSPITAL</th>
-                  <th>ADDRESS</th>
-                  <th>RECORD STATUS</th>
-                  <th>DISTANCE</th>
-                </tr>
-              </thead>
-              <tbody>
-                {nearbyHospitals.map(
-                  ({ record, distance }) => (
+          <>
+            <div className="rn-table-wrap">
+              <table className="rn-table">
+                <thead>
+                  <tr>
+                    <th>HOSPITAL</th>
+                    <th>ADDRESS</th>
+                    <th>RECORD STATUS</th>
+                    <th>DISTANCE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nearbyHospitals.map(({ record, distance }) => (
                     <tr key={record.id}>
                       <td>
                         <strong>{record.name}</strong>
@@ -1332,7 +1841,11 @@ export default function NearestFinder() {
                       </td>
                       <td>{record.address || "Not available"}</td>
                       <td>
-                        <span className="status">
+                        <span
+                          className={`rn-status ${
+                            record.is_active ? "" : "inactive"
+                          }`}
+                        >
                           {record.is_active
                             ? "Active record"
                             : "Inactive record"}
@@ -1342,53 +1855,72 @@ export default function NearestFinder() {
                         <strong>{formatDistance(distance)}</strong>
                       </td>
                     </tr>
-                  )
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="rn-mobile-list">
+              {nearbyHospitals.map(({ record, distance }, index) => (
+                <div className="rn-mobile-record" key={record.id}>
+                  <div className="rn-record-top">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="rn-record-name">
+                        <span style={{ color: "#55df78" }}>
+                          #{index + 1}{" "}
+                        </span>
+                        {record.name}
+                      </div>
+                      <div className="rn-record-subtitle">
+                        {record.address || "Address unavailable"}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`rn-status ${
+                        record.is_active ? "" : "inactive"
+                      }`}
+                    >
+                      {record.is_active ? "Active" : "Inactive"}
+                    </span>
+                  </div>
+
+                  <div className="rn-record-bottom">
+                    <span className="rn-record-subtitle">
+                      Straight-line distance
+                    </span>
+                    <span className="rn-record-distance">
+                      {formatDistance(distance)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {pickup && (
-          <p
-            style={{
-              marginTop: "12px",
-              color: "#64748b",
-              fontSize: "12px",
-            }}
-          >
-            {nearbyHospitals.length} hospital records with valid
-            coordinates.
+          <p className="rn-footnote">
+            {nearbyHospitals.length} hospital records with valid coordinates.
+            Active status does not confirm real-time hospital availability.
           </p>
         )}
       </section>
 
-      {/* DISCLAIMER */}
-      <div
-        className="form-warning"
-        style={{
-          ...sectionStyle,
-          padding: "14px",
-          borderRadius: "10px",
-          lineHeight: 1.6,
-          display: "flex",
-          alignItems: "flex-start",
-          gap: "10px",
-        }}
-      >
-        <ShieldAlert size={18} style={{ flexShrink: 0 }} />
-        <div style={{ minWidth: 0 }}>
+      {/* FINAL DISCLAIMER */}
+      <div className="rn-disclaimer">
+        <ShieldAlert size={19} />
+        <div>
           <strong>Simulation and distance disclaimer</strong>
           <p>
             Distances are straight-line calculations using stored
-            demonstration coordinates. They are not road distances
-            or travel-time estimates. Ambulance coordinates are not
-            live GPS positions. The available status is a stored
-            database status, not confirmed real-time vehicle
-            availability. Active hospital records do not confirm
-            emergency service availability or available beds. This
-            feature does not dispatch or assign an ambulance and is
-            not connected to emergency services.
+            demonstration coordinates. They are not road distances or
+            travel-time estimates. Ambulance coordinates are not live GPS
+            positions. The available status is a stored database status,
+            not confirmed real-time vehicle availability. Active hospital
+            records do not confirm emergency service availability or
+            available beds. This feature does not dispatch or assign an
+            ambulance and is not connected to emergency services.
           </p>
         </div>
       </div>
