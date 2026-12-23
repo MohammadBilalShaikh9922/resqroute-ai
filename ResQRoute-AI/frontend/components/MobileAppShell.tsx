@@ -22,6 +22,7 @@ import {
 
 import NearestFinder from "./NearestFinder";
 import DriverDashboard from "./DriverDashboard";
+import MobileRecentRequests from "./MobileRecentRequests";
 import {
   getOrCreateMobileProfileId,
   getMobileGuestProfile,
@@ -271,6 +272,8 @@ export default function MobileAppShell() {
           <span className="quick-card-link">View profile <ChevronRight size={14} /></span>
         </button>
       </div>
+
+      <MobileRecentRequests />
 
       <section className="capabilities-section">
         <div className="section-title-row">
