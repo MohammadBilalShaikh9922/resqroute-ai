@@ -723,21 +723,7 @@ export default function PuneMap({
         }
         
         /* Keep Find Nearest markers as coloured circles */
-        .resq-map-layout :global(.resqroute-map-marker) {
-          background: transparent !important;
-          background-image: none !important;
-          border: 0 !important;
-        }
         
-        .resq-map-layout :global(.resqroute-map-marker div) {
-          display: flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-          box-sizing: border-box;
-          border-radius: 50% !important;
-          color: #ffffff !important;
-          background-image: none !important;
-        }
 
         .resq-map-note {
           margin: 0;
