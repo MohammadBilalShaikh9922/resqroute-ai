@@ -182,6 +182,8 @@ export default function NearestFinder() {
     useState<RequestPriority | null>(null);
 
   const [requestError, setRequestError] = useState("");
+  const [callerName, setCallerName] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
   const [createdRequest, setCreatedRequest] =
     useState<CreatedRequest | null>(null);
 
