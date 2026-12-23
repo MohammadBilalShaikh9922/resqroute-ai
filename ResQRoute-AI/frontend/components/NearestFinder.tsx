@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { saveMobileBrowserRequest } from "./MobileRecentRequests";
 import {
   Ambulance,
   Building2,
@@ -343,6 +344,16 @@ export default function NearestFinder() {
           "Demo request created from the selected browser or map location. No ambulance dispatch or assignment triggered.",
         latitude: pickup.latitude,
         longitude: pickup.longitude,
+      });
+
+      saveMobileBrowserRequest({
+        id: result.id,
+        caller_name: result.caller_name,
+        pickup_address: result.pickup_address,
+        emergency_type: result.emergency_type,
+        priority: result.priority,
+        status: result.status,
+        created_at: result.created_at,
       });
 
       setCreatedRequest(result);
