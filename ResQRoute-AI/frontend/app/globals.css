@@ -1839,16 +1839,22 @@ td small {
    RESQROUTE AI LAUNCH SCREEN
    ========================================================= */
 
+/* RESQROUTE AI LAUNCH SCREEN */
+
 .launch-splash {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   z-index: 99999;
+
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+
   background: #07130e;
-  animation: launchSplashFadeIn 0.3s ease-out both;
+  padding: 24px;
 }
 
 .launch-splash-content {
@@ -1857,12 +1863,12 @@ td small {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 24px;
+  gap: 20px;
 }
 
 .launch-splash-logo {
-  width: 130px;
-  height: 130px;
+  width: 192px;
+  height: 192px;
   object-fit: contain;
 }
 
@@ -1873,13 +1879,4 @@ td small {
   font-weight: 700;
   letter-spacing: 0.24em;
   line-height: 1.6;
-}
-
-@keyframes launchSplashFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
