@@ -1027,17 +1027,20 @@ export default function PuneMap({
                 const isGPS = Boolean(liveLocation);
 
                 return (
-                  <Marker
+                  <CircleMarker
                     key={key}
-                    position={position}
-                    icon={
-                      isNearest
-                        ? nearestAmbulanceIcon
+                    center={position}
+                    radius={isNearest ? 13 : isGPS ? 11 : 10}
+                    pathOptions={{
+                      color: "#ffffff",
+                      weight: 3,
+                      fillColor: isNearest
+                        ? "#f59e0b"
                         : isGPS
-                          ? liveAmbulanceIcon
-                          : ambulanceIcon
-                    }
-                    zIndexOffset={isNearest || isGPS ? 800 : 0}
+                          ? "#0891b2"
+                          : "#dc2626",
+                      fillOpacity: 1,
+                    }}
                   >
                     <Popup>
                       <strong>{getAmbulanceLabel(item)}</strong>
@@ -1074,7 +1077,7 @@ export default function PuneMap({
                           : "No GPS record available. Showing stored demo coordinates."}
                       </small>
                     </Popup>
-                  </Marker>
+                  </CircleMarker>
                 );
               }
             )}
@@ -1087,11 +1090,16 @@ export default function PuneMap({
                 String(item.id) === String(nearestHospitalId);
 
               return (
-                <Marker
+                <CircleMarker
                   key={key}
-                  position={position}
-                  icon={isNearest ? nearestHospitalIcon : hospitalIcon}
-                  zIndexOffset={isNearest ? 800 : 0}
+                  center={position}
+                  radius={isNearest ? 13 : 10}
+                  pathOptions={{
+                    color: "#ffffff",
+                    weight: 3,
+                    fillColor: isNearest ? "#7c3aed" : "#15803d",
+                    fillOpacity: 1,
+                  }}
                 >
                   <Popup>
                     <strong>{getHospitalLabel(item)}</strong>
@@ -1119,16 +1127,21 @@ export default function PuneMap({
                       Recorded hospital coordinates — not live capacity data.
                     </small>
                   </Popup>
-                </Marker>
+                </CircleMarker>
               );
             })}
 
             {/* PICKUP MARKER */}
             {pickupPosition && (
-              <Marker
-                position={pickupPosition}
-                icon={pickupIcon}
-                zIndexOffset={1000}
+              <CircleMarker
+                center={pickupPosition}
+                radius={12}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 3,
+                  fillColor: "#2563eb",
+                  fillOpacity: 1,
+                }}
               >
                 <Popup>
                   <strong>Selected pickup location</strong>
@@ -1137,7 +1150,7 @@ export default function PuneMap({
                   <br />
                   Longitude: {pickupPosition[1].toFixed(6)}
                 </Popup>
-              </Marker>
+              </CircleMarker>
             )}
 
             {/* ROUTE LINE */}
