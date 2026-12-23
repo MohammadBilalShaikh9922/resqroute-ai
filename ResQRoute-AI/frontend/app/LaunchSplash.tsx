@@ -1,17 +1,49 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
 
-const isMobileBuild =
-  process.env.NEXT_PUBLIC_APP_MODE === "mobile";
+type CapacitorBridge = {
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+  platform?: string;
+};
+
+declare global {
+  interface Window {
+    Capacitor?: CapacitorBridge;
+  }
+}
+
+function isNativeCapacitorApp(): boolean {
+  if (typeof window === "undefined") return false;
+
+  const capacitor = window.Capacitor;
+
+  if (!capacitor) return false;
+
+  const platform =
+    capacitor.getPlatform?.() || capacitor.platform || "";
+
+  return (
+    capacitor.isNativePlatform?.() === true ||
+    platform === "android" ||
+    platform === "ios"
+  );
+}
 
 export default function LaunchSplash() {
-  // Visible immediately on the first render — no waiting for useEffect.
-  const [visible, setVisible] = useState(isMobileBuild);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!isMobileBuild) return;
+    // Show the splash only inside the native Capacitor app.
+    if (!isNativeCapacitorApp()) {
+      setVisible(false);
+      return;
+    }
+
+    setVisible(true);
 
     const timeout = window.setTimeout(() => {
       setVisible(false);
