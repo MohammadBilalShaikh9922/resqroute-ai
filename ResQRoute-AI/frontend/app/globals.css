@@ -1834,3 +1834,52 @@ td small {
 /* =========================================================
    END OF RESQROUTE AI GLOBAL STYLESHEET
    ========================================================= */
+
+/* =========================================================
+   MOBILE APP LAUNCH SPLASH
+   ========================================================= */
+
+.launch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #ffffff;
+  animation: launchSplashFadeIn 0.25s ease-out both;
+}
+
+.launch-splash-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 22px;
+}
+
+.launch-splash-logo {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+}
+
+.launch-splash-tagline {
+  margin: 0;
+  color: #171717;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  line-height: 1.6;
+}
+
+@keyframes launchSplashFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
