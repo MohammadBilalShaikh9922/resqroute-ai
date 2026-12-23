@@ -6,7 +6,6 @@ import "./map.css";
 import PWARegister from "./PWARegister";
 
 
-
 export const metadata: Metadata = {
   title: "ResQRoute AI | Emergency Coordination",
   description:
