@@ -13,6 +13,11 @@ import {
   HeartPulse,
   Save,
   Activity,
+  ArrowUpRight,
+  Navigation,
+  Building2,
+  Sparkles,
+  Ambulance,
 } from "lucide-react";
 
 import NearestFinder from "./NearestFinder";
@@ -48,13 +53,10 @@ export default function MobileAppShell() {
   const [profile, setProfile] = useState<UserProfile>(emptyProfile);
   const [profileId, setProfileId] = useState("");
   const [saved, setSaved] = useState(false);
-
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
 
-  // Automatically identify this browser and load its profile.
-  // No login, OTP, password or user account is required.
   useEffect(() => {
     let cancelled = false;
 
@@ -90,9 +92,7 @@ export default function MobileAppShell() {
             : "Unable to load your profile. Please try again."
         );
       } finally {
-        if (!cancelled) {
-          setProfileLoading(false);
-        }
+        if (!cancelled) setProfileLoading(false);
       }
     };
 
@@ -103,21 +103,12 @@ export default function MobileAppShell() {
     };
   }, []);
 
-  // Update an individual profile field.
-  const updateProfile = (
-    field: keyof UserProfile,
-    value: string
-  ) => {
-    setProfile((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
-
+  const updateProfile = (field: keyof UserProfile, value: string) => {
+    setProfile((previous) => ({ ...previous, [field]: value }));
     setSaved(false);
     setProfileError("");
   };
 
-  // Save the anonymous profile directly to Neon.
   const saveProfile = async () => {
     if (!profileId) {
       setProfileError(
@@ -168,109 +159,193 @@ export default function MobileAppShell() {
     { id: "profile" as AppTab, label: "My Profile", icon: UserRound },
   ];
 
-  // HOME SCREEN
+  // PREMIUM HOME SCREEN
   const renderHome = () => (
     <div className="mobile-home">
-      <div className="welcome-section">
-        <div className="welcome-label">
-          <span className="status-dot" />
-          RESQROUTE AI MOBILE
-        </div>
+      <section className="hero-card">
+        <div className="hero-decoration hero-decoration-one" />
+        <div className="hero-decoration hero-decoration-two" />
 
-        <h1>
-          Emergency coordination,
-          <span> made simpler.</span>
-        </h1>
+        <div className="hero-topline">
+          <span className="hero-brand">
+            <span className="hero-brand-icon">
+              <Activity size={16} />
+            </span>
+            RESQROUTE AI
+          </span>
 
-        <p>
-          Explore ambulance availability, nearby hospitals and
-          driver coordination through this simulation platform.
-        </p>
-
-        <div className="demo-notice">
-          <ShieldCheck size={17} />
-          <span>
-            Simulation prototype only. Not for real emergency dispatch.
+          <span className="hero-demo">
+            <span className="status-dot" />
+            DEMO MODE
           </span>
         </div>
-      </div>
 
-      <div className="section-heading">
+        <div className="hero-content">
+          <span className="hero-eyebrow">
+            <Sparkles size={13} />
+            SMART EMERGENCY COORDINATION
+          </span>
+
+          <h1>
+            Every second
+            <br />
+            <span>matters.</span>
+          </h1>
+
+          <p>
+            Explore a smarter way to discover nearby emergency
+            resources and coordinate ambulance operations.
+          </p>
+
+          <button
+            className="hero-primary-button"
+            onClick={() => setActiveTab("nearest")}
+          >
+            <Navigation size={17} />
+            Find Nearby Resources
+            <ArrowUpRight size={17} />
+          </button>
+        </div>
+
+        <div className="hero-bottom">
+          <span>AMBULANCE DISCOVERY</span>
+          <span className="hero-bottom-line" />
+          <span>HOSPITAL DISCOVERY</span>
+        </div>
+      </section>
+
+      <div className="home-intro">
         <div>
-          <h2>Quick actions</h2>
-          <p>Choose where you want to go.</p>
+          <span className="section-kicker">YOUR CONTROL CENTRE</span>
+          <h2>What would you like to do?</h2>
+          <p>Choose a service to explore.</p>
         </div>
-
-        <Activity size={21} />
+        <div className="intro-icon">
+          <Activity size={21} />
+        </div>
       </div>
 
-      <button
-        className="action-card nearest-card"
-        onClick={() => setActiveTab("nearest")}
-      >
-        <div className="action-icon">
-          <MapPinned size={24} />
-        </div>
-
-        <div className="action-content">
+      <div className="quick-grid">
+        <button
+          className="quick-card quick-card-primary"
+          onClick={() => setActiveTab("nearest")}
+        >
+          <div className="quick-card-top">
+            <span className="quick-icon">
+              <MapPinned size={23} />
+            </span>
+            <ArrowUpRight size={19} className="quick-arrow" />
+          </div>
           <h3>Find Nearest</h3>
           <p>Explore nearby demo ambulances and hospitals.</p>
-        </div>
+          <span className="quick-card-link">Explore services <ChevronRight size={14} /></span>
+        </button>
 
-        <ChevronRight size={21} />
-      </button>
-
-      <button
-        className="action-card driver-card"
-        onClick={() => setActiveTab("driver")}
-      >
-        <div className="action-icon">
-          <Truck size={24} />
-        </div>
-
-        <div className="action-content">
+        <button
+          className="quick-card"
+          onClick={() => setActiveTab("driver")}
+        >
+          <div className="quick-card-top">
+            <span className="quick-icon quick-icon-blue">
+              <Truck size={23} />
+            </span>
+            <ArrowUpRight size={19} className="quick-arrow" />
+          </div>
           <h3>Driver Dashboard</h3>
-          <p>Access driver login, assignments and tracking.</p>
-        </div>
+          <p>Access driver tools, assignments and tracking.</p>
+          <span className="quick-card-link">Open dashboard <ChevronRight size={14} /></span>
+        </button>
 
-        <ChevronRight size={21} />
-      </button>
-
-      <button
-        className="action-card profile-card"
-        onClick={() => setActiveTab("profile")}
-      >
-        <div className="action-icon">
-          <UserRound size={24} />
-        </div>
-
-        <div className="action-content">
+        <button
+          className="quick-card"
+          onClick={() => setActiveTab("profile")}
+        >
+          <div className="quick-card-top">
+            <span className="quick-icon quick-icon-purple">
+              <UserRound size={23} />
+            </span>
+            <ArrowUpRight size={19} className="quick-arrow" />
+          </div>
           <h3>My Profile</h3>
-          <p>View and manage your saved profile details.</p>
+          <p>Manage your browser-linked demo profile.</p>
+          <span className="quick-card-link">View profile <ChevronRight size={14} /></span>
+        </button>
+      </div>
+
+      <section className="capabilities-section">
+        <div className="section-title-row">
+          <div>
+            <span className="section-kicker">PLATFORM OVERVIEW</span>
+            <h2>Built around coordination</h2>
+          </div>
+          <span className="overview-symbol">
+            <HeartPulse size={20} />
+          </span>
         </div>
 
-        <ChevronRight size={21} />
-      </button>
-
-      <div className="info-card">
-        <div className="info-icon">
-          <HeartPulse size={21} />
+        <div className="capability-row">
+          <span className="capability-icon capability-green">
+            <Ambulance size={20} />
+          </span>
+          <div className="capability-copy">
+            <h3>Ambulance discovery</h3>
+            <p>Explore ambulance records and available location information.</p>
+          </div>
+          <ChevronRight size={18} className="capability-arrow" />
         </div>
 
+        <div className="capability-row">
+          <span className="capability-icon capability-orange">
+            <Building2 size={20} />
+          </span>
+          <div className="capability-copy">
+            <h3>Hospital discovery</h3>
+            <p>Explore hospital locations around a selected pickup point.</p>
+          </div>
+          <ChevronRight size={18} className="capability-arrow" />
+        </div>
+
+        <div className="capability-row">
+          <span className="capability-icon capability-blue">
+            <Navigation size={20} />
+          </span>
+          <div className="capability-copy">
+            <h3>Driver coordination</h3>
+            <p>Explore driver tools and simulated GPS tracking.</p>
+          </div>
+          <ChevronRight size={18} className="capability-arrow" />
+        </div>
+      </section>
+
+      <section className="profile-reminder">
+        <div className="reminder-icon">
+          <ShieldCheck size={22} />
+        </div>
         <div>
-          <h3>Your profile, saved automatically to your device</h3>
+          <h3>Your profile, your browser</h3>
           <p>
-            No login or OTP is required. Your profile is stored in
-            the ResQRoute database and linked to this browser.
-            Use demo information only.
+            Your demo profile is stored in the ResQRoute database
+            and linked to this browser. Use demo information only.
           </p>
+          <button onClick={() => setActiveTab("profile")}>
+            Manage profile <ArrowUpRight size={14} />
+          </button>
         </div>
+      </section>
+
+      <div className="prototype-notice">
+        <ShieldCheck size={17} />
+        <p>
+          <strong>Simulation prototype only.</strong> ResQRoute AI is
+          not connected to a verified emergency dispatch service.
+          Do not use it for real emergencies.
+        </p>
       </div>
 
-      <div className="home-footer">
-        <span>RESQROUTE AI</span>
+      <footer className="home-footer">
+        <strong>RESQROUTE <span>AI</span></strong>
         <span>Smart ambulance coordination prototype</span>
-      </div>
+      </footer>
     </div>
   );
 
@@ -279,9 +354,7 @@ export default function MobileAppShell() {
     <div className="profile-screen">
       <div className="page-heading">
         <span className="eyebrow">PERSONAL PROFILE</span>
-
         <h1>My Profile</h1>
-
         <p>
           Manage your profile details. No account, login or OTP is required.
         </p>
@@ -297,7 +370,6 @@ export default function MobileAppShell() {
         <>
           <div className="privacy-notice">
             <ShieldCheck size={19} />
-
             <div>
               <strong>Anonymous device profile</strong>
               <p>
@@ -322,7 +394,6 @@ export default function MobileAppShell() {
                 <h2>Personal details</h2>
                 <p>Update your profile information below.</p>
               </div>
-
               <span className="account-status">
                 <span className="status-dot" />
                 DEVICE LINKED
@@ -331,13 +402,10 @@ export default function MobileAppShell() {
 
             <label>
               Full name
-
               <input
                 type="text"
                 value={profile.fullName}
-                onChange={(event) =>
-                  updateProfile("fullName", event.target.value)
-                }
+                onChange={(event) => updateProfile("fullName", event.target.value)}
                 placeholder="Enter your full name"
                 maxLength={120}
               />
@@ -345,13 +413,10 @@ export default function MobileAppShell() {
 
             <label>
               Phone number
-
               <input
                 type="tel"
                 value={profile.phone}
-                onChange={(event) =>
-                  updateProfile("phone", event.target.value)
-                }
+                onChange={(event) => updateProfile("phone", event.target.value)}
                 placeholder="Enter your phone number"
                 maxLength={30}
               />
@@ -359,13 +424,10 @@ export default function MobileAppShell() {
 
             <label>
               Emergency contact
-
               <input
                 type="tel"
                 value={profile.emergencyContact}
-                onChange={(event) =>
-                  updateProfile("emergencyContact", event.target.value)
-                }
+                onChange={(event) => updateProfile("emergencyContact", event.target.value)}
                 placeholder="Optional demo contact number"
                 maxLength={30}
               />
@@ -373,12 +435,9 @@ export default function MobileAppShell() {
 
             <label>
               Home address
-
               <textarea
                 value={profile.homeAddress}
-                onChange={(event) =>
-                  updateProfile("homeAddress", event.target.value)
-                }
+                onChange={(event) => updateProfile("homeAddress", event.target.value)}
                 placeholder="Enter a demo address only"
                 rows={3}
                 maxLength={1000}
@@ -387,12 +446,9 @@ export default function MobileAppShell() {
 
             <label>
               Blood group
-
               <select
                 value={profile.bloodGroup}
-                onChange={(event) =>
-                  updateProfile("bloodGroup", event.target.value)
-                }
+                onChange={(event) => updateProfile("bloodGroup", event.target.value)}
               >
                 <option value="">Select blood group</option>
                 <option value="A+">A+</option>
@@ -409,12 +465,9 @@ export default function MobileAppShell() {
 
             <label>
               Medical notes
-
               <textarea
                 value={profile.medicalNotes}
-                onChange={(event) =>
-                  updateProfile("medicalNotes", event.target.value)
-                }
+                onChange={(event) => updateProfile("medicalNotes", event.target.value)}
                 placeholder="Demo notes only — do not enter real medical information"
                 rows={3}
                 maxLength={2000}
@@ -427,7 +480,6 @@ export default function MobileAppShell() {
               disabled={profileSaving || profileLoading || !profileId}
             >
               <Save size={18} />
-
               {profileSaving ? "Saving to database..." : "Save My Profile"}
             </button>
 
@@ -450,11 +502,8 @@ export default function MobileAppShell() {
           <div className="brand-mark">
             <Activity size={23} />
           </div>
-
           <div>
-            <strong>
-              RESQROUTE<span> AI</span>
-            </strong>
+            <strong>RESQROUTE<span> AI</span></strong>
             <small>SMART AMBULANCE SYSTEM</small>
           </div>
         </div>
@@ -477,7 +526,6 @@ export default function MobileAppShell() {
                 Explore the existing ambulance and hospital discovery features.
               </p>
             </div>
-
             <NearestFinder />
           </section>
         )}
@@ -498,11 +546,9 @@ export default function MobileAppShell() {
               <div className="management-icon">
                 <ShieldCheck size={22} />
               </div>
-
               <div>
                 <h3>Driver Management</h3>
                 <p>Manage driver accounts and ambulance QR codes.</p>
-
                 <Link href="/admin/drivers">
                   Open Driver Management
                   <ChevronRight size={16} />
@@ -527,10 +573,7 @@ export default function MobileAppShell() {
               onClick={() => setActiveTab(item.id)}
               aria-current={isActive ? "page" : undefined}
             >
-              <Icon
-                size={21}
-                strokeWidth={isActive ? 2.5 : 1.8}
-              />
+              <Icon size={21} strokeWidth={isActive ? 2.5 : 1.8} />
               <span>{item.label}</span>
             </button>
           );
@@ -551,7 +594,6 @@ export default function MobileAppShell() {
           min-width: 0;
           min-height: 100dvh;
           overflow-x: hidden;
-          zoom: 1;
           background: #f5f8f6;
           color: #17251c;
           font-family: Arial, Helvetica, sans-serif;
@@ -601,8 +643,8 @@ export default function MobileAppShell() {
           display: grid;
           place-items: center;
           color: var(--app-green);
-          background: rgba(85, 223, 120, 0.12);
-          border: 1px solid rgba(85, 223, 120, 0.25);
+          background: #e8f6ed;
+          border: 1px solid #d3eadb;
         }
 
         .brand strong {
@@ -630,7 +672,7 @@ export default function MobileAppShell() {
           padding: 7px 10px;
           border-radius: 20px;
           color: var(--app-green);
-          background: rgba(85, 223, 120, 0.08);
+          background: #edf7f0;
           font-size: 10px;
           font-weight: 800;
           letter-spacing: 1px;
@@ -642,8 +684,8 @@ export default function MobileAppShell() {
           display: inline-block;
           flex: 0 0 auto;
           border-radius: 50%;
-          background: var(--app-green);
-          box-shadow: 0 0 10px rgba(85, 223, 120, 0.65);
+          background: #20a45e;
+          box-shadow: 0 0 9px rgba(32, 164, 94, 0.35);
         }
 
         .mobile-app-content {
@@ -654,160 +696,432 @@ export default function MobileAppShell() {
           padding: 19px 15px 28px;
         }
 
-        .welcome-section {
-          padding: 23px 19px;
-          border: 1px solid var(--app-border);
-          border-radius: 21px;
-          background:
-            radial-gradient(circle at 90% 10%, rgba(85, 223, 120, 0.15), transparent 40%),
-            linear-gradient(145deg, #ffffff, #edf6ef 70%);
+        /* HOME HERO */
+        .hero-card {
+          position: relative;
+          isolation: isolate;
+          overflow: hidden;
+          min-height: 365px;
+          padding: 20px;
+          border-radius: 25px;
+          color: #ffffff;
+          background: linear-gradient(135deg, #0c7045 0%, #168653 48%, #25a568 100%);
+          box-shadow: 0 16px 35px rgba(19, 111, 68, 0.16);
         }
 
-        .welcome-label {
+        .hero-decoration {
+          position: absolute;
+          z-index: -1;
+          pointer-events: none;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 50%;
+        }
+
+        .hero-decoration-one {
+          width: 270px;
+          height: 270px;
+          top: 65px;
+          right: -125px;
+        }
+
+        .hero-decoration-two {
+          width: 190px;
+          height: 190px;
+          top: 105px;
+          right: -85px;
+        }
+
+        .hero-topline {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .hero-brand {
           display: flex;
           align-items: center;
           gap: 8px;
-          color: var(--app-green);
           font-size: 10px;
           font-weight: 800;
-          letter-spacing: 1.5px;
+          letter-spacing: 1.3px;
         }
 
-        .welcome-section h1 {
-          max-width: 420px;
-          margin: 23px 0 12px;
-          font-size: clamp(29px, 8vw, 39px);
-          line-height: 1.13;
-          letter-spacing: -1.5px;
+        .hero-brand-icon {
+          width: 27px;
+          height: 27px;
+          display: grid;
+          place-items: center;
+          border: 1px solid rgba(255, 255, 255, 0.25);
+          border-radius: 9px;
+          background: rgba(255, 255, 255, 0.12);
         }
 
-        .welcome-section h1 span {
-          color: var(--app-green);
-        }
-
-        .welcome-section > p {
-          margin: 0;
-          color: #68796e;
-          font-size: 13px;
-          line-height: 1.7;
-        }
-
-        .demo-notice {
+        .hero-demo {
           display: flex;
-          align-items: flex-start;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 9px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          border-radius: 20px;
+          color: #ffffff;
+          background: rgba(255, 255, 255, 0.1);
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 0.8px;
+        }
+
+        .hero-demo .status-dot {
+          width: 6px;
+          height: 6px;
+          background: #b7f5ca;
+          box-shadow: none;
+        }
+
+        .hero-content {
+          max-width: 390px;
+          margin-top: 35px;
+        }
+
+        .hero-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          color: #d8f7e3;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1.2px;
+        }
+
+        .hero-content h1 {
+          margin: 17px 0 12px;
+          font-size: clamp(39px, 10vw, 49px);
+          line-height: 1.03;
+          letter-spacing: -2px;
+        }
+
+        .hero-content h1 span {
+          color: #bdf2ce;
+        }
+
+        .hero-content > p {
+          max-width: 330px;
+          margin: 0;
+          color: rgba(255, 255, 255, 0.82);
+          font-size: 12px;
+          line-height: 1.75;
+        }
+
+        .hero-primary-button {
+          min-height: 46px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           gap: 9px;
-          margin-top: 21px;
-          padding: 12px;
-          border: 1px solid rgba(255, 190, 90, 0.2);
+          margin-top: 22px;
+          padding: 0 15px;
+          border: 0;
           border-radius: 12px;
-          color: #b17a32;
-          background: rgba(255, 190, 90, 0.08);
+          color: #12633e;
+          background: #ffffff;
           font-size: 11px;
-          line-height: 1.5;
+          font-weight: 800;
+          cursor: pointer;
+          transition: transform 0.2s, box-shadow 0.2s;
         }
 
-        .demo-notice svg {
-          flex-shrink: 0;
+        .hero-primary-button:active {
+          transform: scale(0.97);
         }
 
-        .section-heading {
+        .hero-bottom {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          margin-top: 27px;
+          color: rgba(255, 255, 255, 0.7);
+          font-size: 8px;
+          font-weight: 700;
+          letter-spacing: 0.8px;
+        }
+
+        .hero-bottom-line {
+          width: 25px;
+          height: 1px;
+          background: rgba(255, 255, 255, 0.45);
+        }
+
+        /* HOME SECTIONS */
+        .home-intro {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          margin: 28px 2px 14px;
+          gap: 12px;
+          margin: 29px 2px 15px;
+        }
+
+        .section-kicker {
           color: var(--app-green);
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1.3px;
         }
 
-        .section-heading h2 {
-          margin: 0;
-          color: var(--app-text);
+        .home-intro h2,
+        .section-title-row h2 {
+          margin: 6px 0 5px;
+          color: #17251c;
           font-size: 19px;
+          letter-spacing: -0.5px;
         }
 
-        .section-heading p {
-          margin: 5px 0 0;
-          color: var(--app-muted);
-          font-size: 12px;
+        .home-intro p {
+          margin: 0;
+          color: #758379;
+          font-size: 11px;
         }
 
-        .action-card {
-          width: 100%;
-          display: flex;
-          align-items: center;
-          gap: 13px;
-          margin-bottom: 11px;
-          padding: 16px 13px;
-          text-align: left;
-          color: var(--app-text);
-          background: var(--app-panel);
-          border: 1px solid var(--app-border);
-          border-radius: 16px;
-          cursor: pointer;
-          transition: border-color 0.2s, background 0.2s;
-        }
-
-        .action-card:active {
-          background: var(--app-panel-light);
-          border-color: rgba(85, 223, 120, 0.45);
-        }
-
-        .action-icon {
-          width: 45px;
-          height: 45px;
-          flex: 0 0 45px;
+        .intro-icon,
+        .overview-symbol {
+          width: 42px;
+          height: 42px;
+          flex: 0 0 42px;
           display: grid;
           place-items: center;
           border-radius: 13px;
           color: var(--app-green);
-          background: rgba(85, 223, 120, 0.1);
+          background: #e8f5ec;
         }
 
-        .action-content {
+        .quick-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 11px;
+        }
+
+        .quick-card {
+          min-width: 0;
+          min-height: 174px;
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          padding: 14px;
+          border: 1px solid #e2ebe4;
+          border-radius: 17px;
+          color: #17251c;
+          background: #ffffff;
+          text-align: left;
+          cursor: pointer;
+          box-shadow: 0 5px 17px rgba(30, 65, 43, 0.035);
+          transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .quick-card:active {
+          transform: translateY(2px);
+          border-color: #9ed5b1;
+        }
+
+        .quick-card-primary {
+          border-color: #cfe8d7;
+          background: linear-gradient(145deg, #ffffff, #f0f8f2);
+        }
+
+        .quick-card-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+
+        .quick-icon {
+          width: 42px;
+          height: 42px;
+          display: grid;
+          place-items: center;
+          border-radius: 13px;
+          color: #168653;
+          background: #e8f5ec;
+        }
+
+        .quick-icon-blue {
+          color: #2875b8;
+          background: #eaf3fb;
+        }
+
+        .quick-icon-purple {
+          color: #7956b5;
+          background: #f1ecfa;
+        }
+
+        .quick-arrow {
+          color: #8b9b90;
+        }
+
+        .quick-card h3 {
+          margin: 17px 0 6px;
+          font-size: 13px;
+          font-weight: 800;
+        }
+
+        .quick-card p {
+          min-height: 34px;
+          margin: 0;
+          color: #748278;
+          font-size: 10px;
+          line-height: 1.6;
+        }
+
+        .quick-card-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          margin-top: auto;
+          padding-top: 13px;
+          color: #168653;
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .capabilities-section {
+          margin-top: 29px;
+          padding: 17px;
+          border: 1px solid #e2ebe4;
+          border-radius: 18px;
+          background: #ffffff;
+          box-shadow: 0 5px 18px rgba(30, 65, 43, 0.03);
+        }
+
+        .section-title-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 12px;
+        }
+
+        .section-title-row h2 {
+          font-size: 17px;
+        }
+
+        .overview-symbol {
+          width: 38px;
+          height: 38px;
+          flex-basis: 38px;
+        }
+
+        .capability-row {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          padding: 13px 0;
+          border-top: 1px solid #edf1ee;
+        }
+
+        .capability-icon {
+          width: 39px;
+          height: 39px;
+          flex: 0 0 39px;
+          display: grid;
+          place-items: center;
+          border-radius: 12px;
+        }
+
+        .capability-green {
+          color: #168653;
+          background: #eaf6ee;
+        }
+
+        .capability-orange {
+          color: #bd7a2e;
+          background: #fbf2e7;
+        }
+
+        .capability-blue {
+          color: #2875b8;
+          background: #eaf3fb;
+        }
+
+        .capability-copy {
           flex: 1;
           min-width: 0;
         }
 
-        .action-content h3 {
-          margin: 0 0 5px;
-          font-size: 14px;
+        .capability-copy h3 {
+          margin: 0 0 4px;
+          font-size: 12px;
         }
 
-        .action-content p {
+        .capability-copy p {
           margin: 0;
-          color: var(--app-muted);
-          font-size: 11px;
+          color: #758379;
+          font-size: 10px;
           line-height: 1.5;
         }
 
-        .action-card > svg {
-          flex-shrink: 0;
-          color: #718477;
+        .capability-arrow {
+          flex: 0 0 auto;
+          color: #9aa89e;
         }
 
-        .info-card {
+        .profile-reminder {
           display: flex;
           align-items: flex-start;
           gap: 12px;
-          margin-top: 21px;
+          margin-top: 17px;
           padding: 16px;
-          border: 1px solid rgba(85, 223, 120, 0.17);
-          border-radius: 15px;
-          background: rgba(85, 223, 120, 0.055);
+          border: 1px solid #dcebe0;
+          border-radius: 16px;
+          background: #eef7f0;
         }
 
-        .info-icon {
-          color: var(--app-green);
+        .reminder-icon {
+          color: #168653;
         }
 
-        .info-card h3 {
+        .profile-reminder h3 {
           margin: 0 0 6px;
-          font-size: 13px;
+          font-size: 12px;
         }
 
-        .info-card p {
+        .profile-reminder p {
           margin: 0;
-          color: var(--app-muted);
-          font-size: 11px;
+          color: #68796e;
+          font-size: 10px;
+          line-height: 1.6;
+        }
+
+        .profile-reminder button {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          margin-top: 10px;
+          padding: 0;
+          border: 0;
+          color: #168653;
+          background: transparent;
+          font-size: 10px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .prototype-notice {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          margin-top: 16px;
+          padding: 13px;
+          border: 1px solid #f0e1c8;
+          border-radius: 13px;
+          color: #ad7837;
+          background: #fff9ef;
+        }
+
+        .prototype-notice svg {
+          flex: 0 0 auto;
+        }
+
+        .prototype-notice p {
+          margin: 0;
+          font-size: 10px;
           line-height: 1.6;
         }
 
@@ -815,18 +1129,23 @@ export default function MobileAppShell() {
           display: flex;
           flex-direction: column;
           gap: 5px;
-          margin-top: 29px;
-          color: #65766a;
-          font-size: 10px;
+          margin-top: 27px;
+          color: #819087;
+          font-size: 9px;
           text-align: center;
         }
 
-        .home-footer span:first-child {
-          color: var(--app-green);
-          font-weight: 800;
+        .home-footer strong {
+          color: #168653;
+          font-size: 11px;
           letter-spacing: 1.5px;
         }
 
+        .home-footer strong span {
+          color: #7a9b84;
+        }
+
+        /* EMBEDDED SCREENS */
         .embedded-heading {
           margin: 2px 2px 20px;
         }
@@ -863,6 +1182,7 @@ export default function MobileAppShell() {
           max-width: 100%;
         }
 
+        /* PROFILE */
         .profile-screen {
           padding-bottom: 15px;
         }
@@ -902,9 +1222,7 @@ export default function MobileAppShell() {
         }
 
         @keyframes profile-spin {
-          to {
-            transform: rotate(360deg);
-          }
+          to { transform: rotate(360deg); }
         }
 
         .form-error {
@@ -1007,7 +1325,6 @@ export default function MobileAppShell() {
         .profile-form select {
           width: 100%;
           min-height: 45px;
-          box-sizing: border-box;
           padding: 12px;
           border: 1px solid rgba(145, 163, 151, 0.2);
           border-radius: 10px;
@@ -1043,7 +1360,7 @@ export default function MobileAppShell() {
           margin-top: 3px;
           border: 0;
           border-radius: 12px;
-          color: #07100a;
+          color: #ffffff;
           background: var(--app-green);
           font-size: 13px;
           font-weight: 800;
@@ -1099,6 +1416,7 @@ export default function MobileAppShell() {
           text-decoration: none;
         }
 
+        /* BOTTOM NAVIGATION */
         .mobile-bottom-nav {
           position: fixed;
           z-index: 100;
@@ -1137,26 +1455,10 @@ export default function MobileAppShell() {
 
         .nav-item.active {
           color: var(--app-green);
-          background: rgba(85, 223, 120, 0.08);
+          background: #edf7f0;
         }
 
-        @media (min-width: 700px) {
-          .mobile-app-content {
-            padding: 25px 22px 35px;
-          }
-
-          .mobile-bottom-nav {
-            left: 50%;
-            right: auto;
-            width: min(100%, 760px);
-            transform: translateX(-50%);
-            border-right: 1px solid var(--app-border);
-            border-left: 1px solid var(--app-border);
-            border-radius: 15px 15px 0 0;
-          }
-        }
-        
-        /* PROFILE LAYOUT OVERRIDE */
+        /* PROFILE MOBILE LAYOUT */
         :global(.mobile-app-shell .profile-screen) {
           width: 100% !important;
           min-width: 0 !important;
@@ -1260,6 +1562,24 @@ export default function MobileAppShell() {
         }
 
         @media (max-width: 480px) {
+          .hero-card {
+            min-height: 355px;
+            padding: 17px;
+          }
+
+          .hero-content {
+            margin-top: 31px;
+          }
+
+          .quick-grid {
+            gap: 9px;
+          }
+
+          .quick-card {
+            min-height: 180px;
+            padding: 12px;
+          }
+
           :global(.mobile-app-shell .profile-screen .profile-form) {
             padding: 15px !important;
           }
@@ -1271,8 +1591,39 @@ export default function MobileAppShell() {
           }
         }
 
+        @media (min-width: 700px) {
+          .mobile-app-content {
+            padding: 25px 22px 35px;
+          }
+
+          .mobile-bottom-nav {
+            left: 50%;
+            right: auto;
+            width: min(100%, 760px);
+            transform: translateX(-50%);
+            border-right: 1px solid var(--app-border);
+            border-left: 1px solid var(--app-border);
+            border-radius: 15px 15px 0 0;
+          }
+
+          .hero-card {
+            min-height: 385px;
+            padding: 27px;
+          }
+
+          .quick-card {
+            min-height: 185px;
+            padding: 17px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .quick-card,
+          .hero-primary-button {
+            transition: none;
+          }
+        }
       `}</style>
     </main>
   );
 }
-
