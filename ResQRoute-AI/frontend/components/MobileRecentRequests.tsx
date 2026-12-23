@@ -17,6 +17,11 @@ import {
 } from "lucide-react";
 
 import { updateRequest } from "../lib/api";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardList,
 
 export type MobileBrowserRequest = {
   id: string;
@@ -53,6 +58,7 @@ export function saveMobileBrowserRequest(request: MobileBrowserRequest) {
 }
 
 export default function MobileRecentRequests() {
+  const [isExpanded, setIsExpanded] = useState(false);
   const [requests, setRequests] = useState<MobileBrowserRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -209,41 +215,66 @@ export default function MobileRecentRequests() {
         boxShadow: "0 8px 28px rgba(15, 23, 42, 0.045)",
       }}
     >
-      {/* HEADER */}
+      {/* COLLAPSIBLE HEADER */}
       <div
         style={{
           display: "flex",
-          justifyContent: "space-between",
           alignItems: "center",
+          justifyContent: "space-between",
           gap: 12,
-          marginBottom: 18,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+        <button
+          type="button"
+          onClick={() => setIsExpanded((previous) => !previous)}
+          aria-expanded={isExpanded}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 11,
+            flex: 1,
+            minWidth: 0,
+            padding: 0,
+            border: 0,
+            background: "transparent",
+            color: "#111827",
+            textAlign: "left",
+            cursor: "pointer",
+          }}
+        >
           <div
             style={{
               width: 44,
               height: 44,
+              flexShrink: 0,
               display: "grid",
               placeItems: "center",
               borderRadius: 14,
               background: "#f3f4f6",
-              color: "#111827",
             }}
           >
             <ClipboardList size={22} />
           </div>
-
-          <div>
+      
+          <div style={{ minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
               My Recent Requests
             </h2>
             <p style={{ margin: "4px 0 0", color: "#6b7280", fontSize: 12 }}>
-              Your requests from this browser
+              {requests.length} saved request{requests.length === 1 ? "" : "s"}
             </p>
           </div>
-        </div>
-
+      
+          <ChevronDown
+            size={20}
+            style={{
+              flexShrink: 0,
+              transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)",
+              transition: "transform 0.2s ease",
+            }}
+          />
+        </button>
+      
         <button
           type="button"
           onClick={loadRequests}
@@ -251,6 +282,7 @@ export default function MobileRecentRequests() {
           style={{
             width: 39,
             height: 39,
+            flexShrink: 0,
             borderRadius: 12,
             border: "1px solid #e5e7eb",
             background: "#ffffff",
@@ -263,6 +295,27 @@ export default function MobileRecentRequests() {
           <RefreshCw size={17} />
         </button>
       </div>
+      <button
+        type="button"
+        onClick={loadRequests}
+        aria-label="Refresh requests"
+        style={{
+          width: 39,
+          height: 39,
+          borderRadius: 12,
+          border: "1px solid #e5e7eb",
+          background: "#ffffff",
+          color: "#374151",
+          display: "grid",
+          placeItems: "center",
+          cursor: "pointer",
+        }}
+      >
+        <RefreshCw size={17} />
+      </button>
+    </div>
+    {isExpanded && (
+    <div style={{ marginTop: 18 }}>
 
       {/* SUCCESS MESSAGE */}
       {successMessage && (
@@ -460,6 +513,8 @@ export default function MobileRecentRequests() {
       <p style={{ color: "#9ca3af", fontSize: 10, margin: "15px 0 0" }}>
         Local browser history · Demonstration only · Not a live dispatch record
       </p>
+      </div>
+    )}
 
       {/* EDIT MODAL */}
       {editingRequest && (
