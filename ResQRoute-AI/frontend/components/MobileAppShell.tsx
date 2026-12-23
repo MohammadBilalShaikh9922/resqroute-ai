@@ -580,7 +580,7 @@ export default function MobileAppShell() {
         })}
       </nav>
 
-      <style jsx>{`
+      <style jsx global>{`
         .mobile-app-shell,
         .mobile-app-shell * {
           box-sizing: border-box;
