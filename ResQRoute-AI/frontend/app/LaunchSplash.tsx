@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 
 export default function LaunchSplash() {
-  const [visible, setVisible] = useState(false);
+  // Render immediately so an installed PWA can show the splash
+  // on its first paint. CSS hides it in normal browsers.
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
     const isInstalledPWA =
@@ -17,8 +19,6 @@ export default function LaunchSplash() {
       setVisible(false);
       return;
     }
-
-    setVisible(true);
 
     const timeout = window.setTimeout(() => {
       setVisible(false);
