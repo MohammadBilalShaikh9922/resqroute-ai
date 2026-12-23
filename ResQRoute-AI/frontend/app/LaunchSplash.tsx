@@ -9,17 +9,11 @@ export default function LaunchSplash() {
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_APP_MODE !== "mobile") return;
 
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
-    if (!isStandalone) return;
-
     setVisible(true);
 
     const timeout = window.setTimeout(() => {
       setVisible(false);
-    }, 2000);
+    }, 2500);
 
     return () => window.clearTimeout(timeout);
   }, []);
