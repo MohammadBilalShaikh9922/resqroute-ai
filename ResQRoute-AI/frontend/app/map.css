@@ -44,23 +44,28 @@
   line-height: 1.5;
 }
 
-.resqroute-map-marker {
-  background: transparent;
-  border: none;
+.leaflet-marker-icon.resqroute-map-marker {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
 }
 
-.resqroute-map-marker div {
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.leaflet-marker-icon.resqroute-map-marker div {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
   border: 3px solid #ffffff;
   border-radius: 50%;
   color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
-  box-shadow: 0 2px 9px rgba(15, 23, 42, 0.3);
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
 }
 
 .resqroute-map-legend {
