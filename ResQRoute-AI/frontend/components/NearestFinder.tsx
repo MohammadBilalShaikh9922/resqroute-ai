@@ -1107,6 +1107,211 @@ export default function NearestFinder() {
         .resq-nearest-root .rn-disclaimer p {
           margin: 0;
         }
+        
+/* =====================================================
+RESQROUTE — UNIFIED FIND NEAREST THEME
+Desktop: dashboard blue
+Mobile: app green
+===================================================== */
+
+        .resq-nearest-root {
+          --rn-bg: #f5f7fb;
+          --rn-surface: #ffffff;
+          --rn-surface-2: #f8faff;
+          --rn-border: #e8ecf3;
+          --rn-green: #3569e8;
+          --rn-green-soft: rgba(53, 105, 232, 0.08);
+          --rn-muted: #7b8497;
+          --rn-text: #172033;
+          gap: 12px;
+          color: var(--rn-text);
+        }
+        
+        .resq-nearest-root .rn-panel {
+          padding: 18px 20px;
+          border: 0;
+          border-bottom: 1px solid var(--rn-border);
+          border-radius: 0;
+          background: transparent;
+          box-shadow: none;
+        }
+        
+        .resq-nearest-root .rn-heading {
+          margin-bottom: 15px;
+        }
+        
+        .resq-nearest-root .rn-heading-icon {
+          border-color: rgba(53, 105, 232, 0.14);
+          background: var(--rn-green-soft);
+        }
+        
+        .resq-nearest-root .rn-heading h2,
+        .resq-nearest-root .rn-resource-card h3,
+        .resq-nearest-root .rn-empty strong,
+        .resq-nearest-root .rn-table td strong,
+        .resq-nearest-root .rn-record-name {
+          color: #172033;
+        }
+        
+        .resq-nearest-root .rn-heading p,
+        .resq-nearest-root .rn-resource-detail,
+        .resq-nearest-root .rn-footnote,
+        .resq-nearest-root .rn-record-subtitle {
+          color: #7b8497;
+        }
+        
+        .resq-nearest-root .rn-eyebrow,
+        .resq-nearest-root .rn-heading-symbol,
+        .resq-nearest-root .rn-distance,
+        .resq-nearest-root .rn-resource-title svg,
+        .resq-nearest-root .rn-record-distance {
+          color: #3569e8;
+        }
+        
+        .resq-nearest-root .rn-resource-card,
+        .resq-nearest-root .rn-resource-card.ambulance,
+        .resq-nearest-root .rn-resource-card.hospital,
+        .resq-nearest-root .rn-mobile-record {
+          border-color: #e8ecf3;
+          background: #f8faff;
+        }
+        
+        .resq-nearest-root .rn-resource-title {
+          color: #46536a;
+        }
+        
+        .resq-nearest-root .rn-input {
+          border-color: #dfe5ef;
+          background: #ffffff;
+          color: #172033;
+        }
+        
+        .resq-nearest-root .rn-input::placeholder {
+          color: #9aa3b4;
+        }
+        
+        .resq-nearest-root .rn-field label,
+        .resq-nearest-root .rn-label {
+          color: #46536a;
+        }
+        
+        .resq-nearest-root .rn-button-secondary {
+          border-color: #dfe5ef;
+          background: #ffffff;
+          color: #46536a;
+        }
+        
+        .resq-nearest-root .rn-button-primary {
+          border-color: #3569e8;
+          background: #3569e8;
+          color: #ffffff;
+        }
+        
+        .resq-nearest-root .rn-button-primary:hover:not(:disabled) {
+          background: #2458d0;
+        }
+        
+        .resq-nearest-root .rn-empty {
+          border-color: #dfe5ef;
+          background: #f8faff;
+        }
+        
+        .resq-nearest-root .rn-location-status {
+          border-color: #d9e4fb;
+          background: #f2f6ff;
+          color: #46536a;
+        }
+        
+        .resq-nearest-root .rn-location-status strong,
+        .resq-nearest-root .rn-location-status svg {
+          color: #3569e8;
+        }
+        
+        .resq-nearest-root .rn-location-status p {
+          color: #64718a;
+        }
+        
+        .resq-nearest-root .rn-status {
+          border-color: #cdebdc;
+          background: #edf8f2;
+          color: #168653;
+        }
+        
+        .resq-nearest-root .rn-map-wrap {
+          border-color: #e8ecf3;
+          background: #ffffff;
+        }
+        
+        .resq-nearest-root .rn-table th {
+          color: #7b8497;
+        }
+        
+        .resq-nearest-root .rn-table td {
+          border-color: #e8ecf3;
+          color: #46536a;
+        }
+        
+        .resq-nearest-root .rn-record-bottom {
+          border-color: #e8ecf3;
+        }
+        
+        .resq-nearest-root .rn-disclaimer {
+          border-color: #f0dfbd;
+          background: #fffaf0;
+          color: #78633d;
+        }
+        
+        .resq-nearest-root .rn-disclaimer strong {
+          color: #8b682b;
+        }
+        
+        .resq-nearest-root .rn-warning {
+          border-color: #f0dfbd;
+          background: #fffaf0;
+          color: #78633d;
+        }
+        
+        .resq-nearest-root .rn-warning strong {
+          color: #8b682b;
+        }
+        
+        .resq-nearest-root .rn-success {
+          border-color: #cdebdc;
+          background: #edf8f2;
+          color: #315e48;
+        }
+        
+        .resq-nearest-root .rn-success p {
+          color: #466a56;
+        }
+        
+        .resq-nearest-root .rn-success-heading {
+          color: #168653;
+        }
+        
+        /* Mobile app keeps its existing green identity */
+        :global(.mobile-app-shell) .resq-nearest-root {
+          --rn-green: #168653;
+          --rn-green-soft: rgba(22, 134, 83, 0.08);
+        }
+        
+        :global(.mobile-app-shell) .resq-nearest-root .rn-button-primary {
+          border-color: #168653;
+          background: #168653;
+        }
+        
+        :global(.mobile-app-shell) .resq-nearest-root .rn-button-primary:hover:not(:disabled) {
+          background: #107345;
+        }
+        
+        :global(.mobile-app-shell) .resq-nearest-root .rn-eyebrow,
+        :global(.mobile-app-shell) .resq-nearest-root .rn-heading-symbol,
+        :global(.mobile-app-shell) .resq-nearest-root .rn-distance,
+        :global(.mobile-app-shell) .resq-nearest-root .rn-resource-title svg,
+        :global(.mobile-app-shell) .resq-nearest-root .rn-record-distance {
+          color: #168653;
+        }
+
 
         @media (max-width: 700px) {
           .resq-nearest-root {
