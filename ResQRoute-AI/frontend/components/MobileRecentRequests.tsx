@@ -12,16 +12,25 @@ import {
   Pencil,
   Phone,
   RefreshCw,
-  Siren,
   UserRound,
   X,
 } from "lucide-react";
 
 import { updateRequest } from "../lib/api";
 
-
 const STORAGE_KEY = "resqroute_mobile_browser_requests";
 const REQUEST_EVENT = "resqroute:mobile-request-created";
+
+export type MobileBrowserRequest = {
+  id: string;
+  caller_name?: string;
+  contact_number?: string;
+  pickup_address?: string;
+  emergency_type?: string;
+  priority?: string;
+  status?: string;
+  created_at: string;
+};
 
 export function saveMobileBrowserRequest(request: MobileBrowserRequest) {
   if (typeof window === "undefined") return;
@@ -241,7 +250,7 @@ export default function MobileRecentRequests() {
           >
             <ClipboardList size={22} />
           </div>
-      
+
           <div style={{ minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
               My Recent Requests
@@ -250,7 +259,7 @@ export default function MobileRecentRequests() {
               {requests.length} saved request{requests.length === 1 ? "" : "s"}
             </p>
           </div>
-      
+
           <ChevronDown
             size={20}
             style={{
@@ -260,7 +269,7 @@ export default function MobileRecentRequests() {
             }}
           />
         </button>
-      
+
         <button
           type="button"
           onClick={loadRequests}
@@ -281,226 +290,206 @@ export default function MobileRecentRequests() {
           <RefreshCw size={17} />
         </button>
       </div>
-      <button
-        type="button"
-        onClick={loadRequests}
-        aria-label="Refresh requests"
-        style={{
-          width: 39,
-          height: 39,
-          borderRadius: 12,
-          border: "1px solid #e5e7eb",
-          background: "#ffffff",
-          color: "#374151",
-          display: "grid",
-          placeItems: "center",
-          cursor: "pointer",
-        }}
-      >
-        <RefreshCw size={17} />
-      </button>
-    </div>
-    {isExpanded && (
-    <div style={{ marginTop: 18 }}>
 
-      {/* SUCCESS MESSAGE */}
-      {successMessage && (
-        <div
-          role="status"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: 11,
-            marginBottom: 13,
-            borderRadius: 11,
-            background: "#f0fdf4",
-            color: "#166534",
-            fontSize: 13,
-            fontWeight: 600,
-          }}
-        >
-          <CheckCircle2 size={17} />
-          {successMessage}
-        </div>
-      )}
+      {/* EXPANDABLE CONTENT */}
+      {isExpanded && (
+        <div style={{ marginTop: 18 }}>
+          {successMessage && (
+            <div
+              role="status"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: 11,
+                marginBottom: 13,
+                borderRadius: 11,
+                background: "#f0fdf4",
+                color: "#166534",
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              <CheckCircle2 size={17} />
+              {successMessage}
+            </div>
+          )}
 
-      {/* REQUEST LIST */}
-      {loading ? (
-        <p style={{ color: "#6b7280", fontSize: 14 }}>
-          Loading your requests...
-        </p>
-      ) : requests.length === 0 ? (
-        <div
-          style={{
-            padding: "28px 12px",
-            textAlign: "center",
-            borderRadius: 15,
-            background: "#f9fafb",
-          }}
-        >
-          <ClipboardList
-            size={30}
-            color="#9ca3af"
-            style={{ margin: "0 auto 10px" }}
-          />
-          <strong style={{ display: "block", fontSize: 14 }}>
-            No requests yet
-          </strong>
-          <p style={{ color: "#6b7280", fontSize: 12, margin: "6px 0 0" }}>
-            Your requests submitted through Find Nearest will appear here.
+          {loading ? (
+            <p style={{ color: "#6b7280", fontSize: 14 }}>
+              Loading your requests...
+            </p>
+          ) : requests.length === 0 ? (
+            <div
+              style={{
+                padding: "28px 12px",
+                textAlign: "center",
+                borderRadius: 15,
+                background: "#f9fafb",
+              }}
+            >
+              <ClipboardList
+                size={30}
+                color="#9ca3af"
+                style={{ margin: "0 auto 10px" }}
+              />
+              <strong style={{ display: "block", fontSize: 14 }}>
+                No requests yet
+              </strong>
+              <p style={{ color: "#6b7280", fontSize: 12, margin: "6px 0 0" }}>
+                Your requests submitted through Find Nearest will appear here.
+              </p>
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: 12 }}>
+              {requests.map((request) => (
+                <article key={request.id} style={cardStyle}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <span
+                        style={{
+                          color: "#6b7280",
+                          fontSize: 10,
+                          fontWeight: 800,
+                          letterSpacing: 0.8,
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        Emergency request
+                      </span>
+
+                      <h3
+                        style={{
+                          margin: "5px 0 0",
+                          fontSize: 16,
+                          fontWeight: 800,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {request.emergency_type || "Emergency request"}
+                      </h3>
+                    </div>
+
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        padding: "6px 9px",
+                        borderRadius: 20,
+                        background: "#f3f4f6",
+                        color: "#374151",
+                        fontSize: 10,
+                        fontWeight: 800,
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      {request.status || "Submitted"}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 9,
+                      marginTop: 15,
+                      color: "#4b5563",
+                      fontSize: 12,
+                    }}
+                  >
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <UserRound size={15} color="#6b7280" />
+                      <span>{request.caller_name || "Name not provided"}</span>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <Phone size={15} color="#6b7280" />
+                      <span>
+                        {request.contact_number || "Contact not provided"}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "flex-start",
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <MapPin
+                        size={15}
+                        color="#6b7280"
+                        style={{ flexShrink: 0, marginTop: 1 }}
+                      />
+                      <span>{request.pickup_address}</span>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      marginTop: 14,
+                      paddingTop: 12,
+                      borderTop: "1px solid #f3f4f6",
+                      color: "#6b7280",
+                      fontSize: 11,
+                    }}
+                  >
+                    <span>
+                      Priority:{" "}
+                      <strong style={{ color: "#374151" }}>
+                        {request.priority || "Normal"}
+                      </strong>
+                    </span>
+
+                    <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <Clock3 size={12} />
+                      {formatDate(request.created_at)}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => openEdit(request)}
+                    style={{
+                      width: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 8,
+                      marginTop: 14,
+                      padding: "11px 14px",
+                      border: "1px solid #d1d5db",
+                      borderRadius: 11,
+                      background: "#f9fafb",
+                      color: "#111827",
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Pencil size={15} />
+                    Edit Request
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <p style={{ color: "#9ca3af", fontSize: 10, margin: "15px 0 0" }}>
+            Local browser history · Demonstration only · Not a live dispatch record
           </p>
         </div>
-      ) : (
-        <div style={{ display: "grid", gap: 12 }}>
-          {requests.map((request) => (
-            <article key={request.id} style={cardStyle}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 10,
-                }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <span
-                    style={{
-                      color: "#6b7280",
-                      fontSize: 10,
-                      fontWeight: 800,
-                      letterSpacing: 0.8,
-                      textTransform: "uppercase",
-                    }}
-                  >
-                    Emergency request
-                  </span>
-
-                  <h3
-                    style={{
-                      margin: "5px 0 0",
-                      fontSize: 16,
-                      fontWeight: 800,
-                      overflowWrap: "anywhere",
-                    }}
-                  >
-                    {request.emergency_type || "Emergency request"}
-                  </h3>
-                </div>
-
-                <span
-                  style={{
-                    flexShrink: 0,
-                    padding: "6px 9px",
-                    borderRadius: 20,
-                    background: "#f3f4f6",
-                    color: "#374151",
-                    fontSize: 10,
-                    fontWeight: 800,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {request.status || "Submitted"}
-                </span>
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gap: 9,
-                  marginTop: 15,
-                  color: "#4b5563",
-                  fontSize: 12,
-                }}
-              >
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <UserRound size={15} color="#6b7280" />
-                  <span>{request.caller_name || "Name not provided"}</span>
-                </div>
-
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <Phone size={15} color="#6b7280" />
-                  <span>
-                    {request.contact_number || "Contact not provided"}
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "flex-start",
-                    lineHeight: 1.5,
-                  }}
-                >
-                  <MapPin
-                    size={15}
-                    color="#6b7280"
-                    style={{ flexShrink: 0, marginTop: 1 }}
-                  />
-                  <span>{request.pickup_address}</span>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: 8,
-                  marginTop: 14,
-                  paddingTop: 12,
-                  borderTop: "1px solid #f3f4f6",
-                  color: "#6b7280",
-                  fontSize: 11,
-                }}
-              >
-                <span>
-                  Priority:{" "}
-                  <strong style={{ color: "#374151" }}>
-                    {request.priority || "Normal"}
-                  </strong>
-                </span>
-
-                <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                  <Clock3 size={12} />
-                  {formatDate(request.created_at)}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => openEdit(request)}
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  marginTop: 14,
-                  padding: "11px 14px",
-                  border: "1px solid #d1d5db",
-                  borderRadius: 11,
-                  background: "#f9fafb",
-                  color: "#111827",
-                  fontSize: 13,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                <Pencil size={15} />
-                Edit Request
-              </button>
-            </article>
-          ))}
-        </div>
       )}
-
-      <p style={{ color: "#9ca3af", fontSize: 10, margin: "15px 0 0" }}>
-        Local browser history · Demonstration only · Not a live dispatch record
-      </p>
-      </div>
-    )}
 
       {/* EDIT MODAL */}
       {editingRequest && (
