@@ -208,6 +208,27 @@ export default function MobileAppShell() {
           </button>
         </div>
 
+        <div className="hero-map-preview">
+          <div className="map-preview-grid" />
+          <div className="map-road map-road-one" />
+          <div className="map-road map-road-two" />
+          <div className="map-road map-road-three" />
+        
+          <div className="map-preview-label">
+            <span className="map-preview-dot" />
+            ILLUSTRATIVE DEMO MAP
+          </div>
+        
+          <div className="map-marker map-marker-one">+</div>
+          <div className="map-marker map-marker-two">+</div>
+          <div className="map-marker map-marker-three">+</div>
+        
+          <div className="map-preview-caption">
+            <strong>Resource discovery</strong>
+            <span>Explore nearby locations</span>
+          </div>
+        </div>
+
         <div className="hero-bottom">
           <span>AMBULANCE DISCOVERY</span>
           <span className="hero-bottom-line" />
@@ -1841,6 +1862,144 @@ export default function MobileAppShell() {
           .mobile-home .hero-card {
             min-height: 340px;
             padding: 18px;
+          }
+        }
+        /* Premium illustrative map preview */
+        .mobile-home .hero-map-preview {
+          position: relative;
+          width: 100%;
+          height: 230px;
+          margin: 26px 0;
+          overflow: hidden;
+          border: 1px solid #dedede;
+          border-radius: 20px;
+          background: #f1f2f2;
+          isolation: isolate;
+        }
+        
+        .mobile-home .map-preview-grid {
+          position: absolute;
+          inset: 0;
+          opacity: 0.45;
+          background-image:
+            linear-gradient(#d3d5d5 1px, transparent 1px),
+            linear-gradient(90deg, #d3d5d5 1px, transparent 1px);
+          background-size: 32px 32px;
+        }
+        
+        .mobile-home .map-road {
+          position: absolute;
+          height: 15px;
+          width: 150%;
+          left: -20%;
+          background: #fff;
+          border: 1px solid #dedede;
+          border-left: 0;
+          border-right: 0;
+        }
+        
+        .mobile-home .map-road-one {
+          top: 38%;
+          transform: rotate(-15deg);
+        }
+        
+        .mobile-home .map-road-two {
+          top: 68%;
+          transform: rotate(22deg);
+        }
+        
+        .mobile-home .map-road-three {
+          top: 12%;
+          left: 35%;
+          width: 100%;
+          transform: rotate(72deg);
+        }
+        
+        .mobile-home .map-preview-label {
+          position: absolute;
+          top: 15px;
+          left: 15px;
+          z-index: 2;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 8px 11px;
+          border: 1px solid #e5e5e5;
+          border-radius: 30px;
+          background: #fff;
+          color: #555;
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.8px;
+        }
+        
+        .mobile-home .map-preview-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #222;
+        }
+        
+        .mobile-home .map-marker {
+          position: absolute;
+          z-index: 2;
+          display: grid;
+          width: 29px;
+          height: 29px;
+          place-items: center;
+          border: 3px solid #fff;
+          border-radius: 50%;
+          background: #222;
+          color: #fff;
+          font-size: 16px;
+          font-weight: 700;
+          box-shadow: 0 3px 12px #0002;
+        }
+        
+        .mobile-home .map-marker-one {
+          top: 37%;
+          left: 27%;
+        }
+        
+        .mobile-home .map-marker-two {
+          top: 57%;
+          left: 66%;
+        }
+        
+        .mobile-home .map-marker-three {
+          top: 22%;
+          left: 78%;
+        }
+        
+        .mobile-home .map-preview-caption {
+          position: absolute;
+          z-index: 2;
+          right: 14px;
+          bottom: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding: 12px 15px;
+          border: 1px solid #e5e5e5;
+          border-radius: 13px;
+          background: #fff;
+          color: #222;
+          box-shadow: 0 4px 16px #0000000d;
+        }
+        
+        .mobile-home .map-preview-caption strong {
+          font-size: 13px;
+        }
+        
+        .mobile-home .map-preview-caption span {
+          color: #777;
+          font-size: 11px;
+        }
+        
+        @media (max-width: 600px) {
+          .mobile-home .hero-map-preview {
+            height: 190px;
+            margin: 20px 0;
           }
         }
       `}</style>
