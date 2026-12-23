@@ -142,7 +142,15 @@ function formatDistance(distance: number): string {
     : `${distance.toFixed(2)} km`;
 }
 
-export default function NearestFinder() {
+type NearestFinderProps = {
+  showRoutePlanner?: boolean;
+  mobileMapStyle?: boolean;
+};
+
+export default function NearestFinder({
+  showRoutePlanner = true,
+  mobileMapStyle = false,
+}: NearestFinderProps) {
   const [ambulances, setAmbulances] =
     useState<AmbulanceRecord[]>([]);
 
@@ -1840,6 +1848,8 @@ Mobile: app green
 
         <div className="rn-map-wrap">
           <PuneMap
+            showRoutePlanner={showRoutePlanner}
+            mobileMapStyle={mobileMapStyle}
             ambulances={topFiveAvailableAmbulances.map(
               ({ record }) => record
             )}
@@ -1858,6 +1868,7 @@ Mobile: app green
                 ? String(nearestActiveHospital.record.id)
                 : null
             }
+            
           />
         </div>
 
