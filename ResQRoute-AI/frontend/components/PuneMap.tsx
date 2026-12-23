@@ -83,7 +83,12 @@ type RouteResult = {
   originType: "driver GPS" | "stored demo coordinates";
 };
 
-const PUNE_CENTER: LatLngExpression = [18.5204, 73.8567];
+const INDIA_CENTER: LatLngExpression = [22.5, 82.0];
+
+const INDIA_BOUNDS: [[number, number], [number, number]] = [
+  [6.0, 67.5],
+  [37.5, 98.0],
+];
 
 function getCoordinates(
   record: {
@@ -143,6 +148,84 @@ function MapClickHandler({
       });
     },
   });
+
+  return null;
+}
+
+/**
+ * Detects the viewer's location once when the map opens.
+ * If location is unavailable or permission is denied,
+ * the map falls back to the India-wide view.
+ */
+function LocateUserOnMap({
+  onLocated,
+}: {
+  onLocated: (location: PickupLocation | null) => void;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    let active = true;
+
+    const showIndiaFallback = () => {
+      if (!active) return;
+
+      onLocated(null);
+
+      map.fitBounds(INDIA_BOUNDS, {
+        padding: [20, 20],
+        animate: false,
+      });
+    };
+
+    if (!navigator.geolocation) {
+      showIndiaFallback();
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (!active) return;
+
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+
+        if (
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude) ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180
+        ) {
+          showIndiaFallback();
+          return;
+        }
+
+        const location = { latitude, longitude };
+
+        onLocated(location);
+
+        map.setView(
+          [latitude, longitude],
+          13,
+          { animate: true }
+        );
+      },
+      () => {
+        showIndiaFallback();
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000,
+      }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [map, onLocated]);
 
   return null;
 }
@@ -217,6 +300,15 @@ export default function PuneMap({
   const [route, setRoute] = useState<RouteResult | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState("");
+  const [userLocation, setUserLocation] =
+    useState<PickupLocation | null>(null);
+
+  const handleUserLocated = useCallback(
+    (location: PickupLocation | null) => {
+      setUserLocation(location);
+    },
+    []
+  );
 
   const mappedAmbulances = useMemo<MappedAmbulance[]>(() => {
     return ambulances
@@ -752,7 +844,7 @@ export default function PuneMap({
       <section className="resq-card resq-status-row">
         <span className="resq-status-item">
           <span className="resq-status-dot" />
-          <strong>{gpsCount}</strong> GPS positions
+          <strong>{gpsCount}</strong> ambulance driver GPS positions
         </span>
 
         <span className="resq-separator">|</span>
@@ -938,6 +1030,14 @@ export default function PuneMap({
           Hospital
         </span>
 
+        <span className="resq-legend-item">
+          <span
+            className="resq-legend-dot"
+            style={{ background: "#2563eb" }}
+          />
+          Your location
+        </span>
+
         {onLocationSelect && (
           <span className="resq-legend-item">
             <strong style={{ color: "#2563eb" }}>P</strong>
@@ -963,9 +1063,12 @@ export default function PuneMap({
       {/* MAP CARD */}
       <section className="resq-card resq-map-card">
         <div className="resq-map-heading">
-          <h3 className="resq-card-title">Pune ambulance map</h3>
+          <h3 className="resq-card-title">
+            India Ambulance Network
+          </h3>
           <p className="resq-card-description">
-            Stored demo locations and latest submitted driver-device GPS positions.
+            Map centred on your location when GPS permission is available.
+            Ambulance and hospital markers show available stored records.
           </p>
         </div>
 
@@ -977,8 +1080,8 @@ export default function PuneMap({
           }}
         >
           <MapContainer
-            center={PUNE_CENTER}
-            zoom={12}
+            center={INDIA_CENTER}
+            zoom={5}
             scrollWheelZoom
             style={{
               width: "100%",
@@ -998,9 +1101,40 @@ export default function PuneMap({
               }
             />
 
+            <LocateUserOnMap onLocated={handleUserLocated} />
+
             <MapClickHandler onLocationSelect={onLocationSelect} />
 
             <CenterOnSelectedLocation location={selectedLocation} />
+
+            {/* USER LOCATION MARKER */}
+            {userLocation && (
+              <CircleMarker
+                center={[
+                  userLocation.latitude,
+                  userLocation.longitude,
+                ]}
+                radius={9}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 3,
+                  fillColor: "#2563eb",
+                  fillOpacity: 1,
+                }}
+              >
+                <Popup>
+                  <strong>Your current location</strong>
+                  <br />
+                  Latitude: {userLocation.latitude.toFixed(6)}
+                  <br />
+                  Longitude: {userLocation.longitude.toFixed(6)}
+                  <br />
+                  <small>
+                    Location provided by this device's browser GPS.
+                  </small>
+                </Popup>
+              </CircleMarker>
+            )}
 
             {/* AMBULANCE MARKERS */}
             {mappedAmbulances.map(
@@ -1159,13 +1293,16 @@ export default function PuneMap({
       </section>
 
       <p className="resq-map-note">
-        Research prototype only. Driver GPS markers use the latest submitted
-        browser/device coordinates when available. Old GPS records remain
-        identifiable by their timestamps and freshness labels. Stored
-        coordinates are used when no valid GPS record exists. OSRM routes
-        use OpenStreetMap road data and provide baseline duration estimates,
-        not live traffic or emergency navigation. Hospital coordinates and
-        capacity are not live availability information.
+        Research prototype only. The viewer's location is obtained through
+        browser geolocation permission. Driver GPS markers use the latest
+        submitted browser/device coordinates when available. These are
+        separate location sources. Old GPS records remain identifiable by
+        their timestamps and freshness labels. Stored coordinates are used
+        when no valid GPS record exists. OSRM routes use OpenStreetMap road
+        data and provide baseline duration estimates, not live traffic or
+        emergency navigation. Hospital coordinates and capacity are not
+        live availability information. The India-wide view does not mean
+        that ambulance or hospital records are available in every region.
       </p>
     </div>
   );
