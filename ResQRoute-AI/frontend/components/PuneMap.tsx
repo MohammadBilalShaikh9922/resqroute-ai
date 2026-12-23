@@ -217,35 +217,7 @@ export default function PuneMap({
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState("");
 
-  const ambulanceIcon = useMemo(
-    () => createMarkerIcon("ambulance"),
-    []
-  );
-
-  const liveAmbulanceIcon = useMemo(
-    () => createMarkerIcon("live-ambulance"),
-    []
-  );
-
-  const hospitalIcon = useMemo(
-    () => createMarkerIcon("hospital"),
-    []
-  );
-
-  const pickupIcon = useMemo(
-    () => createMarkerIcon("pickup"),
-    []
-  );
-
-  const nearestAmbulanceIcon = useMemo(
-    () => createMarkerIcon("nearest-ambulance"),
-    []
-  );
-
-  const nearestHospitalIcon = useMemo(
-    () => createMarkerIcon("nearest-hospital"),
-    []
-  );
+  
 
   const mappedAmbulances = useMemo<MappedAmbulance[]>(() => {
     return ambulances
