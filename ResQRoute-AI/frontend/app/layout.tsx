@@ -5,6 +5,7 @@ import { DM_Sans, Manrope } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./map.css";
+import "./mobile.css";
 
 import PWARegister from "./PWARegister";
 
