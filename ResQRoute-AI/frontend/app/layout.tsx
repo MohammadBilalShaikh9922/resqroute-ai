@@ -1,10 +1,26 @@
 
 import type { Metadata, Viewport } from "next";
+import { DM_Sans, Manrope } from "next/font/google";
+
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./map.css";
 
 import PWARegister from "./PWARegister";
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const manrope = Manrope({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-manrope",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "ResQRoute AI | Emergency Coordination",
@@ -29,7 +45,6 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
 
-  // Adds the modern mobile web app capability meta tag.
   other: {
     "mobile-web-app-capable": "yes",
   },
@@ -51,7 +66,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>
+      <body className={`${dmSans.variable} ${manrope.variable}`}>
         <PWARegister />
         {children}
       </body>
