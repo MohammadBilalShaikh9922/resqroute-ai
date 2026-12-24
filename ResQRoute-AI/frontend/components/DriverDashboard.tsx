@@ -42,6 +42,12 @@ import {
   type DriverAssignmentStatus,
 } from "../lib/api";
 
+import {
+  getDriverAmbulanceSelection,
+  saveDriverAmbulanceSelection,
+  type DriverSelectionAmbulance,
+} from "../lib/driverAmbulanceSelection";
+
 const DriverNavigationMap = dynamic(
   () => import("./DriverNavigationMap"),
   {
@@ -163,6 +169,13 @@ function getPriorityClass(priority?: string): string {
   return "priority-low";
 }
 
+function getAmbulanceId(
+  ambulance: DriverSelectionAmbulance | DriverAvailableAmbulance | null
+): string {
+  if (!ambulance) return "";
+  return ambulance.id || ambulance.ambulance_id || "";
+}
+
 export default function DriverDashboard() {
   const [driver, setDriver] = useState<CurrentDriver | null>(null);
   const [username, setUsername] = useState("");
@@ -172,11 +185,19 @@ export default function DriverDashboard() {
   const [authError, setAuthError] = useState("");
 
   const [requests, setRequests] = useState<DriverEmergencyRequest[]>([]);
-  const [ambulances, setAmbulances] = useState<DriverAvailableAmbulance[]>([]);
+  const [ambulances, setAmbulances] = useState<DriverAvailableAmbulance[]>(
+    []
+  );
   const [assignments, setAssignments] = useState<DriverAssignment[]>([]);
-  const [selectedAmbulances, setSelectedAmbulances] = useState<
-    Record<string, string>
-  >({});
+
+  // The driver's standalone ambulance selection.
+  const [selectionAmbulances, setSelectionAmbulances] = useState<
+    DriverSelectionAmbulance[]
+  >([]);
+  const [selectedAmbulanceId, setSelectedAmbulanceId] = useState("");
+  const [selectionLocked, setSelectionLocked] = useState(false);
+  const [selectionLoading, setSelectionLoading] = useState(false);
+  const [selectionSaving, setSelectionSaving] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -253,35 +274,30 @@ export default function DriverDashboard() {
       setError("");
 
       try {
-        const [requestResult, assignmentResult] = await Promise.all([
+        const [
+          requestResult,
+          assignmentResult,
+          selectionResult,
+        ] = await Promise.all([
           getDriverRequests(),
           getDriverAssignments(),
+          getDriverAmbulanceSelection(),
         ]);
 
         setRequests(requestResult.requests);
         setAmbulances(requestResult.available_ambulances);
         setAssignments(assignmentResult.assignments);
 
-        setSelectedAmbulances((previous) => {
-          const next: Record<string, string> = {};
+        setSelectionAmbulances(
+          selectionResult.available_ambulances || []
+        );
 
-          requestResult.requests.forEach((request) => {
-            const previousId = previous[request.id];
-            const stillAvailable =
-              requestResult.available_ambulances.some(
-                (ambulance) => ambulance.id === previousId
-              );
+        const selectedId = getAmbulanceId(
+          selectionResult.selected_ambulance
+        );
 
-            if (previousId && stillAvailable) {
-              next[request.id] = previousId;
-            } else if (requestResult.available_ambulances.length > 0) {
-              next[request.id] =
-                requestResult.available_ambulances[0].id;
-            }
-          });
-
-          return next;
-        });
+        setSelectedAmbulanceId(selectedId);
+        setSelectionLocked(Boolean(selectionResult.switching_locked));
 
         const active = assignmentResult.assignments.find(
           (item) =>
@@ -414,12 +430,69 @@ export default function DriverDashboard() {
       setRequests([]);
       setAmbulances([]);
       setAssignments([]);
-      setSelectedAmbulances({});
+      setSelectionAmbulances([]);
+      setSelectedAmbulanceId("");
+      setSelectionLocked(false);
       setGpsPosition(null);
       setGpsLastUpdated("");
       setGpsError("");
       setLogoutLoading(false);
       setAuthError("You have been logged out.");
+    }
+  };
+
+  const handleAmbulanceSelection = async () => {
+    if (!selectedAmbulanceId) {
+      setError("Please select an available ambulance.");
+      return;
+    }
+
+    if (selectionLocked || activeAssignments.length > 0) {
+      setError(
+        "Ambulance switching is locked while you have an active assignment."
+      );
+      return;
+    }
+
+    const selected = selectionAmbulances.find(
+      (item) => getAmbulanceId(item) === selectedAmbulanceId
+    );
+
+    if (!selected) {
+      setError("The selected ambulance is no longer available.");
+      return;
+    }
+
+    setSelectionSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const result = await saveDriverAmbulanceSelection(
+        selectedAmbulanceId
+      );
+
+      const savedAmbulanceId = getAmbulanceId(
+        result.selected_ambulance
+      );
+
+      setSelectedAmbulanceId(savedAmbulanceId);
+      setNotice(
+        result.message ||
+          `Ambulance ${result.selected_ambulance.vehicle_code} selected successfully.`
+      );
+
+      await loadDashboard(false);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not save your ambulance selection."
+      );
+
+      await loadDashboard(false);
+    } finally {
+      setSelectionSaving(false);
     }
   };
 
@@ -640,7 +713,7 @@ export default function DriverDashboard() {
               currentPosition
             );
 
-          if (distance >= MAX_PHONE_DISTANCE_METRES) {
+            if (distance >= MAX_PHONE_DISTANCE_METRES) {
               setMovementWarning((current) =>
                 current
                   ? current
@@ -654,7 +727,6 @@ export default function DriverDashboard() {
           }
 
           setGpsPosition(currentPosition);
-
 
           const now = Date.now();
 
@@ -744,19 +816,26 @@ export default function DriverDashboard() {
   };
 
   const handleAccept = async (request: DriverEmergencyRequest) => {
-    const ambulanceId = selectedAmbulances[request.id];
+    const ambulanceId = selectedAmbulanceId;
 
     if (!ambulanceId) {
-      setError("Select an available ambulance first.");
+      setError("Select and save an available ambulance first.");
       return;
     }
 
-    const ambulance = ambulances.find(
-      (item) => item.id === ambulanceId
-    );
+    const ambulance =
+      selectionAmbulances.find(
+        (item) => getAmbulanceId(item) === ambulanceId
+      ) ||
+      ambulances.find((item) => item.id === ambulanceId);
 
     if (!ambulance) {
       setError("The selected ambulance is no longer available.");
+      return;
+    }
+
+    if (selectionSaving) {
+      setError("Please wait while your ambulance selection is saved.");
       return;
     }
 
@@ -835,6 +914,19 @@ export default function DriverDashboard() {
       item.assignment_status !== "completed" &&
       item.assignment_status !== "cancelled"
   );
+
+  const selectedAmbulance =
+    selectionAmbulances.find(
+      (item) => getAmbulanceId(item) === selectedAmbulanceId
+    ) ||
+    ambulances.find((item) => item.id === selectedAmbulanceId) ||
+    null;
+
+  const canSwitchAmbulance =
+    !selectionLocked &&
+    activeAssignments.length === 0 &&
+    !selectionSaving &&
+    !selectionLoading;
 
   if (authChecking) {
     return (
@@ -972,6 +1064,146 @@ export default function DriverDashboard() {
           {notice}
         </div>
       )}
+
+      {/* Standalone ambulance selector */}
+      <section className="driver-section driver-ambulance-selector">
+        <div className="driver-section-heading">
+          <div>
+            <span className="driver-section-kicker">VEHICLE CONTROL</span>
+            <h2>My Ambulance</h2>
+          </div>
+          <span
+            className={`driver-selection-status ${
+              selectionLocked || activeAssignments.length > 0
+                ? "selection-locked"
+                : "selection-available"
+            }`}
+          >
+            {selectionLocked || activeAssignments.length > 0
+              ? "Locked"
+              : "Switch available"}
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="driver-empty">
+            <RefreshCw size={21} className="driver-spin" />
+            Loading ambulance selection...
+          </div>
+        ) : (
+          <>
+            {selectedAmbulance ? (
+              <div className="driver-vehicle-summary driver-selected-vehicle">
+                <Ambulance size={25} />
+                <div>
+                  <small>YOUR CURRENTLY SELECTED AMBULANCE</small>
+                  <strong>{selectedAmbulance.vehicle_code}</strong>
+                  <span>
+                    {selectedAmbulance.vehicle_type} ·{" "}
+                    {selectedAmbulance.operator_name}
+                  </span>
+                </div>
+                <CheckCircle2
+                  size={20}
+                  className="driver-selected-check"
+                />
+              </div>
+            ) : (
+              <div className="driver-selection-empty">
+                <Ambulance size={25} />
+                <div>
+                  <strong>No ambulance selected</strong>
+                  <span>
+                    Select an available demonstration ambulance below.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {activeAssignments.length > 0 || selectionLocked ? (
+              <div className="driver-selection-lock-note">
+                <ShieldAlert size={17} />
+                <span>
+                  Your ambulance is locked because you have an active
+                  assignment. Complete the assignment before switching
+                  vehicles.
+                </span>
+              </div>
+            ) : (
+              <>
+                <label
+                  className="driver-select-label"
+                  htmlFor="driver-global-ambulance"
+                >
+                  Choose an available ambulance
+                </label>
+
+                <select
+                  id="driver-global-ambulance"
+                  className="driver-global-ambulance-select"
+                  value={selectedAmbulanceId}
+                  disabled={
+                    !canSwitchAmbulance ||
+                    selectionAmbulances.length === 0
+                  }
+                  onChange={(event) =>
+                    setSelectedAmbulanceId(event.target.value)
+                  }
+                >
+                  <option value="">Select an ambulance</option>
+                  {selectionAmbulances.map((ambulance) => (
+                    <option
+                      key={getAmbulanceId(ambulance)}
+                      value={getAmbulanceId(ambulance)}
+                    >
+                      {ambulance.vehicle_code} — {ambulance.vehicle_type}
+                      {ambulance.operator_name
+                        ? ` · ${ambulance.operator_name}`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  className="driver-button driver-button-primary driver-full-button"
+                  onClick={() => void handleAmbulanceSelection()}
+                  disabled={
+                    !canSwitchAmbulance ||
+                    !selectedAmbulanceId ||
+                    selectedAmbulanceId ===
+                      getAmbulanceId(selectedAmbulance) ||
+                    selectionAmbulances.length === 0
+                  }
+                >
+                  {selectionSaving ? (
+                    <RefreshCw size={16} className="driver-spin" />
+                  ) : (
+                    <Ambulance size={17} />
+                  )}
+                  {selectionSaving
+                    ? "Saving selection..."
+                    : "Switch Ambulance"}
+                </button>
+              </>
+            )}
+
+            {selectionAmbulances.length === 0 &&
+              activeAssignments.length === 0 && (
+                <p className="driver-inline-error">
+                  No available demonstration ambulances were returned.
+                  Please refresh or contact the administrator.
+                </p>
+              )}
+
+            <p className="driver-help-text">
+              Select your vehicle here before accepting a request. The
+              selected ambulance will be used for your next accepted
+              assignment.
+            </p>
+          </>
+        )}
+      </section>
 
       <section className="driver-section">
         <div className="driver-section-heading">
@@ -1334,8 +1566,13 @@ export default function DriverDashboard() {
             ) : (
               <div className="driver-request-list">
                 {requests.map((request) => {
-                  const selected = selectedAmbulances[request.id] || "";
                   const busy = acceptingId === request.id;
+                  const canAccept =
+                    Boolean(selectedAmbulanceId) &&
+                    Boolean(selectedAmbulance) &&
+                    !selectionSaving &&
+                    !selectionLocked &&
+                    activeAssignments.length === 0;
 
                   return (
                     <article className="driver-request-card" key={request.id}>
@@ -1362,35 +1599,17 @@ export default function DriverDashboard() {
                         <span>{formatDate(request.created_at)}</span>
                       </div>
 
-                      <label
-                        className="driver-select-label"
-                        htmlFor={`ambulance-${request.id}`}
-                      >
-                        Available ambulance
-                      </label>
-
-                      <select
-                        id={`ambulance-${request.id}`}
-                        value={selected}
-                        disabled={busy || ambulances.length === 0}
-                        onChange={(event) =>
-                          setSelectedAmbulances((previous) => ({
-                            ...previous,
-                            [request.id]: event.target.value,
-                          }))
-                        }
-                      >
-                        <option value="">Select an ambulance</option>
-                        {ambulances.map((ambulance) => (
-                          <option
-                            key={ambulance.id}
-                            value={ambulance.id}
-                          >
-                            {ambulance.vehicle_code} —{" "}
-                            {ambulance.vehicle_type}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="driver-request-selected-ambulance">
+                        <Ambulance size={18} />
+                        <div>
+                          <small>AMBULANCE FOR THIS REQUEST</small>
+                          <strong>
+                            {selectedAmbulance
+                              ? `${selectedAmbulance.vehicle_code} — ${selectedAmbulance.vehicle_type}`
+                              : "No ambulance selected"}
+                          </strong>
+                        </div>
+                      </div>
 
                       <button
                         type="button"
@@ -1398,8 +1617,7 @@ export default function DriverDashboard() {
                         onClick={() => void handleAccept(request)}
                         disabled={
                           busy ||
-                          !selected ||
-                          ambulances.length === 0 ||
+                          !canAccept ||
                           acceptingId !== null ||
                           updatingAssignmentId !== null
                         }
@@ -1412,9 +1630,17 @@ export default function DriverDashboard() {
                         {busy ? "Accepting..." : "Accept request"}
                       </button>
 
-                      {ambulances.length === 0 && (
+                      {!selectedAmbulance && (
                         <p className="driver-inline-error">
-                          No available demonstration ambulances.
+                          Select and save an available ambulance in the My
+                          Ambulance section before accepting a request.
+                        </p>
+                      )}
+
+                      {activeAssignments.length > 0 && (
+                        <p className="driver-help-text">
+                          Complete your current assignment before accepting
+                          another request.
                         </p>
                       )}
                     </article>
@@ -2068,7 +2294,8 @@ function DriverStyles() {
       }
 
       .driver-request-card select,
-      .driver-login-form input {
+      .driver-login-form input,
+      .driver-global-ambulance-select {
         display: block;
         width: 100%;
         min-height: 44px;
@@ -2084,8 +2311,139 @@ function DriverStyles() {
       }
 
       .driver-request-card select:focus,
-      .driver-login-form input:focus {
+      .driver-login-form input:focus,
+      .driver-global-ambulance-select:focus {
         border-color: #65df8a;
+      }
+
+      .driver-ambulance-selector {
+        border-color: #31583c;
+        background:
+          radial-gradient(
+            circle at 95% 0%,
+            rgba(69, 173, 99, 0.10),
+            transparent 40%
+          ),
+          #0d1510;
+      }
+
+      .driver-selection-status {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 10px;
+        border: 1px solid;
+        border-radius: 30px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .selection-available {
+        color: #a6edb7;
+        background: #12251a;
+        border-color: #31533c;
+      }
+
+      .selection-locked {
+        color: #f1d49a;
+        background: #292113;
+        border-color: #68512b;
+      }
+
+      .driver-selected-vehicle {
+        margin-top: 5px;
+        border-color: #39764b;
+        background: #12271a;
+      }
+
+      .driver-selected-check {
+        margin-left: auto;
+        color: #70df91;
+      }
+
+      .driver-selection-empty {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 5px;
+        padding: 15px;
+        border: 1px dashed #3c5944;
+        border-radius: 11px;
+        color: #9aaca0;
+        background: #0b130e;
+      }
+
+      .driver-selection-empty > svg {
+        flex: 0 0 auto;
+        color: #70df91;
+      }
+
+      .driver-selection-empty div {
+        display: grid;
+        gap: 4px;
+      }
+
+      .driver-selection-empty strong {
+        color: #e7f2e9;
+        font-size: 14px;
+      }
+
+      .driver-selection-empty span {
+        color: #8fa194;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .driver-selection-lock-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin-top: 14px;
+        padding: 12px;
+        border: 1px solid #5a4828;
+        border-radius: 9px;
+        color: #e8d6a9;
+        background: #211c12;
+        font-size: 12px;
+        line-height: 1.55;
+      }
+
+      .driver-selection-lock-note svg {
+        flex: 0 0 auto;
+        margin-top: 1px;
+      }
+
+      .driver-request-selected-ambulance {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 15px;
+        padding: 11px;
+        border: 1px solid #294331;
+        border-radius: 9px;
+        background: #122019;
+      }
+
+      .driver-request-selected-ambulance > svg {
+        flex: 0 0 auto;
+        color: #70df91;
+      }
+
+      .driver-request-selected-ambulance div {
+        display: grid;
+        gap: 4px;
+      }
+
+      .driver-request-selected-ambulance small {
+        color: #89a393;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.8px;
+      }
+
+      .driver-request-selected-ambulance strong {
+        color: #effaf1;
+        font-size: 12px;
+        overflow-wrap: anywhere;
       }
 
       .driver-empty {
