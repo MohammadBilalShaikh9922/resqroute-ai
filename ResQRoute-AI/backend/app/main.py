@@ -1,4 +1,3 @@
-
 import os
 import math
 from datetime import datetime
@@ -51,6 +50,7 @@ app.include_router(mobile_profiles_router)
 
 app.include_router(emergency_request_distribution_router)
 app.include_router(admin_emergency_requests_router)
+
 # --------------------------------------------------
 # 1. CORS
 # --------------------------------------------------
@@ -510,9 +510,26 @@ def rank_hospitals(candidates, emergency, weights):
             emergency.get("emergency_type"),
         )
 
-        # Recorded demonstration value, not live bed availability.
-        capacity = max(0, int(item.get("emergency_capacity") or 0))
-        capacity_score = round(min(capacity / 30.0, 1.0) * 100, 2)
+        # A capacity of zero or NULL means unknown.
+        # It must not be interpreted as zero available beds.
+        raw_capacity = item.get("emergency_capacity")
+
+        if raw_capacity is None or int(raw_capacity) <= 0:
+            capacity = None
+            capacity_score = None
+            capacity_reason = (
+                "Hospital capacity is unknown; no capacity score was applied."
+            )
+        else:
+            capacity = int(raw_capacity)
+            capacity_score = round(
+                min(capacity / 30.0, 1.0) * 100,
+                2
+            )
+            capacity_reason = (
+                f"Recorded sample capacity: {capacity}. "
+                "This is not live bed availability."
+            )
 
         components = {
             "distance": item["distance_score"],
@@ -524,7 +541,7 @@ def rank_hospitals(candidates, emergency, weights):
 
         reasons = [
             specialty_reason,
-            f"Recorded demonstration capacity: {capacity}.",
+            capacity_reason,
         ]
 
         if item["distance_km"] is not None:
@@ -543,6 +560,9 @@ def rank_hospitals(candidates, emergency, weights):
             "recommendation": recommendation_label(total),
             "reasons": reasons,
             "score_breakdown": components,
+            "capacity_data_status": (
+                "unknown" if capacity is None else "recorded_sample"
+            ),
         })
 
         results.append(item)
@@ -699,7 +719,6 @@ def update_ambulance(ambulance_id: UUID, payload: AmbulanceUpdate):
             detail="No ambulance fields were provided for update."
         )
 
-    # Required text fields cannot be cleared.
     required_text_fields = {
         "vehicle_code",
         "operator_name",
@@ -726,7 +745,7 @@ def update_ambulance(ambulance_id: UUID, payload: AmbulanceUpdate):
 
     if "last_known_address" in changes and changes["last_known_address"] is not None:
         changes["last_known_address"] = changes["last_known_address"].strip() or None
-    # Verify the ambulance exists and is demonstration data.
+
     current = fetch_one("""
         SELECT latitude, longitude
         FROM ambulances
@@ -1073,7 +1092,6 @@ def remove_hospital(hospital_id: UUID):
 # 9. EMERGENCY REQUEST MANAGEMENT
 # --------------------------------------------------
 
-
 @app.get("/api/v1/emergency-requests")
 def list_emergency_requests(limit: int = 20):
     if limit < 1 or limit > 100:
@@ -1155,12 +1173,6 @@ def update_emergency_request(
     ),
 ):
     _verify_admin_secret(admin_secret)
-    """
-    Updates descriptive fields of a fictional demonstration request.
-
-    This endpoint does not change request status, create assignments,
-    dispatch an ambulance, or modify dispatch records.
-    """
 
     changes = payload.model_dump(exclude_unset=True)
 
@@ -1285,7 +1297,6 @@ def delete_emergency_request(
     ),
 ):
     _verify_admin_secret(admin_secret)
-    """Deletes only fictional demonstration requests."""
 
     try:
         row = execute_returning("""
@@ -1375,13 +1386,15 @@ def get_emergency_matching(request_id: UUID):
             ORDER BY vehicle_code
         """) or []
 
+        # Include every active hospital, including real reference records.
+        # is_demo is intentionally not used as a filter here.
         hospitals = fetch_all("""
             SELECT
                 id::text AS id, name, address, phone,
                 emergency_capacity, latitude, longitude,
                 is_active, is_demo, specialties
             FROM hospitals
-            WHERE is_active = TRUE AND is_demo = TRUE
+            WHERE is_active = TRUE
             ORDER BY name
         """) or []
 
@@ -1409,7 +1422,7 @@ def get_emergency_matching(request_id: UUID):
             "matching_summary": {
                 "priority": priority,
                 "available_demo_ambulances": len(ambulance_candidates),
-                "active_demo_hospitals": len(hospital_candidates),
+                "active_hospitals": len(hospital_candidates),
                 "ambulance_candidates_found": bool(ambulance_candidates),
                 "hospital_candidates_found": bool(hospital_candidates),
                 "distance_matching_available": distance_available,
@@ -1425,7 +1438,8 @@ def get_emergency_matching(request_id: UUID):
                 "score_range": "0-100",
                 "missing_data_policy": (
                     "Unavailable score components are omitted and remaining "
-                    "weights are re-normalized."
+                    "weights are re-normalized. A hospital capacity of zero "
+                    "or NULL is treated as unknown and omitted from scoring."
                 ),
             },
             "matching_information": {
@@ -1439,10 +1453,16 @@ def get_emergency_matching(request_id: UUID):
                 "database_modified": False,
                 "message": (
                     "Recommendations use a deterministic weighted scoring "
-                    "simulation. Distances are straight-line estimates, not "
-                    "road distances or ETAs. Hospital specialties are declared "
-                    "demo records. Capacity is recorded sample data, not live "
-                    "bed availability. No dispatch or database changes occur."
+                    "simulation. Active hospital records include both demo "
+                    "records and real-world reference records. Distances are "
+                    "straight-line estimates, not road distances or ETAs. "
+                    "Hospital specialties are recorded reference information "
+                    "and have not been independently verified by this system. "
+                    "Capacity values are sample data; zero or missing values "
+                    "mean unknown, not zero available beds. No live bed "
+                    "availability, emergency service status, or automatic "
+                    "dispatch is provided. No dispatch or database changes "
+                    "occur through this matching endpoint."
                 ),
             },
         }
@@ -1454,4 +1474,3 @@ def get_emergency_matching(request_id: UUID):
             status_code=503,
             detail="Could not generate matching candidates."
         )
-
