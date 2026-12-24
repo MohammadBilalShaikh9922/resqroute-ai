@@ -10,9 +10,15 @@
 </p>
 
 <p align="center">
-  <a href="https://resqroute-ai.vercel.app/"><strong>🌐 Live Application</strong></a> &nbsp; · &nbsp;
-  <a href="https://resqroute-ai-mobile.vercel.app/"><strong>📱 Mobile Application</strong></a> &nbsp; · &nbsp;
-  <a href="https://resqroute-ai-backend.onrender.com/docs"><strong>📘 API Documentation</strong></a>
+  <a href="https://resqroute-ai.vercel.app/"><strong>🌐 LIVE APPLICATION</strong></a> &nbsp; · &nbsp;
+  <a href="https://resqroute-ai-mobile.vercel.app/"><strong>📱 MOBILE APPLICATION</strong></a> &nbsp; · &nbsp;
+  <a href="https://resqroute-ai-backend.onrender.com/docs"><strong>📘 API DOCUMENTATION</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://resqroute-ai-mobile.vercel.app/">
+    <img src="https://img.shields.io/badge/📱_Install-Mobile_App-16A36A?style=for-the-badge" alt="Install ResQRoute AI Mobile App"/>
+  </a>
 </p>
 
 <p align="center">
@@ -40,6 +46,33 @@ Access the different application interfaces and services.
 | ⚙️ Backend API | Hosted FastAPI backend | [Open Backend](https://resqroute-ai-backend.onrender.com) |
 | 📘 API Documentation | Interactive API documentation | [Explore API](https://resqroute-ai-backend.onrender.com/docs) |
 | 💻 Source Code | Project repository | [View on GitHub](https://github.com/MohammadBilalShaikh9922/resqroute-ai) |
+
+---
+
+## 📱 Download / Install ResQRoute AI Mobile App
+
+Access ResQRoute AI directly from your smartphone.
+
+<p align="center">
+  <a href="https://resqroute-ai-mobile.vercel.app/">
+    <img src="https://img.shields.io/badge/OPEN_RESQROUTE_AI_MOBILE_APP-16A36A?style=for-the-badge&logo=vercel&logoColor=white" alt="Open ResQRoute AI Mobile App"/>
+  </a>
+</p>
+
+**Install on Android:**
+
+1. Open the mobile application using Google Chrome.
+2. Open the browser menu (⋮).
+3. Select **Install app** or **Add to Home screen**, if available.
+4. Follow the on-screen instructions.
+5. Open ResQRoute AI from your phone's home screen.
+
+The mobile application is accessed through its hosted web address and can be installed through the browser when installation is supported.
+
+**Mobile Application Link:**  
+https://resqroute-ai-mobile.vercel.app/
+
+> Note: This is a mobile web application, not a published APK download.
 
 ---
 
@@ -146,14 +179,14 @@ During the demonstration workflow:
 
 ## 🖼️ Application Preview
 
-The following screenshots are from the actual ResQRoute AI application.
+The following screenshots are from the ResQRoute AI application.
 
 ### 1. Mobile Application — Homepage
 
 The mobile homepage provides access to emergency resource discovery, nearby services, driver functionality, and the user profile.
 
 <p align="center">
-  <img src="docs/images/mobile-homepage.png" alt="ResQRoute AI mobile homepage" width="85%"/>
+  <img src="docs/images/mobile-homepage.png" alt="ResQRoute AI Mobile Homepage" width="85%"/>
 </p>
 
 ### 2. Administrator Panel — Driver Management
@@ -161,10 +194,10 @@ The mobile homepage provides access to emergency resource discovery, nearby serv
 The administrator interface includes driver management, administrator authorization, ambulance QR management, and driver account creation.
 
 <p align="center">
-  <img src="docs/images/driver-management.png" alt="ResQRoute AI driver management interface" width="85%"/>
+  <img src="docs/images/driver-management.png" alt="ResQRoute AI Driver Management Interface" width="85%"/>
 </p>
 
-> **Screenshot setup:** The two image paths above are reserved for the actual screenshots you shared. Add the screenshot files to `docs/images/` in the repository before expecting them to display on GitHub. Until then, the links and documentation remain usable without them.
+> **Screenshot setup:** Upload the two actual screenshot files into the `docs/images/` folder in the GitHub repository. The filenames must be exactly `mobile-homepage.png` and `driver-management.png` for these images to display.
 
 ---
 
@@ -277,7 +310,6 @@ resqroute-ai/
 │   │   ├── app/
 │   │   ├── components/
 │   │   ├── lib/
-│   │   ├── public/
 │   │   └── package.json
 │   │
 │   ├── backend/
