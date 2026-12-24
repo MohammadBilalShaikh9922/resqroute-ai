@@ -90,8 +90,9 @@ def select_nearest_demo_hospital(
     longitude,
 ):
     """
-    Select the nearest active demonstration hospital with coordinates.
+    Select the nearest active hospital reference record with coordinates.
 
+    Includes both real-world reference hospitals and demo hospitals.
     This uses straight-line distance, not road distance or live traffic.
     """
 
@@ -105,10 +106,10 @@ def select_nearest_demo_hospital(
             address,
             latitude,
             longitude,
-            specialties
+            specialties,
+            is_demo
         FROM public.hospitals
-        WHERE is_demo = TRUE
-          AND is_active = TRUE
+        WHERE is_active = TRUE
           AND 'general' = ANY(specialties)
           AND latitude IS NOT NULL
           AND longitude IS NOT NULL
@@ -307,7 +308,6 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
 
                     LEFT JOIN public.hospitals assigned_hospital
                         ON assigned_hospital.id = da.hospital_id
-                       AND assigned_hospital.is_demo = TRUE
                        AND assigned_hospital.is_active = TRUE
 
                     LEFT JOIN LATERAL (
@@ -321,8 +321,7 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
 
                         FROM public.hospitals h
 
-                        WHERE h.is_demo = TRUE
-                          AND h.is_active = TRUE
+                        WHERE h.is_active = TRUE
                           AND 'general' = ANY(h.specialties)
                           AND h.latitude IS NOT NULL
                           AND h.longitude IS NOT NULL
@@ -366,8 +365,10 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                     "message": (
                         "Assignments include pickup and suggested hospital "
                         "coordinates for demonstration navigation. "
-                        "Vehicle presence is driver-reported, not physically "
-                        "verified. Hospital capacity is not live availability."
+                        "Hospital entries may be real-world reference records "
+                        "or demo records. Vehicle presence is driver-reported, "
+                        "not physically verified. Hospital capacity is not "
+                        "live availability."
                     ),
                 }
 
@@ -388,7 +389,7 @@ def accept_demo_request(
     payload: AcceptRequestPayload,
     driver: dict = Depends(get_current_driver),
 ):
-    """Accept a pending demo request and select a nearby demo hospital."""
+    """Accept a pending demo request and select a nearby active hospital."""
 
     try:
         with get_connection() as connection:
@@ -591,6 +592,7 @@ def accept_demo_request(
                         "latitude": hospital["latitude"],
                         "longitude": hospital["longitude"],
                         "specialties": hospital["specialties"],
+                        "is_demo": hospital["is_demo"],
                     }
 
                 return {
@@ -613,7 +615,7 @@ def accept_demo_request(
                     "vehicle_presence_status": "unconfirmed",
                     "vehicle_presence_qr_checked_at": None,
                     "hospital_selection": (
-                        "nearest_active_demo_hospital"
+                        "nearest_active_hospital_reference"
                         if hospital
                         else "unavailable_coordinates_or_hospitals"
                     ),
@@ -698,7 +700,6 @@ def check_in_with_ambulance_qr(
                         ),
                     )
 
-                # The scanned token must belong to this exact ambulance.
                 cursor.execute("""
                     SELECT ambulance_id
                     FROM public.ambulance_presence_qr
@@ -1113,7 +1114,6 @@ def update_assignment_status(
 
                     LEFT JOIN public.hospitals h
                         ON h.id = da.hospital_id
-                       AND h.is_demo = TRUE
                        AND h.is_active = TRUE
 
                     WHERE da.id = %s
@@ -1171,9 +1171,9 @@ def update_assignment_status(
                         raise HTTPException(
                             status_code=409,
                             detail=(
-                                "A valid assigned demonstration hospital "
+                                "A valid assigned active hospital reference "
                                 "with coordinates is required before "
-                                "starting the hospital journey."
+                                "starting the simulated hospital journey."
                             ),
                         )
 
