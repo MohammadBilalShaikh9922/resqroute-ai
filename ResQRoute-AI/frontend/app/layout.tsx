@@ -10,30 +10,16 @@ export const metadata: Metadata = {
   title: "ResQRoute AI | Emergency Coordination",
   description:
     "A prototype for smart ambulance coordination in Pune.",
-
   applicationName: "ResQRoute AI",
-
   manifest: "/manifest.webmanifest",
 
   icons: {
     icon: [
-      {
-        url: "/icon-192.png",
-        sizes: "192x192",
-        type: "image/png",
-      },
-      {
-        url: "/icon-512.png",
-        sizes: "512x512",
-        type: "image/png",
-      },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
     apple: [
-      {
-        url: "/icon-192.png",
-        sizes: "192x192",
-        type: "image/png",
-      },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
   },
 
@@ -41,6 +27,11 @@ export const metadata: Metadata = {
     capable: true,
     title: "ResQRoute AI",
     statusBarStyle: "default",
+  },
+
+  // Adds the modern mobile web app capability meta tag.
+  other: {
+    "mobile-web-app-capable": "yes",
   },
 
   formatDetection: {
@@ -57,9 +48,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
       <body>
