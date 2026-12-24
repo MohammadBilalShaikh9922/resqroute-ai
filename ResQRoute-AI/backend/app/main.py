@@ -1154,7 +1154,7 @@ def update_emergency_request(
         alias="X-Driver-Admin-Secret",
     ),
 ):
-    _verify_admin_secret(admin_secret):
+    _verify_admin_secret(admin_secret)
     """
     Updates descriptive fields of a fictional demonstration request.
 
