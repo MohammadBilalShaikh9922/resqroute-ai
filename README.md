@@ -1,316 +1,323 @@
-# 🚑 ResQRoute AI
+# 🚑 RESQROUTE AI
+### Intelligent Ambulance Coordination & Emergency Route Planning
 
 <p align="center">
-  <strong>Smart Emergency Ambulance Routing and Coordination System</strong>
+  <img src="https://img.shields.io/badge/STATUS-LIVE%20DEMO-39E75F?style=for-the-badge&labelColor=07130D" />
+  <img src="https://img.shields.io/badge/PROJECT-FULL%20STACK-00D9FF?style=for-the-badge&labelColor=07131B" />
+  <img src="https://img.shields.io/badge/PLATFORM-WEB%20%2B%20MOBILE-9B7BFF?style=for-the-badge&labelColor=100D20" />
 </p>
 
 <p align="center">
-  A simulation-based platform designed to demonstrate intelligent ambulance coordination, driver assignment, and emergency route planning.
+  <strong>🚨 Connecting emergency requests, ambulance drivers, and route intelligence through one unified platform.</strong>
 </p>
 
 <p align="center">
-  <a href="https://resqroute-ai.vercel.app/">🌐 Live Application</a> •
-  <a href="https://resqroute-ai-mobile.vercel.app/">📱 Mobile App</a> •
-  <a href="https://resqroute-ai-backend.onrender.com/docs">⚙️ API Documentation</a>
+  A simulation-based smart ambulance coordination platform developed to demonstrate intelligent driver matching, assignment management, GPS tracking, and emergency route visualization.
 </p>
 
 <p align="center">
-  <a href="https://resqroute-ai-mobile.vercel.app/install">
-    <strong>⬇️ INSTALL RESQROUTE AI MOBILE APP</strong>
-  </a>
+  <a href="https://resqroute-ai.vercel.app/"><strong>🌐 LAUNCH WEB APP</strong></a>
+  &nbsp; • &nbsp;
+  <a href="https://resqroute-ai-mobile.vercel.app/"><strong>📱 MOBILE APP</strong></a>
+  &nbsp; • &nbsp;
+  <a href="https://resqroute-ai-mobile.vercel.app/install"><strong>⬇️ INSTALL APP</strong></a>
+  &nbsp; • &nbsp;
+  <a href="https://resqroute-ai-backend.onrender.com/docs"><strong>⚙️ API DOCS</strong></a>
 </p>
 
 ---
 
-## 📌 Table of Contents
+## ◈ PROJECT OVERVIEW
 
-- [About the Project](#-about-the-project)
-- [Problem Statement](#-problem-statement)
-- [Project Objectives](#-project-objectives)
-- [Application Links](#-application-links)
-- [Mobile App Installation](#-mobile-app-installation)
-- [Application Preview](#-application-preview)
-- [Key Features](#-key-features)
-- [Ambulance Assignment Workflow](#-ambulance-assignment-workflow)
-- [Technology Stack](#-technology-stack)
-- [System Architecture](#-system-architecture)
-- [Database](#-database)
-- [Project Structure](#-project-structure)
-- [Local Setup](#-local-setup)
-- [Deployment](#-deployment)
-- [Security and Limitations](#-security-and-limitations)
-- [Future Enhancements](#-future-enhancements)
-- [Project Status](#-project-status)
-- [Author](#-author)
+**ResQRoute AI** explores how intelligent software systems can improve the coordination of emergency transportation workflows.
 
----
+Designed as a full-stack simulation prototype, the platform brings together:
 
-## 🚑 About the Project
-
-**ResQRoute AI** is a smart ambulance coordination and routing simulation platform developed to demonstrate how technology can support emergency transportation workflows.
-
-The platform brings together emergency request management, ambulance-driver coordination, hospital reference information, GPS-based tracking demonstrations, and route visualization.
-
-It includes separate interfaces for administrators, drivers, and mobile users.
-
-The project is designed as a prototype for demonstrating intelligent emergency coordination concepts. It is not connected to an official emergency dispatch network.
-
-## ⚠️ Problem Statement
-
-Emergency transportation workflows can involve several coordination challenges:
-
-- Identifying available ambulance resources.
-- Coordinating drivers and emergency requests.
-- Finding suitable hospitals.
-- Communicating assignment updates.
-- Monitoring ambulance movement.
-- Planning routes to destinations.
-
-ResQRoute AI demonstrates a centralized digital platform for exploring how these workflows could be organized and managed.
-
-## 🎯 Project Objectives
-
-- Demonstrate centralized emergency request management.
-- Provide an ambulance-driver assignment workflow.
-- Support driver-side assignment updates.
-- Demonstrate GPS-based location tracking.
-- Display routes using interactive maps.
-- Maintain hospital reference information.
-- Provide desktop and mobile-friendly interfaces.
-- Explore intelligent matching and coordination concepts.
-
-## 🔗 Application Links
-
-| Resource | Link |
+| SYSTEM | CAPABILITY |
 |---|---|
-| Desktop Application | [Open ResQRoute AI](https://resqroute-ai.vercel.app/) |
-| Mobile Application | [Open Mobile App](https://resqroute-ai-mobile.vercel.app/) |
-| Mobile Installation Page | [Install Mobile App](https://resqroute-ai-mobile.vercel.app/install) |
-| Backend API | [Open API](https://resqroute-ai-backend.onrender.com/) |
-| API Documentation | [Swagger Documentation](https://resqroute-ai-backend.onrender.com/docs) |
-| Driver Management | [Admin Driver Management](https://resqroute-ai.vercel.app/admin/drivers) |
-| QR Generator | [Open QR Generator](https://resqroute-ai.vercel.app/qr-generator.html) |
-| GitHub Repository | [View Source Code](https://github.com/MohammadBilalShaikh9922/resqroute-ai) |
+| 🚨 Emergency Requests | Request creation and management |
+| 🚑 Ambulance Coordination | Driver and ambulance coordination |
+| 🧠 Intelligent Matching | Weighted driver-matching demonstration |
+| 🗺️ Route Intelligence | Interactive maps and route visualization |
+| 📍 GPS Tracking | Browser-based location tracking demonstration |
+| 🏥 Hospital Discovery | Hospital reference information |
+| 📱 Mobile Experience | Dedicated mobile-friendly application |
+| 🔐 Administration | Centralized driver and request management |
 
-## 📱 Mobile App Installation
+> **MISSION:** Demonstrate a connected digital ecosystem for smarter emergency transportation coordination.
 
-ResQRoute AI provides a dedicated mobile application experience.
+---
 
-Use the installation page to access the mobile app installation instructions.
+## ⚡ ACCESS THE PLATFORM
 
 <p align="center">
+  <a href="https://resqroute-ai.vercel.app/">
+    <img src="https://img.shields.io/badge/OPEN%20WEB%20APPLICATION-00C853?style=for-the-badge&logo=vercel&logoColor=white" />
+  </a>
+  <a href="https://resqroute-ai-mobile.vercel.app/">
+    <img src="https://img.shields.io/badge/OPEN%20MOBILE%20APP-00B8D9?style=for-the-badge&logo=googlechrome&logoColor=white" />
+  </a>
   <a href="https://resqroute-ai-mobile.vercel.app/install">
-    <strong>⬇️ INSTALL RESQROUTE AI MOBILE APP</strong>
+    <img src="https://img.shields.io/badge/DOWNLOAD%20%2F%20INSTALL-39E75F?style=for-the-badge&logo=android&logoColor=white" />
   </a>
 </p>
 
-### Android Installation
+| RESOURCE | ACCESS |
+|---|---|
+| 🌐 Desktop Application | [Launch ResQRoute AI](https://resqroute-ai.vercel.app/) |
+| 📱 Mobile Application | [Open Mobile App](https://resqroute-ai-mobile.vercel.app/) |
+| ⬇️ Installation Page | [Install ResQRoute AI](https://resqroute-ai-mobile.vercel.app/install) |
+| ⚙️ Backend API | [Backend Service](https://resqroute-ai-backend.onrender.com/) |
+| 📖 API Documentation | [Swagger UI](https://resqroute-ai-backend.onrender.com/docs) |
+| 🛡️ Driver Management | [Admin Dashboard](https://resqroute-ai.vercel.app/admin/drivers) |
+| ◈ QR Generator | [Open QR Generator](https://resqroute-ai.vercel.app/qr-generator.html) |
+| 💻 Source Code | [GitHub Repository](https://github.com/MohammadBilalShaikh9922/resqroute-ai) |
 
-1. Open the installation page on your Android smartphone.
-2. Follow the instructions displayed on the page.
-3. If prompted by your browser, select **Install app** or **Add to Home screen**.
+---
+
+## 📲 MOBILE APPLICATION INSTALLATION
+
+Experience ResQRoute AI through its dedicated mobile interface.
+
+<p align="center">
+  <a href="https://resqroute-ai-mobile.vercel.app/install">
+    <img src="https://img.shields.io/badge/⬇%20INSTALL%20RESQROUTE%20AI-39E75F?style=for-the-badge&labelColor=07130D" />
+  </a>
+</p>
+
+### Android installation
+
+1. Open the dedicated installation page on your Android smartphone.
+2. Follow the installation instructions shown on the page.
+3. Select **Install app** or **Add to Home screen** if your browser offers the option.
 4. Complete the installation process.
-5. Open ResQRoute AI from your phone's home screen.
+5. Launch ResQRoute AI from your home screen.
 
-**Note:** This is a hosted mobile web/PWA experience, not a separately distributed Android APK. Installation availability depends on browser and device support.
+**Platform:** Hosted mobile web application / PWA experience. This is not a separately distributed Android APK. Installation availability depends on device and browser support.
 
-## 📸 Application Preview
+---
 
-The following screenshots show the actual ResQRoute AI application.
+## 🖥️ APPLICATION SHOWCASE
 
-### 1. Mobile Application — Homepage
+### 01 — Mobile Application
 
-The mobile homepage provides access to emergency resource discovery, nearby services, driver functionality, and the user profile.
-
-<p align="center">
-  <img src="docs/images/mobile-homepage.png" alt="ResQRoute AI Mobile Homepage" width="300">
-</p>
-
-### 2. Administrator Dashboard — Driver Management
-
-The administrator interface provides driver management functionality, including driver creation and QR-related tools.
+The mobile interface provides access to emergency resource discovery, nearby services, driver functionality, and user profile features.
 
 <p align="center">
-  <img src="docs/images/driver-management.png" alt="ResQRoute AI Driver Management Dashboard" width="850">
+  <img src="docs/images/mobile-homepage.png" alt="ResQRoute AI Mobile Application" width="310" />
 </p>
 
-**Screenshot setup:** Upload the two actual screenshots to the repository using these exact paths:
+<p align="center">
+  <sub>RESQROUTE AI · MOBILE INTERFACE</sub>
+</p>
 
-- `docs/images/mobile-homepage.png`
-- `docs/images/driver-management.png`
+### 02 — Administrator Dashboard
 
-## ✨ Key Features
+The administrator dashboard provides driver management functionality, including driver creation and QR-related administration tools.
 
-### 1. Emergency Request Management
+<p align="center">
+  <img src="docs/images/driver-management.png" alt="ResQRoute AI Administrator Dashboard" width="850" />
+</p>
 
+<p align="center">
+  <sub>RESQROUTE AI · ADMINISTRATION INTERFACE</sub>
+</p>
+
+**Screenshot files required in the repository:**
+
+```text
+docs/
+└── images/
+    ├── mobile-homepage.png
+    └── driver-management.png
+```
+
+---
+
+## 🧠 CORE SYSTEM MODULES
+
+### 🚨 Emergency Request Management
 - Create and manage emergency requests.
 - Display request information.
-- Track request assignment status.
-- Support request management through the administrator interface.
+- Track assignment progress.
+- Support centralized request management.
 
-### 2. Ambulance and Driver Coordination
-
-- Driver management through the administrator dashboard.
+### 🚑 Ambulance & Driver Coordination
+- Administrator-controlled driver management.
 - Driver assignment workflow.
 - Driver-side assignment acceptance.
 - Assignment status updates.
 - Ambulance coordination demonstrations.
 
-### 3. Intelligent Driver Matching
-
-The platform demonstrates a weighted driver-matching approach to identify suitable drivers based on configured eligibility and distance criteria.
-
-The matching workflow includes:
+### 🧠 Weighted Driver Matching
+A matching approach that demonstrates how eligible drivers can be evaluated using configured distance and eligibility criteria.
 
 - Driver eligibility checks.
 - Distance-based matching.
 - Top eligible driver selection.
 - Configurable matching logic.
 
-### 4. Interactive Map and Route Visualization
+### 🗺️ Interactive Maps & Route Visualization
+- Leaflet-powered map interface.
+- OpenStreetMap map data.
+- OSRM route calculations.
+- Resource location markers.
+- Ambulance movement demonstrations.
 
-- Interactive map interface.
-- OpenStreetMap-based map display.
-- Route visualization using OSRM.
-- Location markers for relevant resources.
-- Demonstration of ambulance movement.
-
-### 5. GPS Tracking Demonstration
-
+### 📍 GPS Tracking Demonstration
 - Browser/device location access where supported.
 - Driver location updates.
-- Tracking information for active assignments.
+- Active assignment tracking information.
 - Movement monitoring demonstration.
 
-### 6. Hospital Reference Information
-
+### 🏥 Hospital Reference System
 - Hospital reference entries.
 - Hospital location information.
 - Hospital discovery demonstration.
-- Hospital-related information for coordination workflows.
+- Hospital information for coordination workflows.
 
-Hospital capacity information is not connected to a live hospital-management system.
+*Hospital capacity information is not connected to a live hospital-management system.*
 
-### 7. QR Code Functionality
+### ◈ QR Code System
+- QR code generation.
+- Ambulance vehicle presence verification.
+- Driver dashboard scanning for active assignments.
 
-- QR code generation tools.
-- QR-based ambulance vehicle presence verification.
-- Driver dashboard scanning functionality for active assignments.
-
-### 8. Mobile-Friendly Interface
-
+### 📱 Mobile Experience
 - Dedicated mobile application interface.
 - Responsive layouts.
 - Mobile-friendly navigation.
 - Access to supported application features.
 
-### 9. Driver Dashboard
-
+### 🛡️ Administration & Driver Dashboards
 - Driver account access.
-- Assignment information.
-- Assignment status updates.
-- Location tracking demonstration.
-- QR-based vehicle presence verification.
-
-### 10. Administrator Dashboard
-
 - Driver management.
 - Emergency request management.
 - Assignment coordination.
+- Assignment status updates.
 - QR-related administration tools.
 
-## 🔄 Ambulance Assignment Workflow
+---
 
-The application demonstrates the following assignment lifecycle:
+## 🔄 ASSIGNMENT LIFECYCLE
+
+The platform demonstrates a structured assignment lifecycle:
 
 ```text
-Emergency Request Created
-          |
-          v
-Eligible Drivers Identified
-          |
-          v
-Driver Assignment
-          |
-          v
-Driver Accepts Assignment
-          |
-          v
-       En Route
-          |
-          v
-        Arrived
-          |
-          v
-     Transporting
-          |
-          v
-       Completed
+       EMERGENCY REQUEST
+               |
+               v
+     ELIGIBLE DRIVERS IDENTIFIED
+               |
+               v
+       DRIVER ASSIGNMENT
+               |
+               v
+       DRIVER ACCEPTANCE
+               |
+               v
+          EN ROUTE
+               |
+               v
+           ARRIVED
+               |
+               v
+         TRANSPORTING
+               |
+               v
+          COMPLETED
 ```
 
-The workflow is intended to demonstrate how emergency requests and driver assignments can be coordinated through a centralized platform.
+Each stage represents a different part of the simulated coordination workflow.
 
-## 🛠️ Technology Stack
+---
 
-| Component | Technology |
+## 🏗️ SYSTEM ARCHITECTURE
+
+```text
+             ┌──────────────────────┐
+             │    USERS / ADMIN     │
+             │       DRIVERS        │
+             └──────────┬───────────┘
+                        |
+                        v
+             ┌──────────────────────┐
+             │  FRONTEND PLATFORM   │
+             │    Next.js / React   │
+             │   Desktop + Mobile   │
+             └──────────┬───────────┘
+                        |
+                        v
+             ┌──────────────────────┐
+             │      FASTAPI         │
+             │     BACKEND API      │
+             └──────────┬───────────┘
+                        |
+             ┌──────────┼───────────┐
+             |          |           |
+             v          v           v
+        ┌────────┐ ┌──────────┐ ┌──────────┐
+        │ NEON DB│ │   OSM    │ │   OSRM   │
+        │        │ │ MAP DATA │ │ ROUTING  │
+        └────────┘ └──────────┘ └──────────┘
+```
+
+### Architecture Components
+
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Frontend | Next.js, React | Application interface |
+| Language | TypeScript | Frontend development |
+| Backend | FastAPI, Python | API and application logic |
+| Database | Neon PostgreSQL | Persistent application data |
+| Maps | Leaflet | Interactive map rendering |
+| Map Data | OpenStreetMap | Geographic map information |
+| Routing | OSRM | Route calculations |
+| Hosting | Vercel | Frontend deployment |
+| Hosting | Render | Backend deployment |
+
+---
+
+## 🧰 TECHNOLOGY ECOSYSTEM
+
+<p align="center">
+  <img src="https://skillicons.dev/icons?i=nextjs,react,ts,python,fastapi,postgres,vercel&perline=7" alt="Technology stack" />
+</p>
+
+| CATEGORY | TECHNOLOGY |
 |---|---|
-| Frontend | Next.js |
+| Frontend Framework | Next.js |
 | UI Library | React |
 | Programming Language | TypeScript |
-| Backend | Python |
-| Backend Framework | FastAPI |
+| Backend Language | Python |
+| API Framework | FastAPI |
 | Database | Neon PostgreSQL |
-| Maps | Leaflet |
-| Map Data | OpenStreetMap |
-| Route Calculation | OSRM |
+| Mapping Library | Leaflet |
+| Geographic Data | OpenStreetMap |
+| Routing Engine | OSRM |
 | Frontend Hosting | Vercel |
 | Backend Hosting | Render |
-| Database Hosting | Neon |
 
-## 🏗️ System Architecture
+---
 
-```text
-             USER / ADMIN / DRIVER
-                      |
-                      v
-             FRONTEND APPLICATION
-                Next.js / React
-                      |
-                      v
-                BACKEND API
-                   FastAPI
-                      |
-          +-----------+-----------+
-          |           |           |
-          v           v           v
-       DATABASE     MAP DATA    ROUTING
-       Neon DB      OSM         OSRM
-          |
-          v
-    REQUESTS / DRIVERS /
-    ASSIGNMENTS / TRACKING
-```
+## 🗄️ DATABASE DESIGN
 
-The frontend communicates with the backend API, which handles application operations and database interactions.
+The application uses **Neon PostgreSQL** for persistent data storage.
 
-## 🗄️ Database
+The database supports information related to:
 
-The project uses **Neon PostgreSQL** as its database.
-
-The database supports application data such as:
-
-- User and driver information.
+- Users and drivers.
 - Emergency requests.
 - Driver assignments.
 - Ambulance-related information.
 - Tracking information.
 - Hospital reference information.
 
-Database configuration is managed through environment variables.
+Database connectivity and configuration are managed through environment variables.
 
-## 📁 Project Structure
+---
 
-The repository contains separate application components for the frontend and backend.
+## 📁 REPOSITORY STRUCTURE
 
 ```text
 resqroute-ai/
@@ -335,13 +342,13 @@ resqroute-ai/
 └── README.md
 ```
 
-*The structure above is a simplified overview. Refer to the repository for the complete directory structure.*
+*This is a simplified representation. Refer to the repository for the actual complete structure.*
 
-## 💻 Local Setup
+---
+
+## 💻 LOCAL DEVELOPMENT
 
 ### Prerequisites
-
-Install the following:
 
 - Node.js
 - npm
@@ -349,53 +356,33 @@ Install the following:
 - Git
 - PostgreSQL-compatible database access
 
-### 1. Clone the Repository
+### 01 — Clone the repository
 
 ```bash
 git clone https://github.com/MohammadBilalShaikh9922/resqroute-ai.git
-```
-
-```bash
 cd resqroute-ai
 ```
 
-### 2. Frontend Setup
-
-Navigate to the frontend directory:
+### 02 — Frontend setup
 
 ```bash
 cd frontend
-```
-
-Install dependencies:
-
-```bash
 npm install
-```
-
-Configure the required environment variables using your local environment configuration.
-
-Start the development server:
-
-```bash
 npm run dev
 ```
 
-### 3. Backend Setup
+Configure the required frontend environment variables before running the application.
 
-Open another terminal and navigate to the backend directory:
+### 03 — Backend setup
+
+Open another terminal:
 
 ```bash
 cd backend
-```
-
-Create a virtual environment:
-
-```bash
 python -m venv venv
 ```
 
-Activate it on Windows:
+Activate the virtual environment on Windows:
 
 ```bash
 venv\Scripts\activate
@@ -407,84 +394,106 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-Configure the required backend environment variables.
+Configure the required backend environment variables and start FastAPI using the application's configured entry point.
 
-Start the FastAPI server using the project's configured application entry point.
-
-The API documentation is generally available at:
+API documentation is generally available locally at:
 
 ```text
 http://localhost:8000/docs
 ```
 
-**Important:** Use the actual environment variable names and application entry point defined in the repository. Do not commit secret keys or database credentials.
+> Use the actual environment variable names and application entry point defined in the repository. Never commit database credentials, API secrets, or private keys.
 
-## ☁️ Deployment
+---
 
-The deployed project uses the following services:
+## ☁️ DEPLOYMENT INFRASTRUCTURE
 
-| Component | Platform |
+| SERVICE | PLATFORM |
 |---|---|
 | Desktop Frontend | Vercel |
 | Mobile Frontend | Vercel |
 | Backend API | Render |
 | Database | Neon PostgreSQL |
 
-The application is available through the links listed in the [Application Links](#-application-links) section.
+---
 
-## 🔐 Security and Limitations
+## 🔐 SAFETY, SECURITY & LIMITATIONS
 
-ResQRoute AI is a **simulation prototype** developed for educational, demonstration, and project-development purposes.
+<blockquote>
+  ⚠️ <strong>IMPORTANT: RESQROUTE AI IS A SIMULATION PROTOTYPE.</strong>
+</blockquote>
 
-Please keep the following limitations in mind:
+This project is developed for educational, demonstration, and software-development purposes.
 
 - It is not an official emergency dispatch service.
 - It does not dispatch real ambulances.
 - Hospital capacity information is not live or verified in real time.
 - GPS tracking depends on supported devices, browser permissions, and network availability.
 - Route estimates are demonstrations and are not guaranteed to reflect real-time traffic.
-- It does not provide guaranteed live ambulance GPS tracking.
+- Guaranteed live ambulance GPS tracking is not provided.
 - It is not integrated with official emergency service networks.
-- Application availability depends on the hosting services and network connectivity.
+- Service availability depends on hosting providers and network connectivity.
 
-**Do not use this prototype for real-life emergency decisions or emergency dispatch. Contact the appropriate official emergency services when assistance is required.**
+**Never use this prototype for real-life emergency decisions or emergency dispatch. Contact the appropriate official emergency services when assistance is required.**
 
-## 🚀 Future Enhancements
+---
 
-Potential future improvements include:
+## 🚀 FUTURE DEVELOPMENT
 
-- More advanced ambulance matching algorithms.
+Potential enhancements include:
+
+- Advanced ambulance matching algorithms.
 - Improved real-time location synchronization.
 - Live traffic-aware routing integration.
 - Verified hospital availability integrations.
 - Enhanced mobile experience.
-- Additional analytics and reporting.
+- Analytics and reporting.
 - Improved notification workflows.
 - Integration with authorized emergency service infrastructure, subject to appropriate approvals.
 
-## 📊 Project Status
+---
 
-**Project Type:** Full-stack simulation prototype
+## 📊 PROJECT INFORMATION
 
-**Development Focus:** Smart ambulance coordination, driver assignment, route visualization, and mobile accessibility.
+| PROPERTY | DETAILS |
+|---|---|
+| Project | ResQRoute AI |
+| Category | Full-Stack Development |
+| Domain | Emergency Coordination Technology |
+| Project Type | Simulation Prototype |
+| Frontend | Next.js / React |
+| Backend | FastAPI |
+| Database | Neon PostgreSQL |
+| Deployment | Vercel + Render |
+| Primary Development Focus | Ambulance Coordination & Route Planning |
 
-**Current Deployment:** Frontend and backend hosted online.
+---
 
-## 👨‍💻 Author
+## 👨‍💻 DEVELOPER
 
-**Mohammad Bilal Shaikh**
+### Mohammad Bilal Shaikh
 
-B.E. Computer Engineering  
+**B.E. Computer Engineering**  
 Marathwada Mitramandal Institute of Technology, Pune
 
-- GitHub: [MohammadBilalShaikh9922](https://github.com/MohammadBilalShaikh9922)
-- LinkedIn: [Mohammad Bilal Shaikh](https://www.linkedin.com/in/mohammad-bilal-shaikh-2a73b3327/)
-- Email: [bilalshaikh1339@gmail.com](mailto:bilalshaikh1339@gmail.com)
+<p align="center">
+  <a href="https://github.com/MohammadBilalShaikh9922">
+    <img src="https://img.shields.io/badge/GitHub-View%20Profile-181717?style=for-the-badge&logo=github" />
+  </a>
+  <a href="https://www.linkedin.com/in/mohammad-bilal-shaikh-2a73b3327/">
+    <img src="https://img.shields.io/badge/LinkedIn-Connect-0A66C2?style=for-the-badge&logo=linkedin" />
+  </a>
+  <a href="mailto:bilalshaikh1339@gmail.com">
+    <img src="https://img.shields.io/badge/Email-Contact-EA4335?style=for-the-badge&logo=gmail&logoColor=white" />
+  </a>
+</p>
 
 ---
 
 <p align="center">
-  <strong>ResQRoute AI 🚑</strong>
-  <br>
-  Demonstrating smarter ambulance coordination through technology.
+  <strong>🚑 RESQROUTE AI</strong>
+  <br />
+  <sub>SMARTER COORDINATION. CONNECTED SYSTEMS. ROUTE INTELLIGENCE.</sub>
+  <br /><br />
+  <a href="https://resqroute-ai.vercel.app/"><strong>EXPLORE THE PLATFORM →</strong></a>
 </p>
