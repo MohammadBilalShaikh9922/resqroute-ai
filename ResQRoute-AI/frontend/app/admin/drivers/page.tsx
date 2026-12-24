@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import AdminModuleNavigation from "../../../components/AdminModuleNavigation";
+
 import {
   adminCreateDriver,
   getAdminDrivers,
@@ -183,9 +185,7 @@ export default function AdminDriverRegistrationPage() {
     }
   };
 
-  // --------------------------------------------------
   // LOAD DEMONSTRATION AMBULANCES
-  // --------------------------------------------------
 
   const handleLoadAmbulances = async () => {
     setError("");
@@ -226,9 +226,7 @@ export default function AdminDriverRegistrationPage() {
     }
   };
 
-  // --------------------------------------------------
   // GENERATE AMBULANCE QR CODE
-  // --------------------------------------------------
 
   const handleGenerateQR = async () => {
     setError("");
@@ -301,9 +299,7 @@ export default function AdminDriverRegistrationPage() {
     }
   };
 
-  // --------------------------------------------------
   // REVOKE AMBULANCE QR CODE
-  // --------------------------------------------------
 
   const handleRevokeQR = async () => {
     if (!adminPassword || !selectedAmbulance) {
@@ -346,9 +342,7 @@ export default function AdminDriverRegistrationPage() {
     }
   };
 
-  // --------------------------------------------------
   // DOWNLOAD QR IMAGE
-  // --------------------------------------------------
 
   const handleDownloadQR = () => {
     if (!qrImage) return;
@@ -373,6 +367,8 @@ export default function AdminDriverRegistrationPage() {
           <ArrowLeft size={16} />
           Back to Previous Page
         </button>
+
+        <AdminModuleNavigation active="drivers" />
 
         <header style={styles.header}>
           <div style={styles.headerIcon}>
@@ -1208,4 +1204,3 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: "25px",
   },
 };
-
