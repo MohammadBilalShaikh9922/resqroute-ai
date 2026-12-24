@@ -1,5 +1,7 @@
 
+import hashlib
 import math
+import secrets
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
@@ -65,7 +67,7 @@ def calculate_distance_km(
 
     return (
         2
-        * earth_radius_km
+        * earth_radius
         * math.atan2(math.sqrt(value), math.sqrt(1 - value))
     )
 
@@ -81,7 +83,9 @@ def create_emergency_request(
     Create a fictional emergency request and offer it to at most
     ten nearest eligible drivers with recently updated GPS locations.
 
-    Driver offers contain no caller identity, phone number, or notes.
+    Generate a random, temporary QR token for driver scanning.
+    Only its SHA-256 hash is stored in the database.
+
     This endpoint does not perform real-world emergency dispatch.
     """
 
@@ -93,6 +97,11 @@ def create_emergency_request(
                 "or leave both empty."
             ),
         )
+
+    qr_token = secrets.token_urlsafe(32)
+    qr_token_hash = hashlib.sha256(
+        qr_token.encode("utf-8")
+    ).hexdigest()
 
     try:
         with get_connection() as connection:
@@ -148,11 +157,30 @@ def create_emergency_request(
                 )
 
                 emergency = dict(cursor.fetchone())
+
+                # Store only the token hash. The raw token is returned
+                # once to the requester for QR generation.
+                cursor.execute(
+                    """
+                    INSERT INTO public.emergency_request_qr_tokens (
+                        emergency_request_id,
+                        token_hash,
+                        expires_at
+                    )
+                    VALUES (
+                        %s,
+                        %s,
+                        NOW() + INTERVAL '15 minutes'
+                    )
+                    """,
+                    (
+                        emergency["id"],
+                        qr_token_hash,
+                    ),
+                )
+
                 offered_drivers = []
 
-                # Requests without coordinates remain pending and visible
-                # to the administration system, but cannot be geographically
-                # distributed to drivers.
                 if (
                     payload.latitude is not None
                     and payload.longitude is not None
@@ -199,7 +227,6 @@ def create_emergency_request(
                             "distance_km": round(distance, 3),
                         })
 
-                    # Select only the ten closest eligible drivers.
                     nearest_drivers = sorted(
                         candidates,
                         key=lambda item: item["distance_km"],
@@ -242,6 +269,11 @@ def create_emergency_request(
                     "success": True,
                     "mode": "simulation",
                     "request": emergency,
+                    "qr": {
+                        "token": qr_token,
+                        "expires_in_minutes": 15,
+                        "single_use": True,
+                    },
                     "distribution": {
                         "maximum_recipients": 10,
                         "offered_driver_count": len(offered_drivers),
