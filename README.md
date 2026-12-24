@@ -1,4 +1,3 @@
- 
 # 🚑 ResQRoute AI
 
 <p align="center">
@@ -95,25 +94,25 @@ ResQRoute AI demonstrates a centralized digital platform for exploring how these
 
 ## 📱 Mobile App Installation
 
-ResQRoute AI provides a mobile-friendly application experience.
+ResQRoute AI provides a dedicated mobile application experience.
 
-Visit the dedicated installation page:
+Use the installation page to access the mobile app installation instructions.
 
 <p align="center">
   <a href="https://resqroute-ai-mobile.vercel.app/install">
-    <strong>⬇️ INSTALL RESQROUTE AI</strong>
+    <strong>⬇️ INSTALL RESQROUTE AI MOBILE APP</strong>
   </a>
 </p>
 
 ### Android Installation
 
-1. Open the installation page using Google Chrome on your Android phone.
-2. Follow the installation instructions displayed on the page.
-3. If prompted, select **Install app** or **Add to Home screen**.
-4. Complete the browser installation process.
+1. Open the installation page on your Android smartphone.
+2. Follow the instructions displayed on the page.
+3. If prompted by your browser, select **Install app** or **Add to Home screen**.
+4. Complete the installation process.
 5. Open ResQRoute AI from your phone's home screen.
 
-**Note:** Installation availability depends on browser and device support. This is a hosted mobile web/PWA experience, not a separately distributed Android APK.
+**Note:** This is a hosted mobile web/PWA experience, not a separately distributed Android APK. Installation availability depends on browser and device support.
 
 ## 📸 Application Preview
 
