@@ -5,7 +5,8 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
+from .auth import _verify_admin_secret
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -1148,7 +1149,12 @@ def create_emergency_request(payload: EmergencyRequestCreate):
 def update_emergency_request(
     request_id: UUID,
     payload: EmergencyRequestUpdate,
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Driver-Admin-Secret",
+    ),
 ):
+    _verify_admin_secret(admin_secret):
     """
     Updates descriptive fields of a fictional demonstration request.
 
@@ -1271,7 +1277,14 @@ def update_emergency_request(
 
 
 @app.delete("/api/v1/emergency-requests/{request_id}")
-def delete_emergency_request(request_id: UUID):
+def delete_emergency_request(
+    request_id: UUID,
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Driver-Admin-Secret",
+    ),
+):
+    _verify_admin_secret(admin_secret)
     """Deletes only fictional demonstration requests."""
 
     try:
@@ -1323,9 +1336,16 @@ def get_emergency_matching(request_id: UUID):
     try:
         emergency = fetch_one("""
             SELECT
-                id::text AS id, caller_name, contact_number,
-                pickup_address, emergency_type, priority, status,
-                created_at, latitude, longitude
+                id::text AS id,
+                ''::text AS caller_name,
+                ''::text AS contact_number,
+                ''::text AS pickup_address,
+                emergency_type,
+                priority,
+                status,
+                created_at,
+                latitude,
+                longitude
             FROM emergency_requests
             WHERE id = %s
         """, (str(request_id),))
