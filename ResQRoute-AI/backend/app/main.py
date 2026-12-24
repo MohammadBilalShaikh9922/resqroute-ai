@@ -25,6 +25,9 @@ from .emergency_request_distribution import (
 from .driver_request_acceptance import (
     router as driver_request_acceptance_router,
 )
+from .admin_emergency_requests import (
+    router as admin_emergency_requests_router,
+)
 
 app = FastAPI(
     title="ResQRoute AI API",
@@ -46,7 +49,7 @@ app.include_router(user_auth_router)
 app.include_router(mobile_profiles_router)
 
 app.include_router(emergency_request_distribution_router)
-
+app.include_router(admin_emergency_requests_router)
 # --------------------------------------------------
 # 1. CORS
 # --------------------------------------------------
