@@ -11,11 +11,24 @@ from .driver import (
     get_driver_assignments,
     select_nearest_demo_hospital,
 )
+from .driver_ambulance_selection import router as ambulance_selection_router
 
 
 router = APIRouter(
     prefix="/api/v1/driver",
     tags=["Driver Request Acceptance - Simulation"],
+)
+
+# Register the ambulance-selection endpoints under the existing
+# driver router. main.py already includes this router.
+router.include_router(ambulance_selection_router)
+
+
+ACTIVE_ASSIGNMENT_STATUSES = (
+    "assigned",
+    "en_route",
+    "arrived",
+    "transporting",
 )
 
 
@@ -28,8 +41,8 @@ def accept_only_offered_request(
     """
     Accept a request offered to this driver.
 
-    The emergency request row is locked before checking the recipient.
-    Assignment creation and recipient updates happen in one transaction.
+    The driver must accept using their saved ambulance selection.
+    The selected ambulance is locked for the active assignment.
     """
 
     try:
@@ -83,7 +96,56 @@ def accept_only_offered_request(
                         ),
                     )
 
-                # Lock the emergency request first. This serializes
+                # Require a saved ambulance selection.
+                cursor.execute(
+                    """
+                    SELECT
+                        s.ambulance_id::text AS ambulance_id,
+                        a.vehicle_code,
+                        a.status
+                    FROM public.driver_ambulance_selections s
+                    INNER JOIN public.ambulances a
+                        ON a.id = s.ambulance_id
+                    WHERE s.driver_id = %s
+                    FOR UPDATE OF s, a
+                    """,
+                    (driver["id"],),
+                )
+
+                selected_ambulance = cursor.fetchone()
+
+                if not selected_ambulance:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Select an available demonstration ambulance "
+                            "before accepting a request."
+                        ),
+                    )
+
+                if str(selected_ambulance["ambulance_id"]) != str(
+                    payload.ambulance_id
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "The ambulance in this request does not match "
+                            "your saved selection. Refresh your dashboard "
+                            "and select your ambulance again."
+                        ),
+                    )
+
+                if selected_ambulance["status"] != "available":
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Your selected ambulance is no longer "
+                            "available. Select another available "
+                            "demonstration ambulance."
+                        ),
+                    )
+
+                # Lock the emergency request. This serializes
                 # acceptance attempts by different drivers.
                 cursor.execute(
                     """
@@ -180,7 +242,7 @@ def accept_only_offered_request(
                         detail="This ambulance is no longer available.",
                     )
 
-                # Preserve the existing nearest demo hospital selection.
+                # Preserve the existing nearest active hospital selection.
                 hospital = select_nearest_demo_hospital(
                     cursor,
                     emergency["latitude"],
@@ -189,7 +251,7 @@ def accept_only_offered_request(
 
                 hospital_id = hospital["id"] if hospital else None
 
-                # Create the assignment.
+                # Create the assignment using the saved ambulance.
                 cursor.execute(
                     """
                     INSERT INTO public.dispatch_assignments (
