@@ -20,8 +20,6 @@
   &nbsp; • &nbsp;
   <a href="https://resqroute-ai-mobile.vercel.app/"><strong>📱 MOBILE APP</strong></a>
   &nbsp; • &nbsp;
-  <a href="https://resqroute-ai-mobile.vercel.app/install"><strong>⬇️ INSTALL APP</strong></a>
-  &nbsp; • &nbsp;
   <a href="https://resqroute-ai-backend.onrender.com/docs"><strong>⚙️ API DOCS</strong></a>
 </p>
 
