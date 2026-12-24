@@ -172,7 +172,12 @@ function getAmbulanceId(
   ambulance: DriverSelectionAmbulance | DriverAvailableAmbulance | null
 ): string {
   if (!ambulance) return "";
-  return ambulance.id || ambulance.ambulance_id || "";
+
+  return (
+    ambulance.id ||
+    ("ambulance_id" in ambulance ? ambulance.ambulance_id : "") ||
+    ""
+  );
 }
 
 export default function DriverDashboard() {
