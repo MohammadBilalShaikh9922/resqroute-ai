@@ -19,6 +19,10 @@ from .mobile_profiles import router as mobile_profiles_router
 from .driver_request_visibility import (
     router as driver_request_visibility_router,
 )
+from .emergency_request_distribution import (
+    router as emergency_request_distribution_router,
+)
+
 app = FastAPI(
     title="ResQRoute AI API",
     description="Simulation prototype for smart ambulance coordination in Pune.",
@@ -33,6 +37,7 @@ app.include_router(driver_router)
 app.include_router(driver_availability_router)
 app.include_router(user_auth_router)
 app.include_router(mobile_profiles_router)
+app.include_router(emergency_request_distribution_router)
 
 # --------------------------------------------------
 # 1. CORS
