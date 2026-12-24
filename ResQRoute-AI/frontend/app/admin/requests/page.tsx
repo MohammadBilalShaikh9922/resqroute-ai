@@ -18,6 +18,7 @@ import {
   Save,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import AdminModuleNavigation from "../../../components/AdminModuleNavigation";
 
 type EmergencyRequest = {
   id: string;
