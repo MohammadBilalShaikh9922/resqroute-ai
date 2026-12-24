@@ -1,3 +1,4 @@
+
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException
@@ -9,7 +10,7 @@ from .db import fetch_all
 router = APIRouter(tags=["Admin Emergency Requests"])
 
 
-@router.get("/api/v1/emergency-requests")
+@router.get("/api/v1/admin/emergency-requests")
 def list_emergency_requests(
     limit: int = 20,
     admin_secret: Optional[str] = Header(
@@ -17,7 +18,7 @@ def list_emergency_requests(
         alias="X-Driver-Admin-Secret",
     ),
 ):
-    # Require administrator authorization before returning caller details.
+    # Only an authenticated administrator can access caller details.
     _verify_admin_secret(admin_secret)
 
     if limit < 1 or limit > 100:
@@ -27,7 +28,7 @@ def list_emergency_requests(
         )
 
     try:
-        requests = fetch_all(
+        return fetch_all(
             """
             SELECT
                 id::text AS id,
@@ -47,8 +48,6 @@ def list_emergency_requests(
             """,
             (limit,),
         )
-
-        return requests
 
     except HTTPException:
         raise
