@@ -12,6 +12,10 @@ import {
   ArrowLeft,
   Loader2,
   ClipboardList,
+  Pencil,
+  Trash2,
+  X,
+  Save,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -23,10 +27,19 @@ type EmergencyRequest = {
   emergency_type: string;
   priority: string;
   status: string;
+  notes?: string | null;
   created_at: string;
   latitude?: number | null;
   longitude?: number | null;
   is_demo?: boolean;
+};
+
+type EditForm = {
+  caller_name: string;
+  contact_number: string;
+  pickup_address: string;
+  emergency_type: string;
+  priority: string;
 };
 
 export default function AdminEmergencyRequestsPage() {
@@ -35,9 +48,26 @@ export default function AdminEmergencyRequestsPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [requests, setRequests] = useState<EmergencyRequest[]>([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [authorized, setAuthorized] = useState(false);
+
+  const [editingRequest, setEditingRequest] =
+    useState<EmergencyRequest | null>(null);
+
+  const [editForm, setEditForm] = useState<EditForm>({
+    caller_name: "",
+    contact_number: "",
+    pickup_address: "",
+    emergency_type: "",
+    priority: "medium",
+  });
+
+  const adminHeaders = {
+    "x-admin-password": adminPassword,
+  };
 
   const loadRequests = async () => {
     setError("");
@@ -53,9 +83,7 @@ export default function AdminEmergencyRequestsPage() {
     try {
       const response = await fetch("/api/admin/requests?limit=100", {
         method: "GET",
-        headers: {
-          "x-admin-password": adminPassword,
-        },
+        headers: adminHeaders,
         cache: "no-store",
       });
 
@@ -87,6 +115,123 @@ export default function AdminEmergencyRequestsPage() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openEdit = (item: EmergencyRequest) => {
+    setEditingRequest(item);
+
+    setEditForm({
+      caller_name: item.caller_name || "",
+      contact_number: item.contact_number || "",
+      pickup_address: item.pickup_address || "",
+      emergency_type: item.emergency_type || "",
+      priority: (item.priority || "medium").toLowerCase(),
+    });
+
+    setError("");
+    setSuccess("");
+  };
+
+  const saveChanges = async () => {
+    if (!editingRequest) return;
+
+    if (
+      editForm.caller_name.trim().length < 2 ||
+      editForm.contact_number.trim().length < 7 ||
+      editForm.pickup_address.trim().length < 5 ||
+      editForm.emergency_type.trim().length < 3
+    ) {
+      setError("Please complete all fields with valid information.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/requests?id=${encodeURIComponent(editingRequest.id)}`,
+        {
+          method: "PATCH",
+          headers: {
+            ...adminHeaders,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            caller_name: editForm.caller_name.trim(),
+            contact_number: editForm.contact_number.trim(),
+            pickup_address: editForm.pickup_address.trim(),
+            emergency_type: editForm.emergency_type.trim(),
+            priority: editForm.priority,
+          }),
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result.detail || "Could not update this request."
+        );
+      }
+
+      setEditingRequest(null);
+      setSuccess("Emergency request updated successfully.");
+      await loadRequests();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not update this request."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteRequest = async (item: EmergencyRequest) => {
+    const confirmed = window.confirm(
+      `Delete demonstration request #${item.id.slice(0, 8)}?\n\nThis action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(item.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/requests?id=${encodeURIComponent(item.id)}`,
+        {
+          method: "DELETE",
+          headers: adminHeaders,
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result.detail || "Could not delete this request."
+        );
+      }
+
+      setRequests((previous) =>
+        previous.filter((request) => request.id !== item.id)
+      );
+
+      setSuccess("Emergency request deleted successfully.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not delete this request."
+      );
+    } finally {
+      setDeletingId("");
     }
   };
 
@@ -151,8 +296,8 @@ export default function AdminEmergencyRequestsPage() {
             <h1 style={styles.title}>Emergency Requests</h1>
 
             <p style={styles.subtitle}>
-              View demonstration requests and authorized caller contact
-              details.
+              View and manage demonstration requests and authorized
+              caller contact details.
             </p>
           </div>
         </header>
@@ -182,6 +327,7 @@ export default function AdminEmergencyRequestsPage() {
               setAdminPassword(event.target.value);
               setAuthorized(false);
               setRequests([]);
+              setEditingRequest(null);
               setError("");
               setSuccess("");
             }}
@@ -310,7 +456,9 @@ export default function AdminEmergencyRequestsPage() {
 
                         <div style={styles.detailRow}>
                           <MapPin size={16} />
-                          <span>{item.pickup_address || "Location unavailable"}</span>
+                          <span>
+                            {item.pickup_address || "Location unavailable"}
+                          </span>
                         </div>
 
                         <div style={styles.detailRow}>
@@ -348,6 +496,34 @@ export default function AdminEmergencyRequestsPage() {
                         </span>
                       </div>
 
+                      <div style={styles.actionRow}>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(item)}
+                          style={styles.editButton}
+                          disabled={Boolean(deletingId)}
+                        >
+                          <Pencil size={15} />
+                          Edit
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => deleteRequest(item)}
+                          style={styles.deleteButton}
+                          disabled={Boolean(deletingId)}
+                        >
+                          {deletingId === item.id ? (
+                            <Loader2 size={15} />
+                          ) : (
+                            <Trash2 size={15} />
+                          )}
+                          {deletingId === item.id
+                            ? "Deleting..."
+                            : "Delete"}
+                        </button>
+                      </div>
+
                       {item.is_demo && (
                         <div style={styles.demoNotice}>
                           Simulation request — no real-world dispatch.
@@ -359,6 +535,139 @@ export default function AdminEmergencyRequestsPage() {
               )}
             </section>
           </>
+        )}
+
+        {editingRequest && (
+          <div style={styles.modalOverlay}>
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-request-title"
+              style={styles.modal}
+            >
+              <div style={styles.modalHeader}>
+                <div>
+                  <span style={styles.eyebrow}>REQUEST MANAGEMENT</span>
+                  <h2 id="edit-request-title" style={styles.modalTitle}>
+                    Edit Emergency Request
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setEditingRequest(null)}
+                  disabled={saving}
+                  style={styles.closeButton}
+                  aria-label="Close edit form"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div style={styles.formGrid}>
+                <label style={styles.fieldLabel}>
+                  Caller Name
+                  <input
+                    style={styles.input}
+                    value={editForm.caller_name}
+                    onChange={(event) =>
+                      setEditForm({
+                        ...editForm,
+                        caller_name: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <label style={styles.fieldLabel}>
+                  Contact Number
+                  <input
+                    style={styles.input}
+                    type="tel"
+                    value={editForm.contact_number}
+                    onChange={(event) =>
+                      setEditForm({
+                        ...editForm,
+                        contact_number: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <label style={styles.fieldLabel}>
+                  Pickup Address
+                  <input
+                    style={styles.input}
+                    value={editForm.pickup_address}
+                    onChange={(event) =>
+                      setEditForm({
+                        ...editForm,
+                        pickup_address: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <label style={styles.fieldLabel}>
+                  Emergency Type
+                  <input
+                    style={styles.input}
+                    value={editForm.emergency_type}
+                    onChange={(event) =>
+                      setEditForm({
+                        ...editForm,
+                        emergency_type: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+
+                <label style={styles.fieldLabel}>
+                  Priority
+                  <select
+                    style={styles.input}
+                    value={editForm.priority}
+                    onChange={(event) =>
+                      setEditForm({
+                        ...editForm,
+                        priority: event.target.value,
+                      })
+                    }
+                  >
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </label>
+              </div>
+
+              <div style={styles.modalActions}>
+                <button
+                  type="button"
+                  onClick={() => setEditingRequest(null)}
+                  disabled={saving}
+                  style={styles.cancelButton}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={saveChanges}
+                  disabled={saving}
+                  style={styles.saveButton}
+                >
+                  {saving ? (
+                    <Loader2 size={16} />
+                  ) : (
+                    <Save size={16} />
+                  )}
+                  {saving ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </section>
+          </div>
         )}
 
         <p style={styles.footer}>
@@ -653,6 +962,40 @@ const styles: Record<string, React.CSSProperties> = {
     background: "#fee2e2",
     color: "#991b1b",
   },
+  actionRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "10px",
+    marginTop: "16px",
+  },
+  editButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "7px",
+    padding: "10px 14px",
+    border: "1px solid #bfdbfe",
+    borderRadius: "8px",
+    background: "#eff6ff",
+    color: "#1d4ed8",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  deleteButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "7px",
+    padding: "10px 14px",
+    border: "1px solid #fecaca",
+    borderRadius: "8px",
+    background: "#fef2f2",
+    color: "#b91c1c",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
   demoNotice: {
     marginTop: "13px",
     color: "#64748b",
@@ -663,6 +1006,92 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#64748b",
     fontSize: "13px",
     textAlign: "center",
+  },
+  modalOverlay: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 1000,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "18px",
+    background: "rgba(15,23,42,0.55)",
+    overflowY: "auto",
+  },
+  modal: {
+    width: "100%",
+    maxWidth: "520px",
+    maxHeight: "90vh",
+    overflowY: "auto",
+    padding: "24px",
+    borderRadius: "16px",
+    background: "#ffffff",
+    boxShadow: "0 20px 70px rgba(15,23,42,0.25)",
+  },
+  modalHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: "15px",
+    marginBottom: "22px",
+  },
+  modalTitle: {
+    margin: "5px 0 0",
+    fontSize: "21px",
+    fontWeight: 800,
+  },
+  closeButton: {
+    display: "grid",
+    placeItems: "center",
+    width: "36px",
+    height: "36px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "8px",
+    background: "#ffffff",
+    color: "#475569",
+    cursor: "pointer",
+  },
+  formGrid: {
+    display: "grid",
+    gap: "16px",
+  },
+  fieldLabel: {
+    display: "grid",
+    gap: "8px",
+    fontSize: "13px",
+    fontWeight: 700,
+    color: "#334155",
+  },
+  modalActions: {
+    display: "flex",
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    gap: "10px",
+    marginTop: "24px",
+  },
+  cancelButton: {
+    padding: "11px 16px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "8px",
+    background: "#ffffff",
+    color: "#334155",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  saveButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    padding: "11px 16px",
+    border: "none",
+    borderRadius: "8px",
+    background: "#2563eb",
+    color: "#ffffff",
+    fontSize: "13px",
+    fontWeight: 700,
+    cursor: "pointer",
   },
   footer: {
     marginTop: "25px",
