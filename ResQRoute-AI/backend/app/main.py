@@ -1072,6 +1072,7 @@ def remove_hospital(hospital_id: UUID):
 # 9. EMERGENCY REQUEST MANAGEMENT
 # --------------------------------------------------
 
+
 @app.get("/api/v1/emergency-requests")
 def list_emergency_requests(limit: int = 20):
     if limit < 1 or limit > 100:
@@ -1081,17 +1082,34 @@ def list_emergency_requests(limit: int = 20):
         )
 
     try:
-        return fetch_all("""
+        return fetch_all(
+            """
             SELECT
-                id::text AS id, caller_name, contact_number, pickup_address,
-                emergency_type, priority, status, created_at, latitude,
-                longitude, is_demo
-            FROM emergency_requests
+                id::text AS id,
+                ''::text AS caller_name,
+                ''::text AS contact_number,
+                ''::text AS pickup_address,
+                emergency_type,
+                priority,
+                status,
+                created_at,
+                NULL::double precision AS latitude,
+                NULL::double precision AS longitude,
+                is_demo
+            FROM public.emergency_requests
             ORDER BY created_at DESC
             LIMIT %s
-        """, (limit,))
+            """,
+            (limit,),
+        )
+
     except Exception:
-        raise HTTPException(status_code=503, detail="Could not load requests.")
+        raise HTTPException(
+            status_code=503,
+            detail="Could not load requests."
+        )
+
+
 @app.post("/api/v1/emergency-requests", status_code=201)
 def create_emergency_request(payload: EmergencyRequestCreate):
     if (payload.latitude is None) != (payload.longitude is None):
