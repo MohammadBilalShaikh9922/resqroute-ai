@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
   Save,
+  Download,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import AdminModuleNavigation from "../../../components/AdminModuleNavigation";
@@ -236,6 +237,66 @@ export default function AdminEmergencyRequestsPage() {
     }
   };
 
+  // Export the currently loaded requests as an Excel-compatible CSV.
+  const handleDownloadCSV = () => {
+    if (!authorized || requests.length === 0) return;
+
+    const columns: (keyof EmergencyRequest)[] = [
+      "id",
+      "caller_name",
+      "contact_number",
+      "pickup_address",
+      "emergency_type",
+      "priority",
+      "status",
+      "notes",
+      "created_at",
+      "latitude",
+      "longitude",
+      "is_demo",
+    ];
+
+    const escapeCSV = (value: unknown) => {
+      let text = value == null ? "" : String(value);
+
+      // Prevent spreadsheet formula injection.
+      if (/^[\s]*[=+\-@]/.test(text)) {
+        text = `'${text}`;
+      }
+
+      // Escape quotes and wrap every field in quotes.
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+
+    const csv = [
+      columns.map(escapeCSV).join(","),
+      ...requests.map((request) =>
+        columns
+          .map((column) => escapeCSV(request[column]))
+          .join(",")
+      ),
+    ].join("\r\n");
+
+    // UTF-8 BOM helps Excel display text correctly.
+    const blob = new Blob(["\uFEFF", csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `ResQRoute-Emergency-Requests-${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(url);
+  };
+
   const handleBack = () => {
     if (window.history.length > 1) {
       router.back();
@@ -283,6 +344,8 @@ export default function AdminEmergencyRequestsPage() {
           <ArrowLeft size={16} />
           Back
         </button>
+
+        <AdminModuleNavigation active="requests" />
 
         <header style={styles.header}>
           <div style={styles.headerIcon}>
@@ -407,15 +470,36 @@ export default function AdminEmergencyRequestsPage() {
                   Emergency Request List
                 </h2>
 
-                <button
-                  type="button"
-                  onClick={loadRequests}
-                  disabled={loading}
-                  style={styles.refreshButton}
-                  aria-label="Refresh requests"
-                >
-                  <RefreshCw size={17} />
-                </button>
+                <div style={styles.listActions}>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCSV}
+                    disabled={requests.length === 0}
+                    style={{
+                      ...styles.exportButton,
+                      opacity: requests.length === 0 ? 0.5 : 1,
+                      cursor:
+                        requests.length === 0 ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    <Download size={16} />
+                    Export CSV
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={loadRequests}
+                    disabled={loading}
+                    style={styles.refreshButton}
+                    aria-label="Refresh requests"
+                  >
+                    {loading ? (
+                      <Loader2 size={17} />
+                    ) : (
+                      <RefreshCw size={17} />
+                    )}
+                  </button>
+                </div>
               </div>
 
               {requests.length === 0 ? (
@@ -843,11 +927,32 @@ const styles: Record<string, React.CSSProperties> = {
     gap: "12px",
     marginBottom: "17px",
   },
+  listActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: "9px",
+  },
+  exportButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "7px",
+    minHeight: "39px",
+    padding: "0 12px",
+    border: "1px solid #bbf7d0",
+    borderRadius: "9px",
+    background: "#f0fdf4",
+    color: "#166534",
+    fontSize: "12px",
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+  },
   refreshButton: {
     display: "grid",
     placeItems: "center",
     width: "39px",
     height: "39px",
+    flexShrink: 0,
     border: "1px solid #cbd5e1",
     borderRadius: "9px",
     background: "#ffffff",
