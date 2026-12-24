@@ -22,6 +22,9 @@ from .driver_request_visibility import (
 from .emergency_request_distribution import (
     router as emergency_request_distribution_router,
 )
+from .driver_request_acceptance import (
+    router as driver_request_acceptance_router,
+)
 
 app = FastAPI(
     title="ResQRoute AI API",
@@ -32,11 +35,16 @@ app = FastAPI(
 # Register application routers exactly once.
 app.include_router(tracking_router)
 app.include_router(driver_auth_router)
+
 app.include_router(driver_request_visibility_router)
+app.include_router(driver_request_acceptance_router)
+
 app.include_router(driver_router)
 app.include_router(driver_availability_router)
+
 app.include_router(user_auth_router)
 app.include_router(mobile_profiles_router)
+
 app.include_router(emergency_request_distribution_router)
 
 # --------------------------------------------------
