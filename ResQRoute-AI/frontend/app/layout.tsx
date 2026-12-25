@@ -1,6 +1,5 @@
 
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Manrope } from "next/font/google";
 
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
@@ -8,20 +7,6 @@ import "./map.css";
 import "./mobile.css";
 
 import PWARegister from "./PWARegister";
-
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-dm-sans",
-  display: "swap",
-});
-
-const manrope = Manrope({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-manrope",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "ResQRoute AI | Emergency Coordination",
@@ -67,7 +52,14 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${dmSans.variable} ${manrope.variable}`}>
+      <body
+        style={{
+          "--font-dm-sans":
+            "Arial, Helvetica, sans-serif",
+          "--font-manrope":
+            "Arial, Helvetica, sans-serif",
+        } as React.CSSProperties}
+      >
         <PWARegister />
         {children}
       </body>
