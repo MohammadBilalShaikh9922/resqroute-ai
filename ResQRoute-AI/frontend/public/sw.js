@@ -1,4 +1,3 @@
-
 const CACHE_NAME = "resqroute-static-v2";
 
 const APP_ASSETS = [
