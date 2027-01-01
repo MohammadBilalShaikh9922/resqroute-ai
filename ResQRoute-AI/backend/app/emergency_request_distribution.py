@@ -62,7 +62,7 @@ def calculate_distance_km(
 
     return (
         2
-        * earth_radius
+        * earth_radius_km
         * math.atan2(math.sqrt(value), math.sqrt(1 - value))
     )
 
