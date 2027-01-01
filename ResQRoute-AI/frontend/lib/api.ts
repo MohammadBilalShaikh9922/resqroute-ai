@@ -365,6 +365,7 @@ export type DriverAssignment = {
   assigned_at: string;
 
   caller_name: string;
+  contact_number: string | null;
   pickup_address: string;
   pickup_latitude: number | null;
   pickup_longitude: number | null;
@@ -838,6 +839,21 @@ export const getDriverAssignments = () =>
     undefined,
     true
   );
+
+export type RequesterAssignedDriverContact = {
+  assigned: boolean;
+  driver_name: string | null;
+  driver_phone: string | null;
+};
+
+export const getRequesterAssignedDriverContact = (
+  requestId: string,
+  profileId: string
+) =>
+  request<RequesterAssignedDriverContact>(
+    `/api/v1/driver/requests/${encodeURIComponent(requestId)}/assigned-driver?profile_id=${encodeURIComponent(profileId)}`
+  );
+
 
 export const acceptDriverRequest = (
   requestId: string,
