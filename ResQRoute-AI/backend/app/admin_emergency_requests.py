@@ -50,21 +50,38 @@ def list_emergency_requests(
         return fetch_all(
             """
             SELECT
-                id::text AS id,
-                caller_name,
-                contact_number,
-                pickup_address,
-                emergency_type,
-                priority,
-                status,
-                notes,
-                created_at,
-                latitude,
-                longitude,
-                is_demo
-            FROM public.emergency_requests
-            WHERE is_demo = TRUE
-            ORDER BY created_at DESC
+                er.id::text AS id,
+                er.caller_name,
+                er.contact_number,
+                er.pickup_address,
+                er.emergency_type,
+                er.priority,
+                er.status,
+                er.notes,
+                er.created_at,
+                er.latitude,
+                er.longitude,
+                er.is_demo,
+                latest_assignment.driver_id::text AS accepted_driver_id,
+                COALESCE(latest_assignment.accepted_driver_name, latest_driver.full_name) AS accepted_driver_name,
+                COALESCE(latest_assignment.accepted_driver_phone, latest_driver.phone_number) AS accepted_driver_phone,
+                latest_assignment.assigned_at AS accepted_at,
+                latest_assignment.started_at,
+                latest_assignment.completed_at,
+                latest_assignment.status AS assignment_status,
+                latest_assignment.ambulance_id::text AS assigned_ambulance_id
+            FROM public.emergency_requests er
+            LEFT JOIN LATERAL (
+                SELECT da.*
+                FROM public.dispatch_assignments da
+                WHERE da.emergency_request_id = er.id
+                ORDER BY da.assigned_at DESC
+                LIMIT 1
+            ) latest_assignment ON TRUE
+            LEFT JOIN public.drivers latest_driver
+                ON latest_driver.id = latest_assignment.driver_id
+            WHERE er.is_demo = TRUE
+            ORDER BY er.created_at DESC
             LIMIT %s
             """,
             (limit,),
