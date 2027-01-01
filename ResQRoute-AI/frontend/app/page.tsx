@@ -436,7 +436,7 @@ export default function Home() {
         await deleteHospital(deleteTarget.id);
         setSuccess("Demonstration hospital deleted successfully.");
       } else {
-        await deleteRequest(deleteTarget.id);
+        await deleteRequest(deleteTarget.id, "");
         setSuccess("Demonstration request deleted successfully.");
       }
 
