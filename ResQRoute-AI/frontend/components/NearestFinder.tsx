@@ -388,6 +388,8 @@ export default function NearestFinder({
           "Demo request created from the selected browser or map location. No ambulance dispatch or assignment triggered.",
         latitude: pickup.latitude,
         longitude: pickup.longitude,
+        preferred_ambulance_id:
+          nearestAvailableAmbulance?.record.id ?? null,
       });
 
       saveMobileBrowserRequest({
