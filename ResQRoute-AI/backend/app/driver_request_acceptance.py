@@ -1,4 +1,6 @@
+
 from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg2.extras import RealDictCursor
 
@@ -9,17 +11,12 @@ from .driver import (
     get_driver_assignments,
     select_nearest_demo_hospital,
 )
-from .driver_ambulance_selection import router as ambulance_selection_router
 
 
 router = APIRouter(
     prefix="/api/v1/driver",
     tags=["Driver Request Acceptance - Simulation"],
 )
-
-# Register the ambulance-selection endpoints under the existing
-# driver router. main.py already includes this router.
-router.include_router(ambulance_selection_router)
 
 
 ACTIVE_ASSIGNMENT_STATUSES = (
@@ -143,8 +140,7 @@ def accept_only_offered_request(
                         ),
                     )
 
-                # Lock the emergency request. This serializes
-                # acceptance attempts by different drivers.
+                # Lock the emergency request.
                 cursor.execute(
                     """
                     SELECT
