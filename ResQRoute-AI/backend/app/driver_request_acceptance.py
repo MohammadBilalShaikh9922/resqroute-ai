@@ -479,3 +479,53 @@ def get_assignments_with_caller_contact(
             status_code=503,
             detail="Could not load assigned caller contact information.",
         )
+
+
+@router.get("/requests/{request_id}/assigned-driver")
+def get_requester_assigned_driver(
+    request_id: UUID,
+    profile_id: UUID,
+):
+    """Return assigned driver contact only to the profile that created this request."""
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        d.full_name AS driver_name,
+                        d.phone_number AS driver_phone
+                    FROM public.emergency_requests er
+                    INNER JOIN public.dispatch_assignments da
+                        ON da.emergency_request_id = er.id
+                    INNER JOIN public.drivers d
+                        ON d.id = da.driver_id
+                    WHERE er.id = %s
+                      AND er.mobile_profile_id = %s
+                      AND er.is_demo = TRUE
+                      AND er.status = 'assigned'
+                      AND da.status IN (
+                          'assigned', 'en_route', 'arrived', 'transporting'
+                      )
+                    ORDER BY da.assigned_at DESC
+                    LIMIT 1
+                    """,
+                    (str(request_id), str(profile_id)),
+                )
+                driver = cursor.fetchone()
+                if not driver:
+                    return {
+                        "assigned": False,
+                        "driver_name": None,
+                        "driver_phone": None,
+                    }
+                return {
+                    "assigned": True,
+                    "driver_name": driver["driver_name"],
+                    "driver_phone": driver["driver_phone"],
+                }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not load assigned driver contact information.",
+        )
