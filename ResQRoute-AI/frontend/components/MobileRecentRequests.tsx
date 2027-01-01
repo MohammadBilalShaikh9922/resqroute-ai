@@ -148,7 +148,9 @@ export default function MobileRecentRequests() {
     return () => { cancelled = true; window.clearInterval(interval); };
   }, [requests]);
 
-  const formatDate = (value: string) => {
+  const formatDate = (value: string | null | undefined) => {
+    if (!value) return "Date unavailable";
+
     const date = new Date(value);
 
     return Number.isNaN(date.getTime())
