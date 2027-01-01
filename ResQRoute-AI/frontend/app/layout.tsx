@@ -1,10 +1,10 @@
+
 import type { Metadata, Viewport } from "next";
 
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./map.css";
 import "./mobile.css";
-import "./mobile-desktop.css";
 
 import PWARegister from "./PWARegister";
 
@@ -54,8 +54,10 @@ export default function RootLayout({
     <html lang="en">
       <body
         style={{
-          "--font-dm-sans": "Arial, Helvetica, sans-serif",
-          "--font-manrope": "Arial, Helvetica, sans-serif",
+          "--font-dm-sans":
+            "Arial, Helvetica, sans-serif",
+          "--font-manrope":
+            "Arial, Helvetica, sans-serif",
         } as React.CSSProperties}
       >
         <PWARegister />
