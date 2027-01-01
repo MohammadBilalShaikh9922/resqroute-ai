@@ -154,6 +154,44 @@ function MapUpdater({
 /**
  * Manual control for centering the map on the driver's GPS position.
  */
+/**
+ * Recalculate Leaflet dimensions after the dashboard panel is laid out
+ * or resized. This prevents a blank map when mounted in a changing panel.
+ */
+function MapSizeInvalidator() {
+  const map = useMap();
+
+  useEffect(() => {
+    const container = map.getContainer();
+    let frame = 0;
+
+    const invalidate = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        map.invalidateSize({ pan: false, animate: false });
+      });
+    };
+
+    invalidate();
+
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(invalidate)
+        : null;
+
+    if (observer) observer.observe(container);
+    window.addEventListener("resize", invalidate);
+
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", invalidate);
+    };
+  }, [map]);
+
+  return null;
+}
+
 function MapFollowControl({
   driverPosition,
 }: {
@@ -720,6 +758,8 @@ function DriverNavigationMap({
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+
+          <MapSizeInvalidator />
 
           <MapUpdater
             driverPosition={driverPosition}
