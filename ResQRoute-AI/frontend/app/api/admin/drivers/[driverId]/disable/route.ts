@@ -17,7 +17,7 @@ function verifyPassword(provided: string, configured: string): boolean {
 
 export async function PATCH(
   request: NextRequest,
-  context: { params: { driverId: string } }
+  context: { params: Promise<{ driverId: string }> }
 ) {
   try {
     const adminPassword = process.env.ADMIN_PANEL_PASSWORD;
@@ -47,7 +47,7 @@ export async function PATCH(
       );
     }
 
-    const driverId = context.params.driverId;
+    const { driverId } = await context.params;
 
     if (!driverId || driverId.length > 100) {
       return NextResponse.json(
