@@ -69,7 +69,9 @@ def calculate_distance_km(
 
 def offer_request_to_eligible_drivers(cursor, emergency_request_id):
     """
-    Offer one pending demo request to eligible nearby drivers.
+    Offer one pending demo request to drivers whose selected demo
+    ambulances are available. Distance uses the same ambulance
+    coordinates displayed by the nearest-ambulance finder.
 
     Existing recipients are preserved. A request can have at most
     MAX_REQUEST_RECIPIENTS recipient records created by this logic.
@@ -118,18 +120,25 @@ def offer_request_to_eligible_drivers(cursor, emergency_request_id):
         """
         SELECT
             d.id::text AS driver_id,
-            l.latitude,
-            l.longitude
+            a.latitude,
+            a.longitude
         FROM public.drivers d
-        INNER JOIN public.driver_live_locations l
-            ON l.driver_id = d.id
+        INNER JOIN public.driver_ambulance_selections s
+            ON s.driver_id = d.id
+        INNER JOIN public.ambulances a
+            ON a.id = s.ambulance_id
         WHERE d.is_active = TRUE
-          AND l.is_available = TRUE
-          AND l.last_seen_at >= NOW() - INTERVAL '5 minutes'
+          AND a.is_demo = TRUE
+          AND a.status = 'available'
+          AND a.latitude IS NOT NULL
+          AND a.longitude IS NOT NULL
           AND NOT EXISTS (
               SELECT 1
               FROM public.dispatch_assignments da
-              WHERE da.driver_id = d.id
+              WHERE (
+                    da.driver_id = d.id
+                    OR da.ambulance_id = a.id
+              )
                 AND da.status IN (
                     'assigned',
                     'en_route',
