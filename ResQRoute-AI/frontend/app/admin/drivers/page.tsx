@@ -26,6 +26,7 @@ import {
   adminCreateDriver,
   getAdminDrivers,
   adminDisableDriver,
+  adminUpdateDriverPhone,
   getAmbulances,
   adminGenerateAmbulanceQR,
   adminRevokeAmbulanceQR,
@@ -147,6 +148,38 @@ export default function AdminDriverRegistrationPage() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleUpdateDriverPhone = async (driver: AdminDriver) => {
+    if (!adminPassword) {
+      setError("Enter the administrator password first.");
+      return;
+    }
+
+    const phone = window.prompt(
+      `Enter the phone number for ${driver.full_name}:`,
+      driver.phone_number || ""
+    );
+    if (phone === null) return;
+
+    if (phone.trim().length < 7 || phone.trim().length > 20) {
+      setError("Enter a valid phone number (7–20 characters).");
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    try {
+      await adminUpdateDriverPhone(adminPassword, driver.id, phone);
+      const refreshed = await getAdminDrivers(adminPassword);
+      setDrivers(refreshed.drivers || []);
+      setTotal(refreshed.total || 0);
+      setSuccess(`Phone number updated for ${driver.full_name}.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update driver phone number."
+      );
     }
   };
 
@@ -800,6 +833,17 @@ export default function AdminDriverRegistrationPage() {
                       ? new Date(driver.created_at).toLocaleString()
                       : "Not available"}
                   </p>
+
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateDriverPhone(driver)}
+                    style={{
+                      ...styles.secondaryButton,
+                      marginTop: 10,
+                    }}
+                  >
+                    Update Phone Number
+                  </button>
 
                   {driver.is_active && (
                     <button
