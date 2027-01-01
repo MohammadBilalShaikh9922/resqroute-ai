@@ -1,6 +1,5 @@
 -- ResQRoute AI: private requester/driver contact sharing
 -- Run once in the Neon SQL Editor before deploying the backend changes.
-
 ALTER TABLE public.drivers
 ADD COLUMN IF NOT EXISTS phone_number TEXT;
 
