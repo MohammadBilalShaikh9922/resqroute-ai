@@ -482,13 +482,16 @@ export default function MobileRecentRequests() {
                   </div>
 
                   {driverContacts[request.id]?.assigned && (
-                    <div style={{ marginTop: 13, padding: 12, borderRadius: 12, border: "1px solid #bbf7d0", background: "#f0fdf4", color: "#166534" }}>
-                      <strong style={{ display: "block", fontSize: 12 }}>Assigned driver</strong>
-                      <span style={{ display: "block", marginTop: 5, fontSize: 13 }}>
-                        {driverContacts[request.id].driver_name || "Driver assigned"}
-                      </span>
+                    <div style={{ marginTop: 13, padding: 13, borderRadius: 12, border: "1px solid #bbf7d0", background: "#f0fdf4", color: "#166534" }}>
+                      <strong style={{ display: "block", fontSize: 13 }}>Driver & response timeline</strong>
+                      <div style={{ display: "grid", gap: 9, marginTop: 10, fontSize: 12 }}>
+                        <div><strong>Accepted by:</strong> {driverContacts[request.id].driver_name || "Driver assigned"}</div>
+                        <div><strong>Accepted at:</strong> {driverContacts[request.id].accepted_at ? formatDate(driverContacts[request.id].accepted_at) : "Time unavailable"}</div>
+                        <div><strong>Started at:</strong> {driverContacts[request.id].started_at ? formatDate(driverContacts[request.id].started_at) : "Not started yet"}</div>
+                        <div><strong>Completed at:</strong> {driverContacts[request.id].completed_at ? formatDate(driverContacts[request.id].completed_at) : "Not completed yet"}</div>
+                      </div>
                       {driverContacts[request.id].driver_phone ? (
-                        <a href={`tel:${driverContacts[request.id].driver_phone}`} style={{ display: "inline-flex", alignItems: "center", gap: 7, marginTop: 9, padding: "9px 12px", borderRadius: 9, background: "#15803d", color: "#ffffff", textDecoration: "none", fontSize: 12, fontWeight: 700 }}>
+                        <a href={`tel:${driverContacts[request.id].driver_phone}`} style={{ display: "inline-flex", alignItems: "center", gap: 7, marginTop: 11, padding: "9px 12px", borderRadius: 9, background: "#15803d", color: "#ffffff", textDecoration: "none", fontSize: 12, fontWeight: 700 }}>
                           <Phone size={15} /> Call driver · {driverContacts[request.id].driver_phone}
                         </a>
                       ) : (
@@ -561,54 +564,54 @@ export default function MobileRecentRequests() {
                     </span>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 14 }}>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(request)}
-                    disabled={(request.status || "").toLowerCase() !== "pending" || Boolean(deletingId)}
-
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 8,
-                      padding: "11px 10px",
-                      border: "1px solid #d1d5db",
-                      borderRadius: 11,
-                      background: "#f9fafb",
-                      color: "#111827",
-                      fontSize: 13,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    <Pencil size={15} />
-                    Edit Request
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteRequest(request)}
-                    disabled={(request.status || "").toLowerCase() !== "pending" || Boolean(deletingId)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 7,
-                      padding: "11px 10px",
-                      border: "1px solid #fecaca",
-                      borderRadius: 11,
-                      background: "#fff7f7",
-                      color: "#b91c1c",
-                      fontSize: 13,
-                      fontWeight: 700,
-                      cursor: (request.status || "").toLowerCase() !== "pending" ? "not-allowed" : "pointer",
-                      opacity: (request.status || "").toLowerCase() !== "pending" ? 0.5 : 1,
-                    }}
-                  >
-                    {deletingId === request.id ? <RefreshCw size={15} /> : <Trash2 size={15} />}
-                    {deletingId === request.id ? "Deleting..." : "Delete"}
-                  </button>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, marginTop: 14 }}>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(request)}
+                      disabled={(request.status || "").toLowerCase() !== "pending" || Boolean(deletingId)}
+                      style={{
+                        width: "100%",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                        padding: "11px 10px",
+                        border: "1px solid #d1d5db",
+                        borderRadius: 11,
+                        background: "#f9fafb",
+                        color: "#111827",
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Pencil size={15} /> Edit Request
+                    </button>
+                    {(request.status || "").toLowerCase() === "pending" && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteRequest(request)}
+                        disabled={Boolean(deletingId)}
+                        style={{
+                          width: "100%",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 8,
+                          padding: "12px 10px",
+                          border: "1px solid #fecaca",
+                          borderRadius: 11,
+                          background: "#fff1f2",
+                          color: "#b91c1c",
+                          fontSize: 14,
+                          fontWeight: 800,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {deletingId === request.id ? <RefreshCw size={16} /> : <Trash2 size={16} />}
+                        {deletingId === request.id ? "Deleting..." : "Delete Request"}
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}
