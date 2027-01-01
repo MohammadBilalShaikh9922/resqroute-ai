@@ -241,6 +241,7 @@ export type DriverAvailableAmbulance = {
 export type DriverEmergencyRequest = {
   id: string;
   caller_name: string;
+  contact_number: string | null;
   pickup_address: string;
   emergency_type: string;
   priority: string;
@@ -453,6 +454,7 @@ export type AdminDriver = {
   id: string;
   username: string;
   full_name: string;
+  phone_number: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -742,6 +744,7 @@ export type EmergencyRequestCreatePayload = {
   latitude?: number | null;
   longitude?: number | null;
   preferred_ambulance_id?: string | null;
+  mobile_profile_id?: string | null;
 };
 
 export type EmergencyRequestUpdatePayload = Partial<
@@ -979,7 +982,8 @@ export const getAdminDrivers = async (
 export const adminCreateDriver = async (
   adminPassword: string,
   username: string,
-  fullName: string
+  fullName: string,
+  phoneNumber: string
 ): Promise<AdminCreateDriverResponse> => {
   const response = await fetch("/api/admin/drivers", {
     method: "POST",
@@ -991,6 +995,7 @@ export const adminCreateDriver = async (
       adminPassword,
       username: username.trim(),
       full_name: fullName.trim(),
+      phone_number: phoneNumber.trim(),
     }),
   });
 
