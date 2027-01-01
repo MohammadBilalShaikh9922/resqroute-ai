@@ -368,6 +368,7 @@ def create_driver_account(
             (
                 username,
                 full_name,
+                phone_number,
             ),
         )
 
@@ -411,6 +412,7 @@ def list_driver_accounts(
             id::text AS id,
             username,
             full_name,
+            phone_number,
             is_active,
             created_at,
             updated_at
