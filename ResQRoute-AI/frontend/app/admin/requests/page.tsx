@@ -270,14 +270,6 @@ export default function AdminEmergencyRequestsPage() {
       "latitude",
       "longitude",
       "is_demo",
-      "accepted_driver_id",
-      "accepted_driver_name",
-      "accepted_driver_phone",
-      "accepted_at",
-      "started_at",
-      "completed_at",
-      "assignment_status",
-      "assigned_ambulance_id",
     ];
 
     const escapeCSV = (value: unknown) => {
