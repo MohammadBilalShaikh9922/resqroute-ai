@@ -1,4 +1,3 @@
-
 {
   "name": "resqroute-ai-frontend",
   "version": "1.0.0",
@@ -7,24 +6,32 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint .",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "1.21.2",
     "html5-qrcode": "2.3.8",
     "leaflet": "1.9.4",
     "lucide-react": "0.468.0",
-    "next": "14.2.21",
+    "next": "16.5.3",
     "qrcode": "^1.5.4",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "react-leaflet": "4.2.1"
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-leaflet": "5.0.0"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.0.0",
     "@types/leaflet": "1.9.16",
     "@types/node": "22.10.2",
     "@types/qrcode": "^1.5.5",
-    "@types/react": "18.3.18",
-    "@types/react-dom": "18.3.5",
-    "typescript": "5.7.2"
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "16.5.3",
+    "typescript": "5.7.2",
+    "wrangler": "4.134.0"
   }
 }
