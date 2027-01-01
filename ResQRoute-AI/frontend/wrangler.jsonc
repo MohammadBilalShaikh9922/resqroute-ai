@@ -2,9 +2,8 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "resqroute-ai-new",
   "main": ".open-next/worker.js",
-  
   "upload_source_maps": true,
-  "compatibility_date is 2026-12-31",
+  "compatibility_date": "2026-12-31",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": ".open-next/assets",
@@ -13,7 +12,7 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "resqroute-ai"
+      "service": "resqroute-ai-new"
     }
   ],
   "observability": {
