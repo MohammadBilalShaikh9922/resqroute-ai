@@ -1,4 +1,3 @@
-
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
@@ -6,7 +5,7 @@ const API_BASE = (
 const DRIVER_TOKEN_KEY = "resqroute_driver_token";
 
 export type DriverSelectionAmbulance = {
-  id: string;
+  id?: string;
   ambulance_id?: string;
   vehicle_code: string;
   operator_name: string;
@@ -14,6 +13,7 @@ export type DriverSelectionAmbulance = {
   status: string;
   latitude?: number | null;
   longitude?: number | null;
+  qr_verified_at?: string | null;
 };
 
 export type DriverAmbulanceSelectionResponse = {
@@ -29,6 +29,18 @@ export type DriverAmbulanceSelectionUpdateResponse = {
   success: boolean;
   selected_ambulance: DriverSelectionAmbulance;
   selected_at: string;
+  qr_verified_at?: string | null;
+  message: string;
+};
+
+export type DriverAmbulanceQRVerificationResponse = {
+  mode: string;
+  success: boolean;
+  verified: boolean;
+  already_verified: boolean;
+  ambulance_id: string;
+  vehicle_code: string;
+  qr_verified_at: string;
   message: string;
 };
 
@@ -40,7 +52,6 @@ async function driverSelectionRequest<T>(
     throw new Error("Driver selection is available only in the browser.");
   }
 
-  // Match the authentication storage used by Driver Login.
   const token = sessionStorage.getItem(DRIVER_TOKEN_KEY);
 
   if (!token) {
@@ -86,6 +97,17 @@ export const saveDriverAmbulanceSelection = (ambulanceId: string) =>
       method: "PUT",
       body: JSON.stringify({
         ambulance_id: ambulanceId,
+      }),
+    }
+  );
+
+export const verifySelectedAmbulanceQR = (qrToken: string) =>
+  driverSelectionRequest<DriverAmbulanceQRVerificationResponse>(
+    "/api/v1/driver/ambulance-selection/qr-verification",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        qr_token: qrToken,
       }),
     }
   );
