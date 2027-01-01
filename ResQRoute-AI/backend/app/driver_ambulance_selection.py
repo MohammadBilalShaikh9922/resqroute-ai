@@ -1,8 +1,9 @@
 
+import hashlib
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from psycopg2 import IntegrityError
 from psycopg2.extras import RealDictCursor
 
@@ -18,6 +19,10 @@ router = APIRouter(
 
 class AmbulanceSelectionPayload(BaseModel):
     ambulance_id: UUID
+
+
+class AmbulanceSelectionQRPayload(BaseModel):
+    qr_token: str = Field(min_length=20, max_length=200)
 
 
 ACTIVE_ASSIGNMENT_STATUSES = (
@@ -47,7 +52,8 @@ def get_ambulance_selection(
                         a.vehicle_code,
                         a.operator_name,
                         a.vehicle_type,
-                        a.status
+                        a.status,
+                        s.qr_verified_at
                     FROM public.driver_ambulance_selections s
                     INNER JOIN public.ambulances a
                         ON a.id = s.ambulance_id
@@ -71,13 +77,11 @@ def get_ambulance_selection(
                     FROM public.ambulances a
                     WHERE a.is_demo = TRUE
                       AND a.status = 'available'
-                      AND (
-                          NOT EXISTS (
-                              SELECT 1
-                              FROM public.driver_ambulance_selections s
-                              WHERE s.ambulance_id = a.id
-                                AND s.driver_id <> %s
-                          )
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM public.driver_ambulance_selections s
+                          WHERE s.ambulance_id = a.id
+                            AND s.driver_id <> %s
                       )
                     ORDER BY a.vehicle_code
                     """,
@@ -119,10 +123,10 @@ def get_ambulance_selection(
                     ),
                 }
 
-    except Exception as exc:
-        if isinstance(exc, HTTPException):
-            raise
+    except HTTPException:
+        raise
 
+    except Exception as exc:
         raise HTTPException(
             status_code=503,
             detail="Could not load ambulance selection.",
@@ -142,7 +146,6 @@ def select_driver_ambulance(
                 cursor_factory=RealDictCursor
             ) as cursor:
 
-                # Lock the driver account during selection.
                 cursor.execute(
                     """
                     SELECT id
@@ -160,7 +163,6 @@ def select_driver_ambulance(
                         detail="Driver account is inactive.",
                     )
 
-                # Do not allow switching during an active assignment.
                 cursor.execute(
                     """
                     SELECT id
@@ -188,7 +190,6 @@ def select_driver_ambulance(
                         ),
                     )
 
-                # Lock and validate the requested ambulance.
                 cursor.execute(
                     """
                     SELECT
@@ -219,7 +220,6 @@ def select_driver_ambulance(
                         detail="This ambulance is not available.",
                     )
 
-                # Do not allow an ambulance selected by another driver.
                 cursor.execute(
                     """
                     SELECT driver_id
@@ -243,24 +243,22 @@ def select_driver_ambulance(
                         ),
                     )
 
-                # Replace this driver's previous selection.
-                cursor.execute(
-                    """
-                    DELETE FROM public.driver_ambulance_selections
-                    WHERE driver_id = %s
-                    """,
-                    (driver["id"],),
-                )
-
                 cursor.execute(
                     """
                     INSERT INTO public.driver_ambulance_selections (
                         driver_id,
                         ambulance_id,
                         selected_at,
-                        updated_at
+                        updated_at,
+                        qr_verified_at
                     )
-                    VALUES (%s, %s, NOW(), NOW())
+                    VALUES (%s, %s, NOW(), NOW(), NULL)
+                    ON CONFLICT (driver_id)
+                    DO UPDATE SET
+                        ambulance_id = EXCLUDED.ambulance_id,
+                        selected_at = NOW(),
+                        updated_at = NOW(),
+                        qr_verified_at = NULL
                     RETURNING selected_at
                     """,
                     (
@@ -275,15 +273,19 @@ def select_driver_ambulance(
                     "mode": "simulation",
                     "success": True,
                     "selected_ambulance": {
+                        "id": str(ambulance["id"]),
                         "ambulance_id": str(ambulance["id"]),
                         "vehicle_code": ambulance["vehicle_code"],
                         "operator_name": ambulance["operator_name"],
                         "vehicle_type": ambulance["vehicle_type"],
                         "status": ambulance["status"],
                     },
+                    "qr_verified_at": None,
                     "selected_at": selected_at.isoformat(),
                     "message": (
-                        "Demonstration ambulance selected successfully."
+                        "Ambulance selected successfully. "
+                        "Scan its registered QR code to verify "
+                        "this vehicle selection."
                     ),
                 }
 
@@ -303,4 +305,158 @@ def select_driver_ambulance(
         raise HTTPException(
             status_code=503,
             detail="Could not update ambulance selection.",
+        ) from exc
+
+
+@router.post("/ambulance-selection/qr-verification")
+def verify_selected_ambulance_qr(
+    payload: AmbulanceSelectionQRPayload,
+    driver: dict = Depends(get_current_driver),
+):
+    """
+    Verify the active QR token belonging to the driver's
+    currently selected demonstration ambulance.
+    """
+
+    token_hash = hashlib.sha256(
+        payload.qr_token.encode("utf-8")
+    ).hexdigest()
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor(
+                cursor_factory=RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        s.ambulance_id::text AS ambulance_id,
+                        s.qr_verified_at,
+                        a.vehicle_code,
+                        a.status
+                    FROM public.driver_ambulance_selections s
+                    INNER JOIN public.ambulances a
+                        ON a.id = s.ambulance_id
+                    WHERE s.driver_id = %s
+                      AND a.is_demo = TRUE
+                    FOR UPDATE OF s, a
+                    """,
+                    (driver["id"],),
+                )
+
+                selection = cursor.fetchone()
+
+                if not selection:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=(
+                            "You do not have a selected "
+                            "demonstration ambulance."
+                        ),
+                    )
+
+                if selection["status"] != "available":
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "This ambulance is no longer available. "
+                            "Refresh and select another vehicle."
+                        ),
+                    )
+
+                if selection["qr_verified_at"] is not None:
+                    return {
+                        "success": True,
+                        "verified": True,
+                        "already_verified": True,
+                        "mode": "simulation",
+                        "ambulance_id": selection["ambulance_id"],
+                        "vehicle_code": selection["vehicle_code"],
+                        "qr_verified_at": (
+                            selection["qr_verified_at"].isoformat()
+                        ),
+                        "message": (
+                            "This ambulance QR code has already "
+                            "been verified for your current selection."
+                        ),
+                    }
+
+                cursor.execute(
+                    """
+                    SELECT ambulance_id
+                    FROM public.ambulance_presence_qr
+                    WHERE ambulance_id = %s
+                      AND qr_token_hash = %s
+                      AND is_active = TRUE
+                    FOR UPDATE
+                    """,
+                    (
+                        selection["ambulance_id"],
+                        token_hash,
+                    ),
+                )
+
+                valid_qr = cursor.fetchone()
+
+                if not valid_qr:
+                    raise HTTPException(
+                        status_code=403,
+                        detail=(
+                            "Invalid, inactive, or mismatched QR code. "
+                            "Scan the QR code registered to "
+                            "your selected ambulance."
+                        ),
+                    )
+
+                cursor.execute(
+                    """
+                    UPDATE public.driver_ambulance_selections
+                    SET
+                        qr_verified_at = NOW(),
+                        updated_at = NOW()
+                    WHERE driver_id = %s
+                      AND ambulance_id = %s
+                    RETURNING qr_verified_at
+                    """,
+                    (
+                        driver["id"],
+                        selection["ambulance_id"],
+                    ),
+                )
+
+                verified = cursor.fetchone()
+
+                if not verified:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "The ambulance selection changed during "
+                            "verification. Refresh and try again."
+                        ),
+                    )
+
+                return {
+                    "success": True,
+                    "verified": True,
+                    "already_verified": False,
+                    "mode": "simulation",
+                    "ambulance_id": selection["ambulance_id"],
+                    "vehicle_code": selection["vehicle_code"],
+                    "qr_verified_at": (
+                        verified["qr_verified_at"].isoformat()
+                    ),
+                    "message": (
+                        f"QR verification successful for "
+                        f"{selection['vehicle_code']}."
+                    ),
+                }
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not verify the selected ambulance QR code.",
         ) from exc
