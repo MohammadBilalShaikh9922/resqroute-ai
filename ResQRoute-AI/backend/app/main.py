@@ -1357,7 +1357,12 @@ def delete_emergency_request(
                         raise HTTPException(status_code=409, detail="The request is no longer pending.")
                     return {
                         "message": "Your pending demonstration request was deleted.",
-                        "request": dict(deleted),
+                        "request": {
+                            "id": deleted[0],
+                            "pickup_address": deleted[1],
+                            "emergency_type": deleted[2],
+                            "status": deleted[3],
+                        },
                         "real_world_action": False,
                     }
         except HTTPException:
