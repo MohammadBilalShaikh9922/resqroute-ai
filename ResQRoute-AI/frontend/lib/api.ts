@@ -741,6 +741,7 @@ export type EmergencyRequestCreatePayload = {
   notes?: string;
   latitude?: number | null;
   longitude?: number | null;
+  preferred_ambulance_id?: string | null;
 };
 
 export type EmergencyRequestUpdatePayload = Partial<
@@ -750,13 +751,35 @@ export type EmergencyRequestUpdatePayload = Partial<
 export const getRequests = () =>
   request<EmergencyRequest[]>("/api/v1/emergency-requests");
 
-export const createRequest = (
+export const createRequest = async (
   payload: EmergencyRequestCreatePayload
-) =>
-  request<EmergencyRequest>("/api/v1/emergency-requests", {
+): Promise<EmergencyRequest> => {
+  const response = await request<{
+    success: boolean;
+    request: EmergencyRequest;
+    distribution?: {
+      maximum_recipients: number;
+      offered_driver_count: number;
+      offered_drivers: Array<{
+        driver_id: string;
+        distance_km: number;
+        delivery_status: string;
+      }>;
+      matching_method: string;
+    };
+  }>("/api/v1/emergency-requests", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+
+  if (!response?.success || !response.request?.id) {
+    throw new Error(
+      "The server did not return a valid created request."
+    );
+  }
+
+  return response.request;
+};
 
 export const updateRequest = (
   requestId: string,
