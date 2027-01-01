@@ -1026,6 +1026,30 @@ export const adminCreateDriver = async (
   return result as AdminCreateDriverResponse;
 };
 
+export const adminUpdateDriverPhone = async (
+  adminPassword: string,
+  driverId: string,
+  phoneNumber: string
+): Promise<AdminDriverMutationResponse> => {
+  const response = await fetch(
+    `/api/admin/drivers/${encodeURIComponent(driverId)}/phone`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        adminPassword,
+        phone_number: phoneNumber.trim(),
+      }),
+    }
+  );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(result?.detail || "Could not update driver phone number.");
+  }
+  return result as AdminDriverMutationResponse;
+};
+
 export const adminDisableDriver = async (
   adminPassword: string,
   driverId: string
