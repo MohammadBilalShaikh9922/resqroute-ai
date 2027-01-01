@@ -840,6 +840,8 @@ export const getDriverAssignments = () =>
 
 export type RequesterAssignedDriverContact = {
   assigned: boolean;
+  request_status: string;
+  assignment_status: string | null;
   driver_name: string | null;
   driver_phone: string | null;
 };
