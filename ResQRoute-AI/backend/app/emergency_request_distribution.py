@@ -294,21 +294,30 @@ def create_emergency_request(
             detail="A mobile profile is required to create a request.",
         )
 
+    qr_token = secrets.token_urlsafe(32)
+    qr_token_hash = hashlib.sha256(
+        qr_token.encode("utf-8")
+    ).hexdigest()
+
     try:
         with get_connection() as connection:
-            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+            with connection.cursor(
+                cursor_factory=RealDictCursor
+            ) as cursor:
+
+                # Keep the advisory lock, active-request check, and INSERT
+                # in this same transaction to prevent duplicate submissions.
                 cursor.execute(
                     "SELECT pg_advisory_xact_lock(hashtext(%s))",
                     (str(payload.mobile_profile_id),),
                 )
                 cursor.execute(
                     """
-                    SELECT id::text AS id, status
+                    SELECT id
                     FROM public.emergency_requests
                     WHERE mobile_profile_id = %s
                       AND is_demo = TRUE
                       AND status IN ('pending', 'assigned', 'en_route')
-                    ORDER BY created_at DESC
                     LIMIT 1
                     """,
                     (str(payload.mobile_profile_id),),
@@ -322,24 +331,6 @@ def create_emergency_request(
                             "while it is still pending."
                         ),
                     )
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Could not verify your existing request status.",
-        )
-
-    qr_token = secrets.token_urlsafe(32)
-    qr_token_hash = hashlib.sha256(
-        qr_token.encode("utf-8")
-    ).hexdigest()
-
-    try:
-        with get_connection() as connection:
-            with connection.cursor(
-                cursor_factory=RealDictCursor
-            ) as cursor:
 
                 cursor.execute(
                     """
