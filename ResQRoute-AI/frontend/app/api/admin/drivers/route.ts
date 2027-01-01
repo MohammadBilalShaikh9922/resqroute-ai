@@ -125,12 +125,18 @@ export async function POST(request: NextRequest) {
       typeof body.full_name === "string"
         ? body.full_name.trim()
         : "";
+    const phoneNumber =
+      typeof body.phone_number === "string"
+        ? body.phone_number.trim()
+        : "";
 
     if (
       username.length < 3 ||
       username.length > 50 ||
       fullName.length < 2 ||
-      fullName.length > 120
+      fullName.length > 120 ||
+      phoneNumber.length < 7 ||
+      phoneNumber.length > 20
     ) {
       return NextResponse.json(
         { detail: "Enter a valid username and full name." },
@@ -149,6 +155,7 @@ export async function POST(request: NextRequest) {
         body: JSON.stringify({
           username,
           full_name: fullName,
+          phone_number: phoneNumber,
         }),
         cache: "no-store",
       }
