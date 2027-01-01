@@ -501,7 +501,10 @@ def get_requester_assigned_driver(
                         er.status AS request_status,
                         da.status AS assignment_status,
                         COALESCE(da.accepted_driver_name, d.full_name) AS driver_name,
-                        COALESCE(da.accepted_driver_phone, d.phone_number) AS driver_phone
+                        COALESCE(da.accepted_driver_phone, d.phone_number) AS driver_phone,
+                        da.assigned_at AS accepted_at,
+                        da.started_at,
+                        da.completed_at
                     FROM public.emergency_requests er
                     LEFT JOIN LATERAL (
                         SELECT da.*
@@ -531,6 +534,9 @@ def get_requester_assigned_driver(
                     "assignment_status": row["assignment_status"],
                     "driver_name": row["driver_name"],
                     "driver_phone": row["driver_phone"],
+                    "accepted_at": row["accepted_at"].isoformat() if row["accepted_at"] else None,
+                    "started_at": row["started_at"].isoformat() if row["started_at"] else None,
+                    "completed_at": row["completed_at"].isoformat() if row["completed_at"] else None,
                 }
     except HTTPException:
         raise
