@@ -5,9 +5,9 @@ import { timingSafeEqual } from "crypto";
 export const runtime = "nodejs";
 
 type RouteContext = {
-  params: {
+  params: Promise<{
     ambulanceId: string;
-  };
+  }>;
 };
 
 function verifyPassword(provided: string, configured: string): boolean {
@@ -106,7 +106,7 @@ export async function POST(
       );
     }
 
-    const ambulanceId = context.params.ambulanceId;
+    const { ambulanceId } = await context.params;
 
     if (!ambulanceId) {
       return NextResponse.json(
@@ -146,7 +146,7 @@ export async function PATCH(
       );
     }
 
-    const ambulanceId = context.params.ambulanceId;
+    const { ambulanceId } = await context.params;
 
     if (!ambulanceId) {
       return NextResponse.json(
