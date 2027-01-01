@@ -452,7 +452,7 @@ def get_assignments_with_caller_contact(
                         SELECT contact_number
                         FROM public.emergency_requests
                         WHERE id = %s
-                          AND status = 'assigned'
+                          AND status IN ('assigned', 'en_route')
                           AND is_demo = TRUE
                         """,
                         (assignment["request_id"],),
@@ -503,7 +503,7 @@ def get_requester_assigned_driver(
                     WHERE er.id = %s
                       AND er.mobile_profile_id = %s
                       AND er.is_demo = TRUE
-                      AND er.status = 'assigned'
+                      AND er.status IN ('assigned', 'en_route')
                       AND da.status IN (
                           'assigned', 'en_route', 'arrived', 'transporting'
                       )
