@@ -1,3 +1,4 @@
+
 import hashlib
 import math
 import secrets
@@ -15,12 +16,7 @@ router = APIRouter(
 )
 
 
-ACTIVE_ASSIGNMENT_STATUSES = (
-    "assigned",
-    "en_route",
-    "arrived",
-    "transporting",
-)
+MAX_REQUEST_RECIPIENTS = 10
 
 
 class EmergencyRequestCreatePayload(BaseModel):
@@ -71,6 +67,174 @@ def calculate_distance_km(
     )
 
 
+def offer_request_to_eligible_drivers(cursor, emergency_request_id):
+    """
+    Offer one pending demo request to eligible nearby drivers.
+
+    Existing recipients are preserved. A request can have at most
+    MAX_REQUEST_RECIPIENTS recipient records created by this logic.
+    """
+
+    cursor.execute(
+        """
+        SELECT
+            id::text AS id,
+            latitude,
+            longitude
+        FROM public.emergency_requests
+        WHERE id = %s
+          AND status = 'pending'
+          AND is_demo = TRUE
+          AND latitude IS NOT NULL
+          AND longitude IS NOT NULL
+        """,
+        (emergency_request_id,),
+    )
+
+    emergency = cursor.fetchone()
+
+    if not emergency:
+        return []
+
+    cursor.execute(
+        """
+        SELECT COUNT(*) AS recipient_count
+        FROM public.emergency_request_recipients
+        WHERE emergency_request_id = %s
+        """,
+        (emergency_request_id,),
+    )
+
+    existing_count = int(cursor.fetchone()["recipient_count"])
+    remaining_slots = max(
+        0,
+        MAX_REQUEST_RECIPIENTS - existing_count,
+    )
+
+    if remaining_slots == 0:
+        return []
+
+    cursor.execute(
+        """
+        SELECT
+            d.id::text AS driver_id,
+            l.latitude,
+            l.longitude
+        FROM public.drivers d
+        INNER JOIN public.driver_live_locations l
+            ON l.driver_id = d.id
+        WHERE d.is_active = TRUE
+          AND l.is_available = TRUE
+          AND l.last_seen_at >= NOW() - INTERVAL '5 minutes'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM public.dispatch_assignments da
+              WHERE da.driver_id = d.id
+                AND da.status IN (
+                    'assigned',
+                    'en_route',
+                    'arrived',
+                    'transporting'
+                )
+          )
+        """
+    )
+
+    candidates = []
+
+    for row in cursor.fetchall():
+        distance = calculate_distance_km(
+            emergency["latitude"],
+            emergency["longitude"],
+            row["latitude"],
+            row["longitude"],
+        )
+
+        candidates.append({
+            "driver_id": row["driver_id"],
+            "distance_km": round(distance, 3),
+        })
+
+    nearest_drivers = sorted(
+        candidates,
+        key=lambda item: item["distance_km"],
+    )
+
+    offered_drivers = []
+
+    for candidate in nearest_drivers:
+        if len(offered_drivers) >= remaining_slots:
+            break
+
+        cursor.execute(
+            """
+            INSERT INTO public.emergency_request_recipients (
+                emergency_request_id,
+                driver_id,
+                distance_km,
+                delivery_status
+            )
+            VALUES (%s, %s, %s, 'offered')
+            ON CONFLICT (
+                emergency_request_id,
+                driver_id
+            )
+            DO NOTHING
+            RETURNING
+                driver_id::text AS driver_id,
+                distance_km,
+                delivery_status
+            """,
+            (
+                emergency_request_id,
+                candidate["driver_id"],
+                candidate["distance_km"],
+            ),
+        )
+
+        row = cursor.fetchone()
+
+        if row:
+            offered_drivers.append(dict(row))
+
+    return offered_drivers
+
+
+def distribute_pending_requests_to_eligible_drivers(cursor):
+    """
+    Reconsider pending demo requests when driver availability changes.
+
+    Requests without pickup coordinates are skipped.
+    """
+
+    cursor.execute(
+        """
+        SELECT id::text AS id
+        FROM public.emergency_requests
+        WHERE status = 'pending'
+          AND is_demo = TRUE
+          AND latitude IS NOT NULL
+          AND longitude IS NOT NULL
+        ORDER BY created_at ASC
+        """
+    )
+
+    pending_requests = cursor.fetchall()
+    total_offers_created = 0
+
+    for request in pending_requests:
+        offered = offer_request_to_eligible_drivers(
+            cursor,
+            request["id"],
+        )
+        total_offers_created += len(offered)
+
+    return {
+        "pending_requests_checked": len(pending_requests),
+        "new_offers_created": total_offers_created,
+    }
+
+
 @router.post(
     "/api/v1/emergency-requests",
     status_code=201,
@@ -79,11 +243,11 @@ def create_emergency_request(
     payload: EmergencyRequestCreatePayload,
 ):
     """
-    Create a fictional emergency request and offer it to at most
-    ten nearest eligible drivers with recently updated GPS locations.
+    Create a fictional emergency request and offer it to eligible
+    nearby drivers.
 
-    Generate a random, temporary QR token for driver scanning.
-    Only its SHA-256 hash is stored in the database.
+    A random temporary QR token is generated. Only its SHA-256
+    hash is stored in the database.
 
     This endpoint does not perform real-world emergency dispatch.
     """
@@ -157,8 +321,6 @@ def create_emergency_request(
 
                 emergency = dict(cursor.fetchone())
 
-                # Store only the token hash. The raw token is returned
-                # once to the requester for QR generation.
                 cursor.execute(
                     """
                     INSERT INTO public.emergency_request_qr_tokens (
@@ -184,85 +346,12 @@ def create_emergency_request(
                     payload.latitude is not None
                     and payload.longitude is not None
                 ):
-                    cursor.execute(
-                        """
-                        SELECT
-                            d.id::text AS driver_id,
-                            l.latitude,
-                            l.longitude
-                        FROM public.drivers d
-                        INNER JOIN public.driver_live_locations l
-                            ON l.driver_id = d.id
-                        WHERE d.is_active = TRUE
-                          AND l.is_available = TRUE
-                          AND l.last_seen_at >=
-                              NOW() - INTERVAL '5 minutes'
-                          AND NOT EXISTS (
-                              SELECT 1
-                              FROM public.dispatch_assignments da
-                              WHERE da.driver_id = d.id
-                                AND da.status IN (
-                                    'assigned',
-                                    'en_route',
-                                    'arrived',
-                                    'transporting'
-                                )
-                          )
-                        """
+                    offered_drivers = (
+                        offer_request_to_eligible_drivers(
+                            cursor,
+                            emergency["id"],
+                        )
                     )
-
-                    candidates = []
-
-                    for row in cursor.fetchall():
-                        distance = calculate_distance_km(
-                            payload.latitude,
-                            payload.longitude,
-                            row["latitude"],
-                            row["longitude"],
-                        )
-
-                        candidates.append({
-                            "driver_id": row["driver_id"],
-                            "distance_km": round(distance, 3),
-                        })
-
-                    nearest_drivers = sorted(
-                        candidates,
-                        key=lambda item: item["distance_km"],
-                    )[:10]
-
-                    for candidate in nearest_drivers:
-                        cursor.execute(
-                            """
-                            INSERT INTO
-                                public.emergency_request_recipients (
-                                    emergency_request_id,
-                                    driver_id,
-                                    distance_km,
-                                    delivery_status
-                                )
-                            VALUES (%s, %s, %s, 'offered')
-                            ON CONFLICT (
-                                emergency_request_id,
-                                driver_id
-                            )
-                            DO NOTHING
-                            RETURNING
-                                driver_id::text AS driver_id,
-                                distance_km,
-                                delivery_status
-                            """,
-                            (
-                                emergency["id"],
-                                candidate["driver_id"],
-                                candidate["distance_km"],
-                            ),
-                        )
-
-                        row = cursor.fetchone()
-
-                        if row:
-                            offered_drivers.append(dict(row))
 
                 return {
                     "success": True,
@@ -274,7 +363,7 @@ def create_emergency_request(
                         "single_use": True,
                     },
                     "distribution": {
-                        "maximum_recipients": 10,
+                        "maximum_recipients": MAX_REQUEST_RECIPIENTS,
                         "offered_driver_count": len(offered_drivers),
                         "offered_drivers": offered_drivers,
                         "matching_method": (
@@ -300,5 +389,8 @@ def create_emergency_request(
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail="Could not create and distribute the demonstration request.",
+            detail=(
+                "Could not create and distribute the "
+                "demonstration request."
+            ),
         )
