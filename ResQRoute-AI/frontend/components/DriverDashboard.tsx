@@ -2124,6 +2124,7 @@ function DriverStyles() {
       .driver-assignment-card,
       .driver-request-card {
         width: 100%;
+        min-width: 0;
         max-width: 100%;
         padding: clamp(14px, 2.5vw, 21px);
         overflow: hidden;
@@ -2316,7 +2317,9 @@ function DriverStyles() {
       }
 
       .driver-map-wrap {
+        display: block;
         width: 100%;
+        min-width: 0;
         max-width: 100%;
         margin-top: 15px;
         overflow: hidden;
