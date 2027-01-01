@@ -39,6 +39,7 @@ export default function AdminDriverRegistrationPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
 
   const [drivers, setDrivers] = useState<AdminDriver[]>([]);
   const [total, setTotal] = useState(0);
@@ -112,7 +113,7 @@ export default function AdminDriverRegistrationPage() {
     setError("");
     setSuccess("");
 
-    if (!adminPassword || !username.trim() || !fullName.trim()) {
+    if (!adminPassword || !username.trim() || !fullName.trim() || phoneNumber.trim().length < 7) {
       setError("Please complete all fields.");
       return;
     }
@@ -123,7 +124,8 @@ export default function AdminDriverRegistrationPage() {
       const result = await adminCreateDriver(
         adminPassword,
         username,
-        fullName
+        fullName,
+        phoneNumber
       );
 
       setSuccess(
@@ -132,6 +134,7 @@ export default function AdminDriverRegistrationPage() {
 
       setUsername("");
       setFullName("");
+      setPhoneNumber("");
 
       const refreshed = await getAdminDrivers(adminPassword);
       setDrivers(refreshed.drivers || []);
@@ -654,6 +657,23 @@ export default function AdminDriverRegistrationPage() {
               required
             />
 
+            <label style={styles.label} htmlFor="driver-phone">
+              Driver Phone Number
+            </label>
+
+            <input
+              id="driver-phone"
+              type="tel"
+              autoComplete="tel"
+              value={phoneNumber}
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              placeholder="Example: +91 9876543210"
+              minLength={7}
+              maxLength={20}
+              style={styles.input}
+              required
+            />
+
             <label style={styles.label} htmlFor="driver-username">
               Driver Username
             </label>
@@ -766,6 +786,13 @@ export default function AdminDriverRegistrationPage() {
                       {driver.is_active ? "Active" : "Disabled"}
                     </span>
                   </div>
+
+                  <p style={{ ...styles.date, marginBottom: 8 }}>
+                    Phone: {driver.phone_number || "Not provided"}
+                    {driver.phone_number && (
+                      <> · <a href={`tel:${driver.phone_number}`}>Call driver</a></>
+                    )}
+                  </p>
 
                   <p style={styles.date}>
                     Registered:{" "}
