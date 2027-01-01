@@ -1295,13 +1295,63 @@ def update_emergency_request(
 @app.delete("/api/v1/emergency-requests/{request_id}")
 def delete_emergency_request(
     request_id: UUID,
+    profile_id: Optional[UUID] = None,
     admin_secret: Optional[str] = Header(
         default=None,
         alias="X-Driver-Admin-Secret",
     ),
 ):
-    _verify_admin_secret(admin_secret)
+    # Mobile users may delete only their own still-pending request.
+    if profile_id is not None:
+        try:
+            with get_connection() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT status
+                        FROM public.emergency_requests
+                        WHERE id = %s
+                          AND mobile_profile_id = %s
+                          AND is_demo = TRUE
+                        FOR UPDATE
+                        """,
+                        (str(request_id), str(profile_id)),
+                    )
+                    request_row = cursor.fetchone()
+                    if not request_row:
+                        raise HTTPException(
+                            status_code=404,
+                            detail="Request not found for this mobile profile.",
+                        )
+                    if request_row[0] != "pending":
+                        raise HTTPException(
+                            status_code=409,
+                            detail="Only a pending request can be deleted. Accepted requests must be completed by the driver.",
+                        )
+                    cursor.execute(
+                        """
+                        DELETE FROM public.emergency_requests
+                        WHERE id = %s
+                          AND mobile_profile_id = %s
+                          AND status = 'pending'
+                        RETURNING id::text AS id, pickup_address, emergency_type, status
+                        """,
+                        (str(request_id), str(profile_id)),
+                    )
+                    deleted = cursor.fetchone()
+                    if not deleted:
+                        raise HTTPException(status_code=409, detail="The request is no longer pending.")
+                    return {
+                        "message": "Your pending demonstration request was deleted.",
+                        "request": dict(deleted),
+                        "real_world_action": False,
+                    }
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=409, detail="Could not delete this request.")
 
+    _verify_admin_secret(admin_secret)
     try:
         row = execute_returning("""
             DELETE FROM emergency_requests
@@ -1313,7 +1363,6 @@ def delete_emergency_request(
                 emergency_type,
                 status
         """, (str(request_id),))
-
         if not row:
             raise HTTPException(
                 status_code=404,
@@ -1322,12 +1371,10 @@ def delete_emergency_request(
                     "Only demonstration requests can be deleted."
                 )
             )
-
         return {
             "message": "Demonstration emergency request deleted successfully.",
             "request": row,
         }
-
     except HTTPException:
         raise
     except Exception:
