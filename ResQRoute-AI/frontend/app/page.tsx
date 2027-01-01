@@ -41,7 +41,6 @@ import {
   getHospitals,
   createRequest,
   updateRequest,
-  deleteRequest,
   getHealth,
   getOverview,
   getRequests,
@@ -437,7 +436,33 @@ export default function Home() {
         await deleteHospital(deleteTarget.id);
         setSuccess("Demonstration hospital deleted successfully.");
       } else {
-        await deleteRequest(deleteTarget.id);
+        const adminPassword = window.prompt(
+          "Enter your administrator password to delete this request:"
+        );
+
+        if (!adminPassword) {
+          setSaving(false);
+          return;
+        }
+
+        const response = await fetch(
+          `/api/admin/requests?id=${encodeURIComponent(deleteTarget.id)}`,
+          {
+            method: "DELETE",
+            headers: {
+              "x-admin-password": adminPassword,
+            },
+          }
+        );
+
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(
+            result.detail || "Could not delete this request."
+          );
+        }
+
         setSuccess("Demonstration request deleted successfully.");
       }
 
