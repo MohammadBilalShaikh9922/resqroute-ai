@@ -11,7 +11,7 @@ function sameSecret(provided: string, configured: string): boolean {
 
 export async function PATCH(
   request: NextRequest,
-  context: { params: { driverId: string } }
+  context: { params: Promise<{ driverId: string }> }
 ) {
   try {
     const adminPassword = process.env.ADMIN_PANEL_PASSWORD || "";
@@ -47,7 +47,7 @@ export async function PATCH(
     }
 
     const response = await fetch(
-      `${backendUrl}/api/v1/driver-auth/admin/drivers/${encodeURIComponent(context.params.driverId)}/phone`,
+      `${backendUrl}/api/v1/driver-auth/admin/drivers/${encodeURIComponent((await context.params).driverId)}/phone`,
       {
         method: "PATCH",
         headers: {
