@@ -7,19 +7,14 @@ from psycopg2.extras import RealDictCursor
 
 from .auth import get_current_driver
 from .db import get_connection
+from .emergency_request_distribution import (
+    distribute_pending_requests_to_eligible_drivers,
+)
 
 
 router = APIRouter(
     prefix="/api/v1/driver",
     tags=["Driver Availability - Simulation"],
-)
-
-
-ACTIVE_ASSIGNMENT_STATUSES = (
-    "assigned",
-    "en_route",
-    "arrived",
-    "transporting",
 )
 
 
@@ -47,12 +42,11 @@ def update_driver_availability(
     """
     Save a driver's latest phone location and availability.
 
+    When the driver is available, reconsider pending demo requests
+    and offer eligible nearby requests.
+
     This location is used only for nearest-driver matching in the
     simulation. It does not update ambulance GPS.
-
-    Available drivers must send both latitude and longitude.
-    Drivers with active assignments cannot become available for
-    another request.
     """
 
     if (payload.latitude is None) != (payload.longitude is None):
@@ -96,6 +90,11 @@ def update_driver_availability(
                         status_code=401,
                         detail="Driver account is inactive.",
                     )
+
+                distribution_result = {
+                    "pending_requests_checked": 0,
+                    "new_offers_created": 0,
+                }
 
                 if payload.is_available:
                     cursor.execute(
@@ -164,6 +163,12 @@ def update_driver_availability(
 
                     location = dict(cursor.fetchone())
 
+                    distribution_result = (
+                        distribute_pending_requests_to_eligible_drivers(
+                            cursor
+                        )
+                    )
+
                     return {
                         "success": True,
                         "mode": "simulation",
@@ -172,6 +177,9 @@ def update_driver_availability(
                             "demonstration requests."
                         ),
                         "availability": location,
+                        "pending_request_distribution": (
+                            distribution_result
+                        ),
                         "location_source": (
                             "driver_phone_gps_self_reported"
                         ),
@@ -179,7 +187,6 @@ def update_driver_availability(
                     }
 
                 # The driver is becoming unavailable.
-                # If coordinates are supplied, save the latest position.
                 if (
                     payload.latitude is not None
                     and payload.longitude is not None
