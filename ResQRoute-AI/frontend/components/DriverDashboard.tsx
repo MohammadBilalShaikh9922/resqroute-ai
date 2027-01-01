@@ -68,18 +68,10 @@ type GPSPosition = {
   longitude: number;
 };
 
-type MovementWarning = {
-  assignmentId: string;
-  distance: number;
-  source: "gps" | "motion";
-};
-
 type VehiclePresenceStatus =
   | "with_vehicle"
   | "away_from_vehicle"
   | "unconfirmed";
-
-const MAX_PHONE_DISTANCE_METRES = 30;
 
 const nextStatus: Record<
   string,
@@ -229,9 +221,6 @@ export default function DriverDashboard() {
   const [gpsError, setGpsError] = useState("");
   const [gpsPosition, setGpsPosition] = useState<GPSPosition | null>(null);
   const [gpsLastUpdated, setGpsLastUpdated] = useState("");
-  const [movementWarning, setMovementWarning] =
-    useState<MovementWarning | null>(null);
-
   const [expandedQR, setExpandedQR] = useState<string | null>(null);
   const [showPendingRequests, setShowPendingRequests] = useState(false);
 
@@ -245,11 +234,6 @@ export default function DriverDashboard() {
     position: GPSPosition;
   } | null>(null);
 
-  const motionHandler = useRef<((event: DeviceMotionEvent) => void) | null>(
-    null
-  );
-  const lastMotionWarningAt = useRef(0);
-
   const stopGPSTracking = useCallback(() => {
     if (
       gpsWatchId.current !== null &&
@@ -259,22 +243,14 @@ export default function DriverDashboard() {
       navigator.geolocation.clearWatch(gpsWatchId.current);
     }
 
-    if (
-      typeof window !== "undefined" &&
-      motionHandler.current
-    ) {
-      window.removeEventListener("devicemotion", motionHandler.current);
-    }
 
     gpsWatchId.current = null;
-    motionHandler.current = null;
     gpsSending.current = false;
     gpsLastSentAt.current = 0;
     gpsReferencePosition.current = null;
 
     setGpsTracking(false);
     setGpsStarting(false);
-    setMovementWarning(null);
   }, []);
 
   const loadDashboard = useCallback(
@@ -684,86 +660,6 @@ export default function DriverDashboard() {
     setGpsLastUpdated("");
     setGpsStarting(true);
 
-    // Optional phone-motion detection. GPS continues to work if this
-    // sensor is unavailable or permission is denied.
-    try {
-      if (typeof DeviceMotionEvent !== "undefined") {
-        const MotionEventConstructor =
-          DeviceMotionEvent as typeof DeviceMotionEvent & {
-            requestPermission?: () => Promise<"granted" | "denied">;
-          };
-
-        if (
-          typeof MotionEventConstructor.requestPermission === "function"
-        ) {
-          const permission =
-            await MotionEventConstructor.requestPermission();
-
-          if (permission !== "granted") {
-            setNotice(
-              "Phone motion permission was not granted. GPS tracking will still work."
-            );
-          }
-        }
-
-        const handler = (event: DeviceMotionEvent) => {
-          if (
-            !gpsAllowed.current ||
-            gpsAssignmentId.current !== assignment.assignment_id
-          ) {
-            return;
-          }
-
-          const acceleration = event.acceleration;
-          const rotation = event.rotationRate;
-
-          let magnitude = 0;
-
-          if (
-            acceleration?.x != null &&
-            acceleration.y != null &&
-            acceleration.z != null
-          ) {
-            magnitude = Math.sqrt(
-              acceleration.x ** 2 +
-                acceleration.y ** 2 +
-                acceleration.z ** 2
-            );
-          }
-
-          const rotationMagnitude = Math.max(
-            Math.abs(rotation?.alpha || 0),
-            Math.abs(rotation?.beta || 0),
-            Math.abs(rotation?.gamma || 0)
-          );
-
-          const moving =
-            magnitude > 2.2 || rotationMagnitude > 35;
-
-          const now = Date.now();
-
-          if (moving && now - lastMotionWarningAt.current > 15000) {
-            lastMotionWarningAt.current = now;
-            setMovementWarning((current) =>
-              current
-                ? current
-                : {
-                    assignmentId: assignment.assignment_id,
-                    distance: 0,
-                    source: "motion",
-                  }
-            );
-          }
-        };
-
-        motionHandler.current = handler;
-        window.addEventListener("devicemotion", handler);
-      }
-    } catch {
-      setNotice(
-        "Phone motion detection is unavailable. GPS tracking will still work."
-      );
-    }
 
     try {
       const watchId = navigator.geolocation.watchPosition(
@@ -780,33 +676,6 @@ export default function DriverDashboard() {
             longitude: position.coords.longitude,
           };
 
-          if (
-            !gpsReferencePosition.current ||
-            gpsReferencePosition.current.assignmentId !==
-              assignment.assignment_id
-          ) {
-            gpsReferencePosition.current = {
-              assignmentId: assignment.assignment_id,
-              position: currentPosition,
-            };
-          } else {
-            const distance = calculateDistanceMetres(
-              gpsReferencePosition.current.position,
-              currentPosition
-            );
-
-            if (distance >= MAX_PHONE_DISTANCE_METRES) {
-              setMovementWarning((current) =>
-                current
-                  ? current
-                  : {
-                      assignmentId: assignment.assignment_id,
-                      distance: Math.round(distance),
-                      source: "gps",
-                    }
-              );
-            }
-          }
 
           setGpsPosition(currentPosition);
 
@@ -990,17 +859,6 @@ export default function DriverDashboard() {
     } finally {
       setUpdatingAssignmentId(null);
     }
-  };
-
-  const confirmStillWithVehicle = () => {
-    if (movementWarning && gpsPosition) {
-      gpsReferencePosition.current = {
-        assignmentId: movementWarning.assignmentId,
-        position: gpsPosition,
-      };
-    }
-
-    setMovementWarning(null);
   };
 
   const activeAssignments = assignments.filter(
@@ -1791,86 +1649,6 @@ export default function DriverDashboard() {
           </div>
         )}
       </section>
-
-      {movementWarning &&
-        assignments.some(
-          (item) =>
-            item.assignment_id === movementWarning.assignmentId &&
-            item.vehicle_presence_status === "with_vehicle"
-        ) && (
-          <div className="driver-modal-overlay">
-            <div
-              className="driver-movement-modal"
-              role="alertdialog"
-              aria-modal="true"
-              aria-labelledby="driver-movement-title"
-            >
-              <div className="driver-warning-icon">
-                <AlertTriangle size={30} />
-              </div>
-              <span className="driver-eyebrow">PRESENCE CHECK</span>
-              <h2 id="driver-movement-title">Phone movement detected</h2>
-
-              {movementWarning.source === "gps" ? (
-                <p>
-                  Your phone has moved approximately{" "}
-                  <strong>{movementWarning.distance} metres</strong> from
-                  its starting GPS position.
-                </p>
-              ) : (
-                <p>
-                  Your phone motion sensors detected movement. This does
-                  not establish how far you are from the ambulance.
-                </p>
-              )}
-
-              <div className="driver-warning-threshold">
-                <span>GPS movement threshold</span>
-                <strong>30 metres</strong>
-              </div>
-
-              <p>Are you still with your assigned ambulance?</p>
-
-              <div className="driver-modal-actions">
-                <button
-                  type="button"
-                  className="driver-button driver-button-away"
-                  onClick={() => {
-                    const assignment = assignments.find(
-                      (item) =>
-                        item.assignment_id === movementWarning.assignmentId
-                    );
-
-                    if (assignment) {
-                      void handleVehiclePresenceChange(
-                        assignment,
-                        "away_from_vehicle"
-                      );
-                    }
-                    setMovementWarning(null);
-                  }}
-                >
-                  I'm away
-                </button>
-
-                <button
-                  type="button"
-                  className="driver-button driver-button-primary"
-                  onClick={confirmStillWithVehicle}
-                >
-                  <CheckCircle2 size={16} />
-                  I'm still with vehicle
-                </button>
-              </div>
-
-              <p className="driver-help-text">
-                This is a phone movement alert, not proof of the driver's
-                physical distance from the ambulance. Your confirmation
-                controls the presence status.
-              </p>
-            </div>
-          </div>
-        )}
 
       <footer className="driver-footer">
         ResQRoute AI · Driver module · Demonstration environment
