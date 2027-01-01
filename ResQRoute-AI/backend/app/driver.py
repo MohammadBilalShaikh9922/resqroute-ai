@@ -2,7 +2,6 @@ import hashlib
 import math
 from typing import Literal
 from uuid import UUID
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from psycopg2.extras import RealDictCursor
