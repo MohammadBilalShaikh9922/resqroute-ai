@@ -471,6 +471,49 @@ def disable_driver_account(
 
 
 # --------------------------------------------------
+# 6A. ADMIN: UPDATE DRIVER PHONE
+# --------------------------------------------------
+
+class DriverPhoneUpdatePayload(BaseModel):
+    phone_number: str = Field(min_length=7, max_length=20)
+
+
+@router.patch("/admin/drivers/{driver_id}/phone")
+def update_driver_phone(
+    driver_id: UUID,
+    payload: DriverPhoneUpdatePayload,
+    admin_secret: Optional[str] = Header(
+        default=None,
+        alias="X-Driver-Admin-Secret",
+    ),
+):
+    _verify_admin_secret(admin_secret)
+    updated = execute_returning(
+        """
+        UPDATE public.drivers
+        SET phone_number = %s, updated_at = NOW()
+        WHERE id = %s
+        RETURNING
+            id::text AS id,
+            username,
+            full_name,
+            phone_number,
+            is_active
+        """,
+        (payload.phone_number.strip(), str(driver_id)),
+    )
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail="Driver account not found.",
+        )
+    return {
+        "message": "Driver phone number updated.",
+        "driver": updated,
+    }
+
+
+# --------------------------------------------------
 # 7. ADMIN: REGISTER / REGENERATE AMBULANCE QR
 # --------------------------------------------------
 
