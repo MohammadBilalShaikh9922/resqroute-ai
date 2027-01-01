@@ -16,7 +16,12 @@ import {
   X,
 } from "lucide-react";
 
-import { updateRequest } from "../lib/api";
+import {
+  updateRequest,
+  getOrCreateMobileProfileId,
+  getRequesterAssignedDriverContact,
+  type RequesterAssignedDriverContact,
+} from "../lib/api";
 
 const STORAGE_KEY = "resqroute_mobile_browser_requests";
 const REQUEST_EVENT = "resqroute:mobile-request-created";
@@ -56,6 +61,7 @@ export default function MobileRecentRequests() {
   const [isExpanded, setIsExpanded] = useState(false);
   const [requests, setRequests] = useState<MobileBrowserRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [driverContacts, setDriverContacts] = useState<Record<string, RequesterAssignedDriverContact>>({});
 
   const [editingRequest, setEditingRequest] =
     useState<MobileBrowserRequest | null>(null);
@@ -94,6 +100,35 @@ export default function MobileRecentRequests() {
       window.removeEventListener("storage", loadRequests);
     };
   }, [loadRequests]);
+
+  useEffect(() => {
+    if (requests.length === 0) return;
+    let cancelled = false;
+    const refreshAssignedContacts = async () => {
+      try {
+        const profileId = getOrCreateMobileProfileId();
+        const results = await Promise.all(requests.map(async (request) => {
+          try {
+            return [request.id, await getRequesterAssignedDriverContact(request.id, profileId)] as const;
+          } catch {
+            return null;
+          }
+        }));
+        if (!cancelled) {
+          setDriverContacts((previous) => {
+            const next = { ...previous };
+            for (const item of results) if (item) next[item[0]] = item[1];
+            return next;
+          });
+        }
+      } catch {
+        // Keep request history available if contact lookup fails.
+      }
+    };
+    void refreshAssignedContacts();
+    const interval = window.setInterval(refreshAssignedContacts, 8000);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [requests]);
 
   const formatDate = (value: string) => {
     const date = new Date(value);
@@ -392,6 +427,22 @@ export default function MobileRecentRequests() {
                       {request.status || "Submitted"}
                     </span>
                   </div>
+
+                  {driverContacts[request.id]?.assigned && (
+                    <div style={{ marginTop: 13, padding: 12, borderRadius: 12, border: "1px solid #bbf7d0", background: "#f0fdf4", color: "#166534" }}>
+                      <strong style={{ display: "block", fontSize: 12 }}>Assigned driver</strong>
+                      <span style={{ display: "block", marginTop: 5, fontSize: 13 }}>
+                        {driverContacts[request.id].driver_name || "Driver assigned"}
+                      </span>
+                      {driverContacts[request.id].driver_phone ? (
+                        <a href={`tel:${driverContacts[request.id].driver_phone}`} style={{ display: "inline-flex", alignItems: "center", gap: 7, marginTop: 9, padding: "9px 12px", borderRadius: 9, background: "#15803d", color: "#ffffff", textDecoration: "none", fontSize: 12, fontWeight: 700 }}>
+                          <Phone size={15} /> Call driver · {driverContacts[request.id].driver_phone}
+                        </a>
+                      ) : (
+                        <span style={{ display: "block", marginTop: 7, fontSize: 11 }}>Driver contact number is not available.</span>
+                      )}
+                    </div>
+                  )}
 
                   <div
                     style={{
