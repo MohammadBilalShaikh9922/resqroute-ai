@@ -797,17 +797,15 @@ export const updateRequest = (
     }
   );
 
-export const deleteRequest = (requestId: string) =>
+export const deleteRequest = (requestId: string, profileId: string) =>
   request<{
     message: string;
     request: {
       id: string;
-      pickup_address: string;
-      emergency_type: string;
       status: string;
     };
   }>(
-    `/api/v1/emergency-requests/${encodeURIComponent(requestId)}`,
+    `/api/v1/emergency-requests/${encodeURIComponent(requestId)}?profile_id=${encodeURIComponent(profileId)}`,
     {
       method: "DELETE",
     }
