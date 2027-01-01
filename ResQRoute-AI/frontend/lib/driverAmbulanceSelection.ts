@@ -40,7 +40,8 @@ async function driverSelectionRequest<T>(
     throw new Error("Driver selection is available only in the browser.");
   }
 
-  const token = localStorage.getItem(DRIVER_TOKEN_KEY);
+  // Match the authentication storage used by Driver Login.
+  const token = sessionStorage.getItem(DRIVER_TOKEN_KEY);
 
   if (!token) {
     throw new Error("Please log in to your driver account.");
