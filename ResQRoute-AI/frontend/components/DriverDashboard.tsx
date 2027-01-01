@@ -285,54 +285,82 @@ export default function DriverDashboard() {
       setError("");
 
       try {
-        const [
-          requestResult,
-          assignmentResult,
-          selectionResult,
-        ] = await Promise.all([
-          getDriverRequests(),
-          getDriverAssignments(),
-          getDriverAmbulanceSelection(),
-        ]);
+        // Load each dashboard section independently. A failure in the
+        // assignments or ambulance-selection API must not hide pending requests.
+        const [requestResult, assignmentResult, selectionResult] =
+          await Promise.allSettled([
+            getDriverRequests(),
+            getDriverAssignments(),
+            getDriverAmbulanceSelection(),
+          ]);
 
-        setRequests(requestResult.requests);
-        setAmbulances(requestResult.available_ambulances);
-        setAssignments(assignmentResult.assignments);
+        const loadErrors: string[] = [];
 
-        setSelectionAmbulances(
-          selectionResult.available_ambulances || []
-        );
-
-        const selectedId = getAmbulanceId(
-          selectionResult.selected_ambulance
-        );
-
-        setSavedAmbulanceId(selectedId);
-        setDraftAmbulanceId(selectedId);
-
-        setSelectionQrVerifiedAt(
-          selectionResult.selected_ambulance?.qr_verified_at || null
-        );
-
-        setSelectionLocked(Boolean(selectionResult.switching_locked));
-
-        const active = assignmentResult.assignments.find(
-          (item) =>
-            item.assignment_status !== "completed" &&
-            item.assignment_status !== "cancelled"
-        );
-
-        if (!active || active.vehicle_presence_status !== "with_vehicle") {
-          gpsAllowed.current = false;
-          gpsAssignmentId.current = null;
-          stopGPSTracking();
-          setGpsPosition(null);
-          setGpsLastUpdated("");
+        if (requestResult.status === "fulfilled") {
+          setRequests(requestResult.value.requests || []);
+          setAmbulances(requestResult.value.available_ambulances || []);
         } else {
-          gpsAllowed.current = true;
-          gpsAssignmentId.current = active.assignment_id;
+          loadErrors.push(
+            requestResult.reason instanceof Error
+              ? `Requests: ${requestResult.reason.message}`
+              : "Requests: Could not load pending demonstration requests."
+          );
+        }
+
+        if (assignmentResult.status === "fulfilled") {
+          const currentAssignments = assignmentResult.value.assignments || [];
+          setAssignments(currentAssignments);
+
+          const active = currentAssignments.find(
+            (item) =>
+              item.assignment_status !== "completed" &&
+              item.assignment_status !== "cancelled"
+          );
+
+          if (!active || active.vehicle_presence_status !== "with_vehicle") {
+            gpsAllowed.current = false;
+            gpsAssignmentId.current = null;
+            stopGPSTracking();
+            setGpsPosition(null);
+            setGpsLastUpdated("");
+          } else {
+            gpsAllowed.current = true;
+            gpsAssignmentId.current = active.assignment_id;
+          }
+        } else {
+          loadErrors.push(
+            assignmentResult.reason instanceof Error
+              ? `Assignments: ${assignmentResult.reason.message}`
+              : "Assignments: Could not load your assignments."
+          );
+        }
+
+        if (selectionResult.status === "fulfilled") {
+          const selection = selectionResult.value;
+
+          setSelectionAmbulances(selection.available_ambulances || []);
+
+          const selectedId = getAmbulanceId(selection.selected_ambulance);
+
+          setSavedAmbulanceId(selectedId);
+          setDraftAmbulanceId(selectedId);
+          setSelectionQrVerifiedAt(
+            selection.selected_ambulance?.qr_verified_at || null
+          );
+          setSelectionLocked(Boolean(selection.switching_locked));
+        } else {
+          loadErrors.push(
+            selectionResult.reason instanceof Error
+              ? `Ambulance selection: ${selectionResult.reason.message}`
+              : "Ambulance selection: Could not load your selected ambulance."
+          );
+        }
+
+        if (loadErrors.length > 0) {
+          setError(loadErrors.join(" | "));
         }
       } catch (err) {
+        // Defensive fallback for unexpected errors outside the individual calls.
         setError(
           err instanceof Error
             ? err.message
