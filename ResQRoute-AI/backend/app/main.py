@@ -1330,6 +1330,20 @@ def delete_emergency_request(
                         )
                     cursor.execute(
                         """
+                        DELETE FROM public.emergency_request_recipients
+                        WHERE emergency_request_id = %s
+                        """,
+                        (str(request_id),),
+                    )
+                    cursor.execute(
+                        """
+                        DELETE FROM public.emergency_request_qr_tokens
+                        WHERE emergency_request_id = %s
+                        """,
+                        (str(request_id),),
+                    )
+                    cursor.execute(
+                        """
                         DELETE FROM public.emergency_requests
                         WHERE id = %s
                           AND mobile_profile_id = %s
