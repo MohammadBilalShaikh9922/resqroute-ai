@@ -3,6 +3,7 @@ import hashlib
 import math
 import secrets
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -31,6 +32,7 @@ class EmergencyRequestCreatePayload(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=500)
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    preferred_ambulance_id: Optional[UUID] = None
 
 
 def calculate_distance_km(
@@ -67,7 +69,11 @@ def calculate_distance_km(
     )
 
 
-def offer_request_to_eligible_drivers(cursor, emergency_request_id):
+def offer_request_to_eligible_drivers(
+    cursor,
+    emergency_request_id,
+    preferred_ambulance_id=None,
+):
     """
     Offer one pending demo request to drivers whose selected demo
     ambulances are available. Distance uses the same ambulance
@@ -120,6 +126,7 @@ def offer_request_to_eligible_drivers(cursor, emergency_request_id):
         """
         SELECT
             d.id::text AS driver_id,
+            a.id::text AS ambulance_id,
             a.latitude,
             a.longitude
         FROM public.drivers d
@@ -161,12 +168,21 @@ def offer_request_to_eligible_drivers(cursor, emergency_request_id):
 
         candidates.append({
             "driver_id": row["driver_id"],
+            "ambulance_id": row["ambulance_id"],
             "distance_km": round(distance, 3),
+            "is_preferred_ambulance": (
+                preferred_ambulance_id is not None
+                and str(row["ambulance_id"])
+                == str(preferred_ambulance_id)
+            ),
         })
 
     nearest_drivers = sorted(
         candidates,
-        key=lambda item: item["distance_km"],
+        key=lambda item: (
+            not item["is_preferred_ambulance"],
+            item["distance_km"],
+        ),
     )
 
     offered_drivers = []
@@ -359,6 +375,7 @@ def create_emergency_request(
                         offer_request_to_eligible_drivers(
                             cursor,
                             emergency["id"],
+                            payload.preferred_ambulance_id,
                         )
                     )
 
@@ -376,7 +393,14 @@ def create_emergency_request(
                         "offered_driver_count": len(offered_drivers),
                         "offered_drivers": offered_drivers,
                         "matching_method": (
-                            "nearest_10_by_haversine_distance"
+                            "preferred_nearest_ambulance_then_distance"
+                            if payload.preferred_ambulance_id
+                            else "nearest_10_by_haversine_distance"
+                        ),
+                        "preferred_ambulance_id": (
+                            str(payload.preferred_ambulance_id)
+                            if payload.preferred_ambulance_id
+                            else None
                         ),
                         "driver_location_freshness_minutes": 5,
                     },
