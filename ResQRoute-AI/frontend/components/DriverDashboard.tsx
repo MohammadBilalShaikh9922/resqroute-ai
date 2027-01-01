@@ -13,6 +13,7 @@ import {
   LogOut,
   MapPin,
   Navigation,
+  Phone,
   Radio,
   RefreshCw,
   ShieldAlert,
@@ -1241,6 +1242,20 @@ export default function DriverDashboard() {
                     <MapPin size={17} />
                     <span>{assignment.pickup_address}</span>
                   </div>
+
+                  <div className="driver-info-line">
+                    <UserRound size={17} />
+                    <span>Requester: {assignment.caller_name || "Not provided"}</span>
+                  </div>
+
+                  {assignment.contact_number && (
+                    <div className="driver-info-line">
+                      <Phone size={17} />
+                      <a href={`tel:${assignment.contact_number}`}>
+                        Call requester · {assignment.contact_number}
+                      </a>
+                    </div>
+                  )}
 
                   <div className="driver-info-line">
                     <Clock3 size={17} />
