@@ -844,6 +844,9 @@ export type RequesterAssignedDriverContact = {
   assignment_status: string | null;
   driver_name: string | null;
   driver_phone: string | null;
+  accepted_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
 };
 
 export const getRequesterAssignedDriverContact = (
