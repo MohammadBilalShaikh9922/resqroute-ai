@@ -12,12 +12,14 @@ import {
   Pencil,
   Phone,
   RefreshCw,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
 
 import {
   updateRequest,
+  deleteRequest,
   getOrCreateMobileProfileId,
   getRequesterAssignedDriverContact,
   type RequesterAssignedDriverContact,
@@ -72,6 +74,7 @@ export default function MobileRecentRequests() {
   const [priority, setPriority] = useState("high");
 
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const [editError, setEditError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -153,6 +156,41 @@ export default function MobileRecentRequests() {
 
     setEditingRequest(null);
     setEditError("");
+  };
+
+  const handleDeleteRequest = async (request: MobileBrowserRequest) => {
+    if ((request.status || "").toLowerCase() !== "pending") {
+      setSuccessMessage("Only a pending request can be deleted. Accepted requests must be completed by the driver.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Delete this request? This is available only before a driver accepts it."
+    );
+    if (!confirmed) return;
+
+    setDeletingId(request.id);
+    setSuccessMessage("");
+    setEditError("");
+    try {
+      await deleteRequest(request.id, getOrCreateMobileProfileId());
+      const remaining = requests.filter((item) => item.id !== request.id);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+      window.dispatchEvent(new Event(REQUEST_EVENT));
+      setRequests(remaining);
+      setDriverContacts((previous) => {
+        const next = { ...previous };
+        delete next[request.id];
+        return next;
+      });
+      setSuccessMessage("Your mistaken request was deleted.");
+    } catch (error) {
+      setSuccessMessage(
+        error instanceof Error ? error.message : "Could not delete this request."
+      );
+    } finally {
+      setDeletingId("");
+    }
   };
 
   const handleSaveEdit = async (
@@ -508,17 +546,19 @@ export default function MobileRecentRequests() {
                     </span>
                   </div>
 
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 14 }}>
                   <button
                     type="button"
                     onClick={() => openEdit(request)}
+                    disabled={(request.status || "").toLowerCase() !== "pending" || Boolean(deletingId)}
+
                     style={{
                       width: "100%",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                       gap: 8,
-                      marginTop: 14,
-                      padding: "11px 14px",
+                      padding: "11px 10px",
                       border: "1px solid #d1d5db",
                       borderRadius: 11,
                       background: "#f9fafb",
@@ -531,6 +571,30 @@ export default function MobileRecentRequests() {
                     <Pencil size={15} />
                     Edit Request
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteRequest(request)}
+                    disabled={(request.status || "").toLowerCase() !== "pending" || Boolean(deletingId)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 7,
+                      padding: "11px 10px",
+                      border: "1px solid #fecaca",
+                      borderRadius: 11,
+                      background: "#fff7f7",
+                      color: "#b91c1c",
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: (request.status || "").toLowerCase() !== "pending" ? "not-allowed" : "pointer",
+                      opacity: (request.status || "").toLowerCase() !== "pending" ? 0.5 : 1,
+                    }}
+                  >
+                    {deletingId === request.id ? <RefreshCw size={15} /> : <Trash2 size={15} />}
+                    {deletingId === request.id ? "Deleting..." : "Delete"}
+                  </button>
+                  </div>
                 </article>
               ))}
             </div>
