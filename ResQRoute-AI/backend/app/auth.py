@@ -34,6 +34,7 @@ class DriverLoginPayload(BaseModel):
 class DriverCreatePayload(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     full_name: str = Field(min_length=2, max_length=120)
+    phone_number: str = Field(min_length=7, max_length=20)
 
 
 def _normalize_username(username: str) -> str:
@@ -336,6 +337,7 @@ def create_driver_account(
 
     username = _normalize_username(payload.username)
     full_name = payload.full_name.strip()
+    phone_number = payload.phone_number.strip()
 
     if len(full_name) < 2:
         raise HTTPException(
@@ -350,14 +352,16 @@ def create_driver_account(
                 username,
                 email,
                 full_name,
+                phone_number,
                 password_hash,
                 is_active
             )
-            VALUES (%s, NULL, %s, NULL, TRUE)
+            VALUES (%s, NULL, %s, %s, NULL, TRUE)
             RETURNING
                 id::text AS id,
                 username,
                 full_name,
+                phone_number,
                 is_active,
                 created_at
             """,
