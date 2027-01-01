@@ -491,46 +491,51 @@ def get_requester_assigned_driver(
     request_id: UUID,
     profile_id: UUID,
 ):
-    """Return assigned driver contact only to the profile that created this request."""
+    """Return this profile's request status and its assigned driver snapshot."""
     try:
         with get_connection() as connection:
             with connection.cursor(cursor_factory=RealDictCursor) as cursor:
                 cursor.execute(
                     """
                     SELECT
-                        d.full_name AS driver_name,
-                        d.phone_number AS driver_phone
+                        er.status AS request_status,
+                        da.status AS assignment_status,
+                        COALESCE(da.accepted_driver_name, d.full_name) AS driver_name,
+                        COALESCE(da.accepted_driver_phone, d.phone_number) AS driver_phone
                     FROM public.emergency_requests er
-                    INNER JOIN public.dispatch_assignments da
-                        ON da.emergency_request_id = er.id
-                    INNER JOIN public.drivers d
+                    LEFT JOIN LATERAL (
+                        SELECT da.*
+                        FROM public.dispatch_assignments da
+                        WHERE da.emergency_request_id = er.id
+                        ORDER BY da.assigned_at DESC
+                        LIMIT 1
+                    ) da ON TRUE
+                    LEFT JOIN public.drivers d
                         ON d.id = da.driver_id
                     WHERE er.id = %s
                       AND er.mobile_profile_id = %s
                       AND er.is_demo = TRUE
-                      AND er.status IN ('assigned', 'en_route')
-                      AND da.status IN (
-                          'assigned', 'en_route', 'arrived', 'transporting'
-                      )
-                    ORDER BY da.assigned_at DESC
                     LIMIT 1
                     """,
                     (str(request_id), str(profile_id)),
                 )
-                driver = cursor.fetchone()
-                if not driver:
-                    return {
-                        "assigned": False,
-                        "driver_name": None,
-                        "driver_phone": None,
-                    }
+                row = cursor.fetchone()
+                if not row:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Request not found for this mobile profile.",
+                    )
                 return {
-                    "assigned": True,
-                    "driver_name": driver["driver_name"],
-                    "driver_phone": driver["driver_phone"],
+                    "assigned": row["assignment_status"] in ACTIVE_ASSIGNMENT_STATUSES or row["assignment_status"] == "completed",
+                    "request_status": row["request_status"],
+                    "assignment_status": row["assignment_status"],
+                    "driver_name": row["driver_name"],
+                    "driver_phone": row["driver_phone"],
                 }
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail="Could not load assigned driver contact information.",
+            detail="Could not load request status and driver contact information.",
         )
