@@ -785,7 +785,7 @@ function DriverNavigationMap({
               }}
               bubblingMouseEvents={false}
             >
-              <Popup>
+              <Popup className="driver-navigation-popup" maxWidth={280} minWidth={190}>
                 <strong>Ambulance / Driver</strong>
                 <br />
                 Current device GPS position
@@ -809,7 +809,7 @@ function DriverNavigationMap({
               }}
               bubblingMouseEvents={false}
             >
-              <Popup>
+              <Popup className="driver-navigation-popup" maxWidth={280} minWidth={190}>
                 <strong>Pickup location</strong>
                 <br />
                 Demonstration requester point
@@ -833,7 +833,7 @@ function DriverNavigationMap({
               }}
               bubblingMouseEvents={false}
             >
-              <Popup>
+              <Popup className="driver-navigation-popup" maxWidth={280} minWidth={190}>
                 <strong>
                   {hospitalName || "Demo hospital"}
                 </strong>
@@ -848,10 +848,13 @@ function DriverNavigationMap({
             <>
               <Polyline
                 positions={route.coordinates}
+                pane="overlayPane"
+                interactive={false}
+                smoothFactor={1}
                 pathOptions={{
                   color: "#ffffff",
-                  weight: 10,
-                  opacity: 0.9,
+                  weight: 11,
+                  opacity: 1,
                   lineCap: "round",
                   lineJoin: "round",
                 }}
@@ -859,9 +862,12 @@ function DriverNavigationMap({
 
               <Polyline
                 positions={route.coordinates}
+                pane="overlayPane"
+                interactive={false}
+                smoothFactor={1}
                 pathOptions={{
-                  color: "#2563eb",
-                  weight: 6,
+                  color: "#1d4ed8",
+                  weight: 7,
                   opacity: 1,
                   lineCap: "round",
                   lineJoin: "round",
@@ -1065,6 +1071,31 @@ function DriverNavigationMap({
           </div>
         </div>
       )}
+
+      <style jsx global>{`
+        .driver-navigation-popup .leaflet-popup-content-wrapper {
+          min-width: 190px !important;
+          max-width: 280px !important;
+          border-radius: 12px !important;
+        }
+        .driver-navigation-popup .leaflet-popup-content {
+          width: auto !important;
+          min-width: 160px !important;
+          max-width: 250px !important;
+          margin: 12px 15px !important;
+          color: #172033 !important;
+          font-size: 13px !important;
+          line-height: 1.55 !important;
+          white-space: normal !important;
+          overflow-wrap: break-word !important;
+          word-break: normal !important;
+        }
+        .driver-navigation-popup .leaflet-popup-content strong {
+          display: inline !important;
+          white-space: normal !important;
+          word-break: normal !important;
+        }
+      `}</style>
 
       <p style={styles.disclaimer}>
         Demonstration navigation only. Routes and travel estimates
