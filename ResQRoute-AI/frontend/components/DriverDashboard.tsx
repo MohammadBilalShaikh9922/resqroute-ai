@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 
 import AmbulanceQRScanner from "./AmbulanceQRScanner";
+import DriverSelectionQRScanner from "./DriverSelectionQRScanner";
+
 import {
   acceptDriverRequest,
   getDriverRequests,
@@ -45,6 +47,7 @@ import {
   getDriverAmbulanceSelection,
   saveDriverAmbulanceSelection,
   type DriverSelectionAmbulance,
+  type DriverAmbulanceQRVerificationResponse,
 } from "../lib/driverAmbulanceSelection";
 
 const DriverNavigationMap = dynamic(
@@ -194,11 +197,15 @@ export default function DriverDashboard() {
   );
   const [assignments, setAssignments] = useState<DriverAssignment[]>([]);
 
-  // The driver's standalone ambulance selection.
+  // Saved ambulance and dropdown draft must remain separate.
   const [selectionAmbulances, setSelectionAmbulances] = useState<
     DriverSelectionAmbulance[]
   >([]);
-  const [selectedAmbulanceId, setSelectedAmbulanceId] = useState("");
+  const [savedAmbulanceId, setSavedAmbulanceId] = useState("");
+  const [draftAmbulanceId, setDraftAmbulanceId] = useState("");
+  const [selectionQrVerifiedAt, setSelectionQrVerifiedAt] = useState<
+    string | null
+  >(null);
   const [selectionLocked, setSelectionLocked] = useState(false);
   const [selectionLoading, setSelectionLoading] = useState(false);
   const [selectionSaving, setSelectionSaving] = useState(false);
@@ -300,7 +307,13 @@ export default function DriverDashboard() {
           selectionResult.selected_ambulance
         );
 
-        setSelectedAmbulanceId(selectedId);
+        setSavedAmbulanceId(selectedId);
+        setDraftAmbulanceId(selectedId);
+
+        setSelectionQrVerifiedAt(
+          selectionResult.selected_ambulance?.qr_verified_at || null
+        );
+
         setSelectionLocked(Boolean(selectionResult.switching_locked));
 
         const active = assignmentResult.assignments.find(
@@ -435,7 +448,9 @@ export default function DriverDashboard() {
       setAmbulances([]);
       setAssignments([]);
       setSelectionAmbulances([]);
-      setSelectedAmbulanceId("");
+      setSavedAmbulanceId("");
+      setDraftAmbulanceId("");
+      setSelectionQrVerifiedAt(null);
       setSelectionLocked(false);
       setGpsPosition(null);
       setGpsLastUpdated("");
@@ -446,8 +461,13 @@ export default function DriverDashboard() {
   };
 
   const handleAmbulanceSelection = async () => {
-    if (!selectedAmbulanceId) {
+    if (!draftAmbulanceId) {
       setError("Please select an available ambulance.");
+      return;
+    }
+
+    if (draftAmbulanceId === savedAmbulanceId) {
+      setError("Choose a different ambulance before switching.");
       return;
     }
 
@@ -459,7 +479,7 @@ export default function DriverDashboard() {
     }
 
     const selected = selectionAmbulances.find(
-      (item) => getAmbulanceId(item) === selectedAmbulanceId
+      (item) => getAmbulanceId(item) === draftAmbulanceId
     );
 
     if (!selected) {
@@ -473,17 +493,22 @@ export default function DriverDashboard() {
 
     try {
       const result = await saveDriverAmbulanceSelection(
-        selectedAmbulanceId
+        draftAmbulanceId
       );
 
-      const savedAmbulanceId = getAmbulanceId(
+      const newSavedAmbulanceId = getAmbulanceId(
         result.selected_ambulance
       );
 
-      setSelectedAmbulanceId(savedAmbulanceId);
+      setSavedAmbulanceId(newSavedAmbulanceId);
+      setDraftAmbulanceId(newSavedAmbulanceId);
+
+      // Every ambulance switch requires a fresh QR verification.
+      setSelectionQrVerifiedAt(null);
+
       setNotice(
         result.message ||
-          `Ambulance ${result.selected_ambulance.vehicle_code} selected successfully.`
+          `Ambulance ${result.selected_ambulance.vehicle_code} selected. Scan its ambulance QR code to verify it.`
       );
 
       await loadDashboard(false);
@@ -498,6 +523,17 @@ export default function DriverDashboard() {
     } finally {
       setSelectionSaving(false);
     }
+  };
+
+  const handleSelectionQRSuccess = (
+    result: DriverAmbulanceQRVerificationResponse
+  ) => {
+    setSelectionQrVerifiedAt(result.qr_verified_at);
+    setNotice(
+      result.message ||
+        `QR verification successful for ${result.vehicle_code}.`
+    );
+    setError("");
   };
 
   const handleVehiclePresenceChange = async (
@@ -820,10 +856,22 @@ export default function DriverDashboard() {
   };
 
   const handleAccept = async (request: DriverEmergencyRequest) => {
-    const ambulanceId = selectedAmbulanceId;
+    const ambulanceId = savedAmbulanceId;
 
     if (!ambulanceId) {
       setError("Select and save an available ambulance first.");
+      return;
+    }
+
+    if (!selectionQrVerifiedAt) {
+      setError(
+        "Scan and verify the QR code attached to your selected ambulance before accepting a request."
+      );
+      return;
+    }
+
+    if (draftAmbulanceId !== savedAmbulanceId) {
+      setError("Save your ambulance selection before accepting a request.");
       return;
     }
 
@@ -921,9 +969,9 @@ export default function DriverDashboard() {
 
   const selectedAmbulance =
     selectionAmbulances.find(
-      (item) => getAmbulanceId(item) === selectedAmbulanceId
+      (item) => getAmbulanceId(item) === savedAmbulanceId
     ) ||
-    ambulances.find((item) => item.id === selectedAmbulanceId) ||
+    ambulances.find((item) => item.id === savedAmbulanceId) ||
     null;
 
   const canSwitchAmbulance =
@@ -1145,13 +1193,13 @@ export default function DriverDashboard() {
                 <select
                   id="driver-global-ambulance"
                   className="driver-global-ambulance-select"
-                  value={selectedAmbulanceId}
+                  value={draftAmbulanceId}
                   disabled={
                     !canSwitchAmbulance ||
                     selectionAmbulances.length === 0
                   }
                   onChange={(event) =>
-                    setSelectedAmbulanceId(event.target.value)
+                    setDraftAmbulanceId(event.target.value)
                   }
                 >
                   <option value="">Select an ambulance</option>
@@ -1174,9 +1222,8 @@ export default function DriverDashboard() {
                   onClick={() => void handleAmbulanceSelection()}
                   disabled={
                     !canSwitchAmbulance ||
-                    !selectedAmbulanceId ||
-                    selectedAmbulanceId ===
-                      getAmbulanceId(selectedAmbulance) ||
+                    !draftAmbulanceId ||
+                    draftAmbulanceId === savedAmbulanceId ||
                     selectionAmbulances.length === 0
                   }
                 >
@@ -1200,10 +1247,48 @@ export default function DriverDashboard() {
                 </p>
               )}
 
+            {selectedAmbulance && !selectionQrVerifiedAt && (
+              <div className="driver-selection-qr-section">
+                <div className="driver-selection-qr-heading">
+                  <ShieldAlert size={19} />
+                  <div>
+                    <strong>Verify your selected ambulance</strong>
+                    <span>
+                      Scan the QR code attached to{" "}
+                      {selectedAmbulance.vehicle_code}.
+                    </span>
+                  </div>
+                </div>
+
+                <DriverSelectionQRScanner
+                  key={savedAmbulanceId}
+                  vehicleCode={selectedAmbulance.vehicle_code}
+                  onSuccess={handleSelectionQRSuccess}
+                />
+
+                <p className="driver-help-text">
+                  Only the active QR code registered to this selected
+                  ambulance will pass verification. A QR code belonging to
+                  another ambulance will be rejected.
+                </p>
+              </div>
+            )}
+
+            {selectedAmbulance && selectionQrVerifiedAt && (
+              <div className="driver-selection-lock-note driver-selection-qr-success">
+                <CheckCircle2 size={17} />
+                <span>
+                  Ambulance QR verified for{" "}
+                  <strong>{selectedAmbulance.vehicle_code}</strong> at{" "}
+                  {formatDate(selectionQrVerifiedAt)}.
+                </span>
+              </div>
+            )}
+
             <p className="driver-help-text">
-              Select your vehicle here before accepting a request. The
-              selected ambulance will be used for your next accepted
-              assignment.
+              Select your vehicle and verify its ambulance QR code before
+              accepting a request. The selected ambulance will be used for
+              your next accepted assignment.
             </p>
           </>
         )}
@@ -1572,8 +1657,10 @@ export default function DriverDashboard() {
                 {requests.map((request) => {
                   const busy = acceptingId === request.id;
                   const canAccept =
-                    Boolean(selectedAmbulanceId) &&
+                    Boolean(savedAmbulanceId) &&
                     Boolean(selectedAmbulance) &&
+                    Boolean(selectionQrVerifiedAt) &&
+                    draftAmbulanceId === savedAmbulanceId &&
                     !selectionSaving &&
                     !selectionLocked &&
                     activeAssignments.length === 0;
@@ -1638,6 +1725,13 @@ export default function DriverDashboard() {
                         <p className="driver-inline-error">
                           Select and save an available ambulance in the My
                           Ambulance section before accepting a request.
+                        </p>
+                      )}
+
+                      {selectedAmbulance && !selectionQrVerifiedAt && (
+                        <p className="driver-inline-error">
+                          Verify the selected ambulance by scanning its QR
+                          code before accepting a request.
                         </p>
                       )}
 
@@ -2414,6 +2508,49 @@ function DriverStyles() {
       .driver-selection-lock-note svg {
         flex: 0 0 auto;
         margin-top: 1px;
+      }
+
+      .driver-selection-qr-section {
+        margin-top: 16px;
+        padding: 14px;
+        border: 1px solid #355d40;
+        border-radius: 11px;
+        background: #0b1710;
+      }
+
+      .driver-selection-qr-heading {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin-bottom: 12px;
+        color: #77e49a;
+      }
+
+      .driver-selection-qr-heading > svg {
+        flex: 0 0 auto;
+        margin-top: 2px;
+      }
+
+      .driver-selection-qr-heading div {
+        display: grid;
+        gap: 4px;
+      }
+
+      .driver-selection-qr-heading strong {
+        color: #eaf7ed;
+        font-size: 14px;
+      }
+
+      .driver-selection-qr-heading span {
+        color: #9eb3a3;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .driver-selection-qr-success {
+        color: #a7edb8;
+        background: #10251a;
+        border-color: #28583a;
       }
 
       .driver-request-selected-ambulance {
