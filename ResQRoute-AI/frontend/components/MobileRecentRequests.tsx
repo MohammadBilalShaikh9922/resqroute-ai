@@ -118,11 +118,26 @@ export default function MobileRecentRequests() {
           }
         }));
         if (!cancelled) {
+          const statusUpdates = new Map<string, string>();
           setDriverContacts((previous) => {
             const next = { ...previous };
-            for (const item of results) if (item) next[item[0]] = item[1];
+            for (const item of results) {
+              if (!item) continue;
+              next[item[0]] = item[1];
+              statusUpdates.set(item[0], item[1].request_status);
+            }
             return next;
           });
+          if (statusUpdates.size > 0) {
+            setRequests((previous) => {
+              const updated = previous.map((request) => ({
+                ...request,
+                status: statusUpdates.get(request.id) || request.status,
+              }));
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+              return updated;
+            });
+          }
         }
       } catch {
         // Keep request history available if contact lookup fails.
