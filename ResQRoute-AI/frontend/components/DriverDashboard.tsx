@@ -412,6 +412,20 @@ export default function DriverDashboard() {
     };
   }, [loadDashboard]);
 
+  // Keep the driver's request inbox synchronized while logged in.
+  // The backend only returns offers addressed to this driver account.
+  useEffect(() => {
+    if (!driver) return;
+
+    const refreshTimer = window.setInterval(() => {
+      void loadDashboard(false);
+    }, 10000);
+
+    return () => {
+      window.clearInterval(refreshTimer);
+    };
+  }, [driver, loadDashboard]);
+
   useEffect(() => {
     return () => {
       if (
