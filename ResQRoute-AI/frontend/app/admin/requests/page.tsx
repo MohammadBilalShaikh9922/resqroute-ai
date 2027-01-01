@@ -34,6 +34,14 @@ type EmergencyRequest = {
   latitude?: number | null;
   longitude?: number | null;
   is_demo?: boolean;
+  accepted_driver_id?: string | null;
+  accepted_driver_name?: string | null;
+  accepted_driver_phone?: string | null;
+  accepted_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  assignment_status?: string | null;
+  assigned_ambulance_id?: string | null;
 };
 
 type EditForm = {
@@ -254,6 +262,14 @@ export default function AdminEmergencyRequestsPage() {
       "latitude",
       "longitude",
       "is_demo",
+      "accepted_driver_id",
+      "accepted_driver_name",
+      "accepted_driver_phone",
+      "accepted_at",
+      "started_at",
+      "completed_at",
+      "assignment_status",
+      "assigned_ambulance_id",
     ];
 
     const escapeCSV = (value: unknown) => {
@@ -565,6 +581,23 @@ export default function AdminEmergencyRequestsPage() {
                           Call Caller
                         </a>
                       )}
+
+                      <div style={{ marginTop: 14, padding: 13, borderRadius: 12, border: "1px solid #dbeafe", background: "#f8fbff" }}>
+                        <strong style={{ display: "block", color: "#1e3a8a", fontSize: 12, marginBottom: 9 }}>DRIVER & RESPONSE TIMELINE</strong>
+                        <div style={{ display: "grid", gap: 7, fontSize: 12, color: "#334155" }}>
+                          <div><b>Accepted by:</b> {item.accepted_driver_name || "Not accepted yet"}</div>
+                          <div><b>Driver contact:</b> {item.accepted_driver_phone || "Not available"}</div>
+                          <div><b>Ambulance:</b> {item.assigned_ambulance_id || "Not assigned"}</div>
+                          <div><b>Accepted:</b> {item.accepted_at ? new Date(item.accepted_at).toLocaleString() : "—"}</div>
+                          <div><b>Started:</b> {item.started_at ? new Date(item.started_at).toLocaleString() : "—"}</div>
+                          <div><b>Completed:</b> {item.completed_at ? new Date(item.completed_at).toLocaleString() : "—"}</div>
+                        </div>
+                        {item.accepted_driver_phone && (
+                          <a href={`tel:${item.accepted_driver_phone.replace(/[^\d+]/g, "")}`} style={{ ...styles.callButton, marginTop: 10 }}>
+                            <Phone size={16} /> Call Assigned Driver
+                          </a>
+                        )}
+                      </div>
 
                       <div style={styles.requestFooter}>
                         <span style={styles.emergencyType}>
