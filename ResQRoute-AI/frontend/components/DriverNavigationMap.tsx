@@ -646,10 +646,7 @@ function DriverNavigationMap({
         speak(nextStep.instruction);
       }
 
-      const nextIndex = Math.min(
-        currentIndex + 1,
-        route.steps.length - 1
-      );
+      const nextIndex = currentIndex + 1;
       activeStepIndexRef.current = nextIndex;
       setActiveStepIndex(nextIndex);
     }
