@@ -64,6 +64,11 @@ type OSRMStep = {
 
 type OSRMResponse = {
   code?: string;
+  waypoints?: {
+    distance?: number;
+    location?: [number, number];
+    name?: string;
+  }[];
   routes?: {
     distance: number;
     duration: number;
@@ -280,6 +285,7 @@ function DriverNavigationMap({
   const [route, setRoute] = useState<RouteResult | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState("");
+  const [routeWarning, setRouteWarning] = useState("");
 
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
@@ -292,6 +298,7 @@ function DriverNavigationMap({
   const lastRoutedPosition = useRef<Coordinate | null>(null);
   const lastDestinationKey = useRef("");
   const requestNumber = useRef(0);
+  const lastRouteRequestAt = useRef(0);
   const arrivedDestinationRef = useRef("");
 
   const destination = useMemo(() => {
@@ -397,6 +404,7 @@ function DriverNavigationMap({
     if (!driverPosition || !destination) {
       requestNumber.current += 1;
       setRoute(null);
+      setRouteWarning("");
       setRouteLoading(false);
       setActiveStepIndex(0);
       activeStepIndexRef.current = 0;
@@ -420,12 +428,33 @@ function DriverNavigationMap({
         driverPosition
       ) >= 100;
 
-    if (!destinationChanged && !movedEnough) {
+    const distanceFromRoute = route?.coordinates.length
+      ? route.coordinates.reduce((nearest, [latitude, longitude]) => {
+          return Math.min(
+            nearest,
+            distanceBetween(driverPosition, { latitude, longitude })
+          );
+        }, Number.POSITIVE_INFINITY)
+      : 0;
+    const offRoute = Boolean(
+      route &&
+      route.coordinates.length > 0 &&
+      distanceFromRoute > 100
+    );
+    const rerouteCooldownPassed =
+      Date.now() - lastRouteRequestAt.current >= 15000;
+
+    if (
+      !destinationChanged &&
+      !movedEnough &&
+      !(offRoute && rerouteCooldownPassed)
+    ) {
       return;
     }
 
     lastDestinationKey.current = destinationKey;
     lastRoutedPosition.current = driverPosition;
+    lastRouteRequestAt.current = Date.now();
 
     if (destinationChanged) {
       setRoute(null);
@@ -451,7 +480,7 @@ function DriverNavigationMap({
         const url =
           "https://router.project-osrm.org/route/v1/driving/" +
           `${start};${end}` +
-          "?overview=full&geometries=geojson&steps=true";
+          "?overview=full&geometries=geojson&steps=true&alternatives=3&continue_straight=default";
 
         const response = await fetch(url);
 
@@ -473,7 +502,17 @@ function DriverNavigationMap({
           );
         }
 
-        const selectedRoute = data.routes[0];
+        // Prefer the fastest road option returned by OSRM.
+        // Alternatives still depend on OpenStreetMap road coverage.
+        const selectedRoute = [...data.routes].sort(
+          (first, second) => first.duration - second.duration
+        )[0];
+
+        const snapDistances = (data.waypoints || [])
+          .map((waypoint) => waypoint.distance || 0);
+        const maximumSnapDistance = snapDistances.length
+          ? Math.max(...snapDistances)
+          : 0;
 
         const coordinates: [number, number][] =
           selectedRoute.geometry.coordinates.map(
@@ -513,6 +552,11 @@ function DriverNavigationMap({
             duration: selectedRoute.duration,
             steps,
           });
+          setRouteWarning(
+            maximumSnapDistance > 100
+              ? `Routing service placed a route endpoint about ${Math.round(maximumSnapDistance)} m from the supplied GPS point. Check the map and destination pin before following directions.`
+              : ""
+          );
 
           if (destinationChanged) {
             setActiveStepIndex(0);
@@ -539,6 +583,7 @@ function DriverNavigationMap({
           currentRequest === requestNumber.current
         ) {
           setRoute(null);
+          setRouteWarning("");
           setRouteError(
             error instanceof Error
               ? error.message
@@ -566,6 +611,7 @@ function DriverNavigationMap({
     destinationKey,
     destination?.latitude,
     destination?.longitude,
+    route?.coordinates,
     speak,
   ]);
 
@@ -575,7 +621,6 @@ function DriverNavigationMap({
    */
   useEffect(() => {
     if (
-      !voiceEnabled ||
       !driverPosition ||
       !route ||
       route.steps.length === 0
@@ -586,14 +631,7 @@ function DriverNavigationMap({
     const currentIndex = activeStepIndexRef.current;
     const nextStep = route.steps[currentIndex];
 
-    if (!nextStep) {
-      return;
-    }
-
-    if (!nextStep.location) {
-      const nextIndex = currentIndex + 1;
-      activeStepIndexRef.current = nextIndex;
-      setActiveStepIndex(nextIndex);
+    if (!nextStep?.location) {
       return;
     }
 
@@ -602,11 +640,16 @@ function DriverNavigationMap({
       nextStep.location
     );
 
-    // Announce the next maneuver when within approximately 100 metres.
-    if (distanceToManeuver <= 100) {
-      speak(nextStep.instruction);
+    // Written guidance advances with GPS even when voice is muted.
+    if (distanceToManeuver <= 45) {
+      if (voiceEnabled) {
+        speak(nextStep.instruction);
+      }
 
-      const nextIndex = currentIndex + 1;
+      const nextIndex = Math.min(
+        currentIndex + 1,
+        route.steps.length - 1
+      );
       activeStepIndexRef.current = nextIndex;
       setActiveStepIndex(nextIndex);
     }
@@ -896,7 +939,62 @@ function DriverNavigationMap({
         </div>
       )}
 
-      {/* Route summary only; written turn-by-turn list removed. */}
+      {routeWarning && (
+        <div role="status" style={styles.warning}>
+          {routeWarning}
+        </div>
+      )}
+
+      {route && route.steps.length > 0 && (
+        <div style={styles.guidancePanel}>
+          <div style={styles.guidanceHeading}>
+            <div>
+              <span style={styles.guidanceEyebrow}>FOLLOW THIS ROUTE</span>
+              <strong>Turn-by-turn directions</strong>
+            </div>
+            <span style={styles.stepCount}>
+              {Math.min(activeStepIndex + 1, route.steps.length)} / {route.steps.length}
+            </span>
+          </div>
+
+          <div style={styles.currentStep}>
+            <span style={styles.currentStepLabel}>NEXT INSTRUCTION</span>
+            <strong>
+              {route.steps[activeStepIndex]?.instruction ||
+                "Continue along the highlighted route"}
+            </strong>
+            <span>
+              {route.steps[activeStepIndex]
+                ? formatDistance(route.steps[activeStepIndex].distance)
+                : ""}
+            </span>
+          </div>
+
+          <ol style={styles.stepList}>
+            {route.steps.map((step, index) => (
+              <li
+                key={`${index}-${step.instruction}`}
+                style={{
+                  ...styles.stepItem,
+                  ...(index === activeStepIndex
+                    ? styles.activeStepItem
+                    : {}),
+                }}
+              >
+                <span style={styles.stepNumber}>{index + 1}</span>
+                <span style={styles.stepText}>
+                  <strong>{step.instruction}</strong>
+                  <small>{formatDistance(step.distance)}</small>
+                </span>
+                {index === activeStepIndex && (
+                  <span style={styles.nowLabel}>NOW</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       {route && (
         <div style={styles.metrics}>
           <div style={styles.metric}>
@@ -1182,6 +1280,113 @@ const styles: Record<string, React.CSSProperties> = {
   metricDescription: {
     color: "#64748b",
     fontSize: "11px",
+  },
+  warning: {
+    marginTop: "12px",
+    padding: "12px 14px",
+    border: "1px solid #f1d49a",
+    borderRadius: "9px",
+    color: "#7c4a03",
+    background: "#fff8e8",
+    fontSize: "12px",
+    lineHeight: 1.55,
+  },
+  guidancePanel: {
+    marginTop: "16px",
+    padding: "15px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "12px",
+    background: "#f8fafc",
+  },
+  guidanceHeading: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    color: "#172033",
+    fontSize: "14px",
+  },
+  guidanceEyebrow: {
+    display: "block",
+    marginBottom: "5px",
+    color: "#2563eb",
+    fontSize: "9px",
+    fontWeight: 900,
+    letterSpacing: "1px",
+  },
+  stepCount: {
+    flex: "0 0 auto",
+    padding: "6px 9px",
+    borderRadius: "20px",
+    color: "#1d4ed8",
+    background: "#dbeafe",
+    fontSize: "10px",
+    fontWeight: 900,
+  },
+  currentStep: {
+    display: "grid",
+    gap: "7px",
+    marginTop: "13px",
+    padding: "14px",
+    border: "1px solid #93c5fd",
+    borderRadius: "10px",
+    color: "#172033",
+    background: "#eff6ff",
+  },
+  currentStepLabel: {
+    color: "#1d4ed8",
+    fontSize: "9px",
+    fontWeight: 900,
+    letterSpacing: "0.8px",
+  },
+  stepList: {
+    display: "grid",
+    gap: "7px",
+    maxHeight: "270px",
+    overflowY: "auto",
+    margin: "13px 0 0",
+    padding: 0,
+    listStyle: "none",
+  },
+  stepItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    padding: "10px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "9px",
+    background: "#ffffff",
+    color: "#334155",
+  },
+  activeStepItem: {
+    borderColor: "#60a5fa",
+    background: "#eff6ff",
+  },
+  stepNumber: {
+    display: "grid",
+    placeItems: "center",
+    flex: "0 0 25px",
+    width: "25px",
+    height: "25px",
+    borderRadius: "50%",
+    color: "#1d4ed8",
+    background: "#dbeafe",
+    fontSize: "10px",
+    fontWeight: 900,
+  },
+  stepText: {
+    display: "grid",
+    flex: 1,
+    gap: "4px",
+    minWidth: 0,
+    fontSize: "12px",
+    lineHeight: 1.45,
+  },
+  nowLabel: {
+    flex: "0 0 auto",
+    color: "#166534",
+    fontSize: "9px",
+    fontWeight: 900,
   },
   disclaimer: {
     marginTop: "17px",
