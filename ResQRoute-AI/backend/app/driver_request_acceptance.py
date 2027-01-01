@@ -49,7 +49,7 @@ def accept_only_offered_request(
                 # Lock the driver account.
                 cursor.execute(
                     """
-                    SELECT id
+                    SELECT id, full_name, phone_number
                     FROM public.drivers
                     WHERE id = %s
                       AND is_active = TRUE
@@ -58,7 +58,8 @@ def accept_only_offered_request(
                     (driver["id"],),
                 )
 
-                if not cursor.fetchone():
+                cursor_driver = cursor.fetchone()
+                if not cursor_driver:
                     raise HTTPException(
                         status_code=401,
                         detail="Driver account is inactive or unavailable.",
@@ -253,9 +254,11 @@ def accept_only_offered_request(
                         ambulance_id,
                         driver_id,
                         hospital_id,
-                        status
+                        status,
+                        accepted_driver_name,
+                        accepted_driver_phone
                     )
-                    VALUES (%s, %s, %s, %s, 'assigned')
+                    VALUES (%s, %s, %s, %s, 'assigned', %s, %s)
                     RETURNING
                         id::text AS id,
                         emergency_request_id::text AS emergency_request_id,
@@ -270,6 +273,8 @@ def accept_only_offered_request(
                         str(payload.ambulance_id),
                         driver["id"],
                         hospital_id,
+                        cursor_driver["full_name"],
+                        cursor_driver["phone_number"],
                     ),
                 )
 
