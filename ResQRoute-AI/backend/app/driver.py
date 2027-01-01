@@ -226,6 +226,10 @@ def get_driver_assignments(driver: dict = Depends(get_current_driver)):
                         da.ambulance_id::text AS ambulance_id,
                         da.status AS assignment_status,
                         da.assigned_at,
+                        da.accepted_driver_name,
+                        da.accepted_driver_phone,
+                        da.started_at,
+                        da.completed_at,
 
                         er.caller_name,
                         er.pickup_address,
@@ -1178,13 +1182,26 @@ def update_assignment_status(
 
                 cursor.execute("""
                     UPDATE dispatch_assignments
-                    SET status = %s
+                    SET
+                        status = %s,
+                        started_at = CASE
+                            WHEN %s = 'en_route' THEN COALESCE(started_at, NOW())
+                            ELSE started_at
+                        END,
+                        completed_at = CASE
+                            WHEN %s = 'completed' THEN NOW()
+                            ELSE completed_at
+                        END
                     WHERE id = %s
                     RETURNING
                         id::text AS assignment_id,
                         status,
-                        assigned_at
+                        assigned_at,
+                        started_at,
+                        completed_at
                 """, (
+                    next_status,
+                    next_status,
                     next_status,
                     str(assignment_id),
                 ))
