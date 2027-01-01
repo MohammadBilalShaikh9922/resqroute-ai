@@ -378,7 +378,9 @@ export default function NearestFinder({
     setCreatedRequest(null);
 
     try {
+      const mobileProfileId = getOrCreateMobileProfileId();
       const result = await createRequest({
+        mobile_profile_id: mobileProfileId,
         caller_name: callerName.trim(),
         contact_number: contactNumber.trim(),
         pickup_address: `GPS pickup: ${pickup.latitude.toFixed(6)}, ${pickup.longitude.toFixed(6)}`,
