@@ -33,6 +33,7 @@ class EmergencyRequestCreatePayload(BaseModel):
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
     preferred_ambulance_id: Optional[UUID] = None
+    mobile_profile_id: Optional[UUID] = None
 
 
 def calculate_distance_km(
@@ -309,11 +310,12 @@ def create_emergency_request(
                         status,
                         latitude,
                         longitude,
-                        is_demo
+                        is_demo,
+                        mobile_profile_id
                     )
                     VALUES (
                         %s, %s, %s, %s, %s, %s,
-                        'pending', %s, %s, TRUE
+                        'pending', %s, %s, TRUE, %s
                     )
                     RETURNING
                         id::text AS id,
@@ -341,6 +343,7 @@ def create_emergency_request(
                         ),
                         payload.latitude,
                         payload.longitude,
+                        str(payload.mobile_profile_id) if payload.mobile_profile_id else None,
                     ),
                 )
 
