@@ -287,6 +287,49 @@ def create_emergency_request(
             ),
         )
 
+
+    if payload.mobile_profile_id is None:
+        raise HTTPException(
+            status_code=422,
+            detail="A mobile profile is required to create a request.",
+        )
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                    (str(payload.mobile_profile_id),),
+                )
+                cursor.execute(
+                    """
+                    SELECT id::text AS id, status
+                    FROM public.emergency_requests
+                    WHERE mobile_profile_id = %s
+                      AND is_demo = TRUE
+                      AND status IN ('pending', 'assigned', 'en_route')
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (str(payload.mobile_profile_id),),
+                )
+                if cursor.fetchone():
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "You already have an active request. "
+                            "Please wait until it is completed or delete it "
+                            "while it is still pending."
+                        ),
+                    )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not verify your existing request status.",
+        )
+
     qr_token = secrets.token_urlsafe(32)
     qr_token_hash = hashlib.sha256(
         qr_token.encode("utf-8")
@@ -429,4 +472,77 @@ def create_emergency_request(
                 "Could not create and distribute the "
                 "demonstration request."
             ),
+        )
+
+
+@router.delete("/api/v1/emergency-requests/{request_id}")
+def delete_mobile_emergency_request(
+    request_id: UUID,
+    profile_id: UUID,
+):
+    """Allow the owning mobile profile to remove an unaccepted request."""
+    try:
+        with get_connection() as connection:
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT id::text AS id, status
+                    FROM public.emergency_requests
+                    WHERE id = %s
+                      AND mobile_profile_id = %s
+                      AND is_demo = TRUE
+                    FOR UPDATE
+                    """,
+                    (str(request_id), str(profile_id)),
+                )
+                request = cursor.fetchone()
+                if not request:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Request not found for this mobile profile.",
+                    )
+                if request["status"] != "pending":
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Only a pending request can be deleted. "
+                            "An accepted request must be completed by its driver."
+                        ),
+                    )
+                cursor.execute(
+                    """
+                    SELECT id
+                    FROM public.dispatch_assignments
+                    WHERE emergency_request_id = %s
+                    LIMIT 1
+                    """,
+                    (str(request_id),),
+                )
+                if cursor.fetchone():
+                    raise HTTPException(
+                        status_code=409,
+                        detail="This request has already been accepted and cannot be deleted.",
+                    )
+                cursor.execute(
+                    """
+                    DELETE FROM public.emergency_requests
+                    WHERE id = %s AND mobile_profile_id = %s
+                    RETURNING id::text AS id, status
+                    """,
+                    (str(request_id), str(profile_id)),
+                )
+                deleted = cursor.fetchone()
+                if not deleted:
+                    raise HTTPException(status_code=404, detail="Request not found.")
+                return {
+                    "message": "Your pending demonstration request was deleted.",
+                    "request": dict(deleted),
+                    "real_world_action": False,
+                }
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=409,
+            detail="Could not delete this request. It may have related records.",
         )
