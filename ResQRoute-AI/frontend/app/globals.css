@@ -1,4 +1,3 @@
-
 /* =========================================================
    RESQROUTE AI
    GLOBAL STYLESHEET
@@ -8,6 +7,8 @@
 /* =========================================================
    1. FONTS
    ========================================================= */
+
+
 
 /* =========================================================
    2. DESIGN TOKENS
@@ -39,6 +40,7 @@
   --shadow-card: 0 2px 8px rgba(23, 32, 51, 0.03);
   --shadow-hover: 0 8px 24px rgba(23, 32, 51, 0.06);
 }
+
 
 /* =========================================================
    3. GLOBAL RESET
@@ -78,6 +80,7 @@ a {
   color: inherit;
 }
 
+
 /* =========================================================
    4. MAIN APPLICATION LAYOUT
    ========================================================= */
@@ -106,6 +109,7 @@ a {
   padding: 34px 42px;
   margin: 0 auto;
 }
+
 
 /* =========================================================
    5. BRANDING
@@ -145,6 +149,7 @@ a {
   color: #8797b5;
   margin-top: 3px;
 }
+
 
 /* =========================================================
    6. SIDEBAR NAVIGATION
@@ -219,6 +224,7 @@ a {
   line-height: 1.6;
   margin: 7px 0 0;
 }
+
 
 /* =========================================================
    7. PAGE HEADER AND TOP ACTIONS
@@ -305,6 +311,7 @@ a {
   border-color: #d6deeb;
 }
 
+
 /* =========================================================
    8. NOTICES AND ALERTS
    ========================================================= */
@@ -364,6 +371,7 @@ a {
   align-items: center;
 }
 
+
 /* =========================================================
    9. SECTION HEADINGS
    ========================================================= */
@@ -392,6 +400,7 @@ a {
   color: #748197;
   white-space: nowrap;
 }
+
 
 /* =========================================================
    10. OVERVIEW METRIC CARDS
@@ -466,6 +475,7 @@ a {
   color: #9aa2b1;
 }
 
+
 /* =========================================================
    11. DASHBOARD CONTENT GRID
    ========================================================= */
@@ -489,6 +499,7 @@ a {
   padding: 6px 10px;
   white-space: nowrap;
 }
+
 
 /* =========================================================
    12. ILLUSTRATIVE MAP
@@ -637,6 +648,7 @@ a {
   background: #16a078;
 }
 
+
 /* =========================================================
    13. QUICK ACTIONS
    ========================================================= */
@@ -725,6 +737,7 @@ a {
   width: 100%;
   margin-bottom: 17px;
 }
+
 
 /* =========================================================
    14. TABLES AND REQUESTS
@@ -844,6 +857,7 @@ td small {
   color: #278a62;
 }
 
+
 /* =========================================================
    15. EMPTY STATES
    ========================================================= */
@@ -877,6 +891,7 @@ td small {
   line-height: 1.6;
   margin-top: 6px;
 }
+
 
 /* =========================================================
    16. AMBULANCE FLEET - SUMMARY CARDS
@@ -948,6 +963,7 @@ td small {
   color: #778196;
 }
 
+
 /* =========================================================
    17. AMBULANCE FLEET - HEADER AND REGISTER BUTTON
    ========================================================= */
@@ -964,6 +980,7 @@ td small {
 .fleet-empty-button {
   margin-top: 17px;
 }
+
 
 /* =========================================================
    18. AMBULANCE FLEET - SEARCH AND FILTER TOOLBAR
@@ -1041,6 +1058,7 @@ td small {
   box-shadow: 0 0 0 3px rgba(53, 105, 232, 0.08);
 }
 
+
 /* =========================================================
    19. AMBULANCE FLEET - STATUS BADGES
    ========================================================= */
@@ -1064,6 +1082,7 @@ td small {
   color: #7557bb;
   background: #f2edff;
 }
+
 
 /* =========================================================
    20. AMBULANCE FLEET - STATUS UPDATE CONTROL
@@ -1106,6 +1125,7 @@ td small {
   margin-top: 5px;
 }
 
+
 /* =========================================================
    21. AMBULANCE FLEET - TABLE FOOTER AND SAFETY NOTE
    ========================================================= */
@@ -1135,6 +1155,7 @@ td small {
 .fleet-safety-note svg {
   flex-shrink: 0;
 }
+
 
 /* =========================================================
    22. LEGACY FLEET STYLES
@@ -1177,6 +1198,8 @@ td small {
   flex-shrink: 0;
   color: #8190a8;
 }
+
+
 
 /* =========================================================
    23. FOOTER
@@ -1245,6 +1268,7 @@ td small {
   display: block;
 }
 
+/* Mobile footer alignment */
 @media (max-width: 760px) {
   .site-footer {
     gap: 8px;
@@ -1258,6 +1282,8 @@ td small {
     margin-top: 8px;
   }
 }
+
+
 
 /* =========================================================
    24. MODALS
@@ -1316,6 +1342,7 @@ td small {
   margin: 6px 0 0;
   line-height: 1.5;
 }
+
 
 /* =========================================================
    25. FORMS
@@ -1408,6 +1435,7 @@ td small {
   margin-top: 5px;
 }
 
+
 /* =========================================================
    26. TABLET RESPONSIVE LAYOUT
    ========================================================= */
@@ -1439,6 +1467,9 @@ td small {
   }
 }
 
+
+
+
 /* =========================================================
    27. MOBILE RESPONSIVE LAYOUT
    Main Admin Dashboard - Functional Mobile Sidebar
@@ -1456,6 +1487,7 @@ td small {
     min-height: 100vh;
   }
 
+  /* Mobile menu button */
   .mobile-menu-button {
     display: grid;
     place-items: center;
@@ -1470,36 +1502,45 @@ td small {
     touch-action: manipulation;
   }
 
+  /* Sidebar drawer */
   .sidebar {
     position: fixed;
     top: 0;
     bottom: 0;
     left: 0;
     z-index: 1201;
+
     display: flex;
     flex-direction: column;
+
     width: min(290px, 84vw);
     height: 100dvh;
     min-height: 0;
     padding: 20px 17px;
+
     overflow-y: auto;
     overflow-x: hidden;
+
     background: #101b31;
     box-shadow: 12px 0 35px rgba(15, 23, 42, 0.2);
+
     transform: translateX(-105%);
     visibility: hidden;
     pointer-events: none;
+
     transition:
       transform 0.25s ease,
       visibility 0.25s ease;
   }
 
+  /* Open sidebar */
   .sidebar.sidebar-open {
     transform: translateX(0);
     visibility: visible;
     pointer-events: auto;
   }
 
+  /* Sidebar heading and close button */
   .mobile-sidebar-heading {
     display: flex;
     align-items: center;
@@ -1532,6 +1573,7 @@ td small {
     padding: 0 11px 12px;
   }
 
+  /* Navigation options */
   .nav-item {
     display: flex;
     width: 100%;
@@ -1557,6 +1599,7 @@ td small {
     margin-top: auto;
   }
 
+  /* Background overlay */
   .mobile-menu-overlay {
     display: block;
     position: fixed;
@@ -1572,6 +1615,7 @@ td small {
     touch-action: manipulation;
   }
 
+  /* Main dashboard */
   .main-area {
     width: 100%;
     min-width: 0;
@@ -1730,6 +1774,9 @@ td small {
   }
 }
 
+
+
+
 /* =========================================================
    28. SMALL MOBILE DEVICES
    ========================================================= */
@@ -1780,215 +1827,8 @@ td small {
   }
 }
 
-/* =========================================================
-   29. MOBILE APPLICATION - PHONE FRAME
-   These rules are scoped to the mobile application only.
-   Desktop web dashboard styles remain separate.
-   ========================================================= */
-
-/* Laptop and desktop: centred phone-sized application */
-
-.mobile-app-shell {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-
-  width: min(100%, 440px);
-  height: min(900px, calc(100dvh - 48px));
-  min-height: 560px;
-
-  margin: 24px auto;
-
-  overflow: hidden;
-  isolation: isolate;
-
-  background: #f5f8f6;
-  color: #172b22;
-
-  border: 1px solid #dce7df;
-  border-radius: 28px;
-
-  box-shadow:
-    0 24px 70px rgba(20, 45, 31, 0.14),
-    0 4px 15px rgba(20, 45, 31, 0.06);
-}
-
-/* Keep mobile application content inside its frame */
-
-.mobile-app-content {
-  position: relative;
-
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-
-  overflow-x: hidden;
-  overflow-y: auto;
-
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
-
-  padding-bottom: 12px;
-}
-
-/* Mobile application bottom navigation */
-
-.mobile-app-shell .mobile-bottom-nav {
-  position: relative;
-  z-index: 20;
-
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-
-  flex-shrink: 0;
-  width: 100%;
-
-  padding: 9px 7px;
-  padding-bottom: max(9px, env(safe-area-inset-bottom));
-
-  background: rgba(255, 255, 255, 0.98);
-
-  border-top: 1px solid #e4ece6;
-
-  box-shadow: 0 -5px 18px rgba(20, 45, 31, 0.05);
-}
-
-/* Scope navigation button styling to mobile app only */
-
-.mobile-app-shell .mobile-bottom-nav .nav-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-
-  width: 100%;
-  min-width: 0;
-  min-height: 54px;
-
-  gap: 5px;
-  margin: 0;
-  padding: 7px 3px;
-
-  border: 1px solid transparent;
-  border-radius: 11px;
-
-  background: transparent;
-  color: #829087;
-
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.2;
-
-  text-align: center;
-  white-space: nowrap;
-
-  transition:
-    background 0.2s ease,
-    color 0.2s ease;
-}
-
-/* Navigation icon */
-
-.mobile-app-shell .mobile-bottom-nav .nav-item svg {
-  width: 19px;
-  height: 19px;
-  flex-shrink: 0;
-}
-
-/* Active mobile navigation item */
-
-.mobile-app-shell .mobile-bottom-nav .nav-item.active {
-  background: #e9f6ee;
-  border-color: #d8eee0;
-  color: #168653;
-}
-
-/* Hover state */
-
-.mobile-app-shell .mobile-bottom-nav .nav-item:hover {
-  background: #f0f7f2;
-  color: #168653;
-}
-
-/* Prevent desktop sidebar navigation styles from affecting
-   the mobile app bottom navigation */
-
-.mobile-app-shell .mobile-bottom-nav .nav-item em {
-  display: none;
-}
-
-/* Keep mobile application media within its own frame */
-
-.mobile-app-shell img,
-.mobile-app-shell video {
-  max-width: 100%;
-}
-
-/* =========================================================
-   30. MOBILE APPLICATION - SMALL LAPTOP SCREENS
-   ========================================================= */
-
-@media (max-width: 760px) {
-  body:has(.mobile-app-shell) {
-    background: #f5f8f6;
-  }
-
-  .mobile-app-shell {
-    width: min(100%, 440px);
-    height: 100dvh;
-    min-height: 0;
-
-    margin: 0 auto;
-
-    border: 0;
-    border-radius: 0;
-
-    box-shadow: none;
-  }
-
-  .mobile-app-content {
-    padding-bottom: 8px;
-  }
-}
-
-/* =========================================================
-   31. MOBILE APPLICATION - REAL PHONE SCREENS
-   ========================================================= */
-
-@media (max-width: 480px) {
-  .mobile-app-shell {
-    width: 100%;
-    height: 100dvh;
-    min-height: 0;
-    margin: 0;
-
-    border-radius: 0;
-  }
-
-  .mobile-app-shell .mobile-bottom-nav {
-    padding-left: 5px;
-    padding-right: 5px;
-  }
-
-  .mobile-app-shell .mobile-bottom-nav .nav-item {
-    font-size: 9px;
-    min-height: 52px;
-  }
-}
-
-/* =========================================================
-   32. MOBILE APPLICATION - SHORT LAPTOP VIEWPORTS
-   ========================================================= */
-
-@media (min-width: 761px) and (max-height: 650px) {
-  .mobile-app-shell {
-    height: calc(100dvh - 24px);
-    min-height: 0;
-    margin-top: 12px;
-    margin-bottom: 12px;
-  }
-}
 
 /* =========================================================
    END OF RESQROUTE AI GLOBAL STYLESHEET
    ========================================================= */
+
