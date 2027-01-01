@@ -1,4 +1,5 @@
 
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,6 +12,8 @@ from .emergency_request_distribution import (
     distribute_pending_requests_to_eligible_drivers,
 )
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1/driver",
@@ -40,13 +43,10 @@ def update_driver_availability(
     driver: dict = Depends(get_current_driver),
 ):
     """
-    Save a driver's latest phone location and availability.
+    Save driver location and availability.
 
-    When the driver is available, reconsider pending demo requests
-    and offer eligible nearby requests.
-
-    This location is used only for nearest-driver matching in the
-    simulation. It does not update ambulance GPS.
+    When available, reconsider pending demonstration requests.
+    This does not update ambulance GPS or perform real dispatch.
     """
 
     if (payload.latitude is None) != (payload.longitude is None):
@@ -83,18 +83,11 @@ def update_driver_availability(
                     (driver["id"],),
                 )
 
-                active_driver = cursor.fetchone()
-
-                if not active_driver:
+                if not cursor.fetchone():
                     raise HTTPException(
                         status_code=401,
                         detail="Driver account is inactive.",
                     )
-
-                distribution_result = {
-                    "pending_requests_checked": 0,
-                    "new_offers_created": 0,
-                }
 
                 if payload.is_available:
                     cursor.execute(
@@ -132,14 +125,7 @@ def update_driver_availability(
                             last_seen_at,
                             updated_at
                         )
-                        VALUES (
-                            %s,
-                            %s,
-                            %s,
-                            TRUE,
-                            NOW(),
-                            NOW()
-                        )
+                        VALUES (%s, %s, %s, TRUE, NOW(), NOW())
                         ON CONFLICT (driver_id)
                         DO UPDATE SET
                             latitude = EXCLUDED.latitude,
@@ -161,7 +147,14 @@ def update_driver_availability(
                         ),
                     )
 
-                    location = dict(cursor.fetchone())
+                    location_row = cursor.fetchone()
+
+                    if not location_row:
+                        raise RuntimeError(
+                            "Driver location was not returned after saving."
+                        )
+
+                    location = dict(location_row)
 
                     distribution_result = (
                         distribute_pending_requests_to_eligible_drivers(
@@ -186,7 +179,6 @@ def update_driver_availability(
                         "real_world_dispatch": False,
                     }
 
-                # The driver is becoming unavailable.
                 if (
                     payload.latitude is not None
                     and payload.longitude is not None
@@ -201,14 +193,7 @@ def update_driver_availability(
                             last_seen_at,
                             updated_at
                         )
-                        VALUES (
-                            %s,
-                            %s,
-                            %s,
-                            FALSE,
-                            NOW(),
-                            NOW()
-                        )
+                        VALUES (%s, %s, %s, FALSE, NOW(), NOW())
                         ON CONFLICT (driver_id)
                         DO UPDATE SET
                             latitude = EXCLUDED.latitude,
@@ -230,7 +215,8 @@ def update_driver_availability(
                         ),
                     )
 
-                    location = dict(cursor.fetchone())
+                    row = cursor.fetchone()
+                    location = dict(row) if row else None
 
                 else:
                     cursor.execute(
@@ -268,6 +254,11 @@ def update_driver_availability(
         raise
 
     except Exception:
+        logger.exception(
+            "Driver availability update failed. Driver ID: %s",
+            driver.get("id", "unknown"),
+        )
+
         raise HTTPException(
             status_code=503,
             detail="Could not update driver availability.",
